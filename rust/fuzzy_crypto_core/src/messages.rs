@@ -228,9 +228,9 @@ pub(crate) fn decrypt_payload<T>(
     // refused — the message itself authenticated under the session — but
     // marks the chat (sticky) so the pictures are never shown for it.
     let reveal = match (state.role, state.pictures_commit, header.pictures_secret) {
-        (Role::Accepter, Some(commit), Some(secret)) => {
-            Some(safety::opens_commit(&commit, &secret).then_some(secret))
-        }
+        (Role::Accepter, Some(commit), Some(secret)) => Some(
+            safety::opens_commit(&commit, &state.chat_id, &peer_ed25519, &secret).then_some(secret),
+        ),
         (Role::Accepter, Some(_), None) | (_, _, Some(_)) => return Err(CoreError::Corrupt),
         _ => None,
     };

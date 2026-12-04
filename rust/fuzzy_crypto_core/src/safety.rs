@@ -49,8 +49,9 @@ const GROUP_MODULUS: u64 = 100_000;
 pub const SAFETY_PICTURES_VERSION: u8 = 2;
 /// Domain of the pictures digest; the `V<n>` suffix is [`SAFETY_PICTURES_VERSION`].
 const PICTURES_DOMAIN: &[u8] = b"FUZZZYINK_SAFETY_PICTURES_V2";
-/// Domain of the commitment to the pictures secret.
-const COMMIT_DOMAIN: &[u8] = b"FUZZZYINK_PICTURES_COMMIT";
+/// Domain of the commitment to the pictures secret; its `V<n>` suffix is
+/// [`SAFETY_PICTURES_VERSION`] too (pinned by a test).
+const COMMIT_DOMAIN: &[u8] = b"FUZZZYINK_PICTURES_COMMIT_V2";
 /// 4 pictures, one digest byte each: an index into a set of 256.
 pub const SAFETY_PICTURE_COUNT: usize = 4;
 
@@ -63,19 +64,30 @@ fn sorted<'a>(key_1: &'a [u8; 32], key_2: &'a [u8; 32]) -> (&'a [u8; 32], &'a [u
     }
 }
 
-/// `SHA-256("FUZZZYINK_PICTURES_COMMIT" ‖ 0x00 ‖ r)` — what the inviter puts
-/// in its invitation before anyone can know `r`.
-pub fn pictures_commit(secret: &[u8; 32]) -> [u8; 32] {
+/// `SHA-256("FUZZZYINK_PICTURES_COMMIT_V2" ‖ 0x00 ‖ chat_id ‖ 0x00 ‖ A_ed25519 ‖ r)`
+/// — what the inviter puts in its invitation before anyone can know `r`.
+/// Bound to the chat and to the inviter's identity key as well as to `r`, so
+/// a commitment means nothing outside the invitation it was made for.
+pub fn pictures_commit(chat_id: &str, inviter_ed25519: &[u8; 32], secret: &[u8; 32]) -> [u8; 32] {
     let mut hasher = Sha256::new();
     hasher.update(COMMIT_DOMAIN);
     hasher.update([0u8]);
+    hasher.update(chat_id.as_bytes());
+    hasher.update([0u8]);
+    hasher.update(inviter_ed25519);
     hasher.update(secret);
     hasher.finalize().into()
 }
 
-/// Whether `secret` opens `commit`, compared in constant time.
-pub fn opens_commit(commit: &[u8; 32], secret: &[u8; 32]) -> bool {
-    bool::from(pictures_commit(secret).ct_eq(commit))
+/// Whether `secret` opens `commit` for this chat and inviter, compared in
+/// constant time.
+pub fn opens_commit(
+    commit: &[u8; 32],
+    chat_id: &str,
+    inviter_ed25519: &[u8; 32],
+    secret: &[u8; 32],
+) -> bool {
+    bool::from(pictures_commit(chat_id, inviter_ed25519, secret).ct_eq(commit))
 }
 
 /// The 4 picture indices (each 0..=255) for `chat_id`, the two identity keys
@@ -306,7 +318,7 @@ mod tests {
 
     mod safety_pictures {
         use crate::safety::{
-            opens_commit, pictures_commit, safety_pictures_for, PICTURES_DOMAIN,
+            opens_commit, pictures_commit, safety_pictures_for, COMMIT_DOMAIN, PICTURES_DOMAIN,
             SAFETY_PICTURES_VERSION,
         };
 
@@ -326,10 +338,11 @@ mod tests {
 
         /// Pinned from PROTOCOL.md §5.2 by an independent implementation
         /// (python `hashlib`, scratchpad `golden_pictures_commit.py` — never
-        /// from this crate) for `CHAT_X`, the two keys above and `r = 77×32`.
+        /// from this crate) for `CHAT_X`, the two keys above and `r = 77×32`; the
+        /// commitment with `key_a` as the inviter.
         const GOLDEN: [u8; 4] = [234, 131, 133, 2];
         const GOLDEN_COMMIT: &str =
-            "c1b97d49cc8359a1c1646f8a46c7200fe2411e8505fd2c37f76d3081e2ae3ebc";
+            "2b3860f2e74cd71d6eaf9b9ef8ece6e1ba496940463d3a35c257dfdfc3b149ec";
 
         fn hex(bytes: &[u8]) -> String {
             bytes.iter().map(|byte| format!("{byte:02x}")).collect()
@@ -340,6 +353,10 @@ mod tests {
             assert_eq!(
                 PICTURES_DOMAIN,
                 format!("FUZZZYINK_SAFETY_PICTURES_V{SAFETY_PICTURES_VERSION}").as_bytes()
+            );
+            assert_eq!(
+                COMMIT_DOMAIN,
+                format!("FUZZZYINK_PICTURES_COMMIT_V{SAFETY_PICTURES_VERSION}").as_bytes()
             );
         }
 
@@ -358,7 +375,10 @@ mod tests {
                 safety_pictures_for(CHAT_X, &key_b(), &key_a(), &SECRET),
                 GOLDEN
             );
-            assert_eq!(hex(&pictures_commit(&SECRET)), GOLDEN_COMMIT);
+            assert_eq!(
+                hex(&pictures_commit(CHAT_X, &key_a(), &SECRET)),
+                GOLDEN_COMMIT
+            );
         }
 
         /// Each input moves the pictures (values from the same independent
@@ -385,12 +405,15 @@ mod tests {
 
         #[test]
         fn only_the_committed_secret_opens_the_commitment() {
-            let commit = pictures_commit(&SECRET);
-            assert!(opens_commit(&commit, &SECRET));
+            let commit = pictures_commit(CHAT_X, &key_a(), &SECRET);
+            assert!(opens_commit(&commit, CHAT_X, &key_a(), &SECRET));
             let mut wrong = SECRET;
             wrong[31] ^= 0x80;
-            assert!(!opens_commit(&commit, &wrong));
-            assert!(!opens_commit(&commit, &[0; 32]));
+            assert!(!opens_commit(&commit, CHAT_X, &key_a(), &wrong));
+            assert!(!opens_commit(&commit, CHAT_X, &key_a(), &[0; 32]));
+            // Bound to the chat and to the inviter: the same r elsewhere does not open it.
+            assert!(!opens_commit(&commit, CHAT_Y, &key_a(), &SECRET));
+            assert!(!opens_commit(&commit, CHAT_X, &key_b(), &SECRET));
         }
     }
 
@@ -546,10 +569,12 @@ mod tests {
         /// A man in the middle replaces both pairing blobs: towards B it is an
         /// inviter (`m_to_b`), towards A an accepter (`m_to_a`). It must send
         /// its acceptance to A before A reveals r, so A's pictures are fixed by
-        /// a secret it does not know yet. Both of its strategies for the B leg
-        /// end with A and B looking at different pictures — they match only by
-        /// a 2⁻³² chance per pairing, so this test can fail spuriously with that
-        /// probability and no other.
+        /// a secret it does not know yet. With its own commitment towards B, A
+        /// and B end up looking at different pictures — they match only by a
+        /// 2⁻³² chance per pairing, so this test can fail spuriously with that
+        /// probability and no other. Copying A's commitment no longer even
+        /// opens for B: the commitment is bound to A's identity key, and B
+        /// holds M's, so B shows the mismatch warning instead.
         #[test]
         fn man_in_the_middle_gets_different_pictures() {
             for copy_a_commitment in [false, true] {
@@ -583,13 +608,14 @@ mod tests {
                 if copy_a_commitment {
                     m_to_b.pictures_secret = Some(learned);
                 }
-                // …and relays to B, revealing whatever opens B's commitment.
+                // …and relays to B, revealing whatever it can.
                 send(&mut m_to_b, &mut b, "hello").unwrap();
-                let on_b = ready(&b);
-                assert_ne!(
-                    on_a, on_b,
-                    "the two legs agree only by a 2^-32 chance (copy: {copy_a_commitment})"
-                );
+                if copy_a_commitment {
+                    assert_eq!(safety_pictures(&b).unwrap(), PicturesState::CommitMismatch);
+                } else {
+                    let on_b = ready(&b);
+                    assert_ne!(on_a, on_b, "the two legs agree only by a 2^-32 chance");
+                }
                 assert_ne!(safety_number(&a).unwrap(), safety_number(&b).unwrap());
             }
         }

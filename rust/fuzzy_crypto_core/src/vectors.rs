@@ -228,7 +228,7 @@ fn all_vectors() -> Vec<Vector> {
         }),
     ));
 
-    let pictures_commit = safety::pictures_commit(&PICTURES_SECRET_77);
+    let pictures_commit = safety::pictures_commit(CHAT_ID, &a_ed, &PICTURES_SECRET_77);
     vectors.push(Vector::blob(
         "invitation_committed",
         pairing::invitation_blob(&a, CHAT_ID, a_one_time_key, Some(pictures_commit))
@@ -241,7 +241,7 @@ fn all_vectors() -> Vec<Vector> {
             "type": "0x06 (invitation with the safety-pictures commitment)",
             "pictures_secret": hex(&PICTURES_SECRET_77),
             "pictures_commit": hex(&pictures_commit),
-            "commit": "SHA-256(\"FUZZZYINK_PICTURES_COMMIT\" | 0x00 | pictures_secret)",
+            "commit": "SHA-256(\"FUZZZYINK_PICTURES_COMMIT_V2\" | 0x00 | chat_id | 0x00 | a_ed25519 | pictures_secret)",
             "signature": "Ed25519(a_ed25519_seed) over bytes[0 .. len-64], envelope included",
         }),
     ));
@@ -758,7 +758,6 @@ fn all_vectors() -> Vec<Vector> {
             "key_1": hex(&SAFETY_KEY_A),
             "key_2": hex(&SAFETY_KEY_B),
             "pictures_secret": hex(&PICTURES_SECRET_77),
-            "pictures_commit": hex(&safety::pictures_commit(&PICTURES_SECRET_77)),
             "digest": "SHA-512(\"FUZZZYINK_SAFETY_PICTURES_V2\" | 0x00 | chat_id | 0x00 | min(key_1, key_2) | max(key_1, key_2) | pictures_secret)",
             "encoding": "the first 4 digest bytes, each an index 0..255 into the picture set, space-joined in decimal",
         }),

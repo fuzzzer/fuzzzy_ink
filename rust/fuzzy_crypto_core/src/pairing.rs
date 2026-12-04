@@ -89,7 +89,8 @@ pub(crate) fn create_invitation_with(
     pictures_secret: [u8; 32],
 ) -> Result<(ChatState, String), CoreError> {
     let (account, one_time_key) = account_with_one_time_key()?;
-    let commit = safety::pictures_commit(&pictures_secret);
+    let commit =
+        safety::pictures_commit(chat_id, account.ed25519_key().as_bytes(), &pictures_secret);
     let blob = invitation_blob(&account, chat_id, one_time_key, Some(commit))?;
     let text = encode_text(&blob);
     let mut state = ChatState::new(
@@ -366,7 +367,11 @@ mod tests {
         let secret = state.pictures_secret.expect("a fresh pictures secret");
         assert_eq!(
             invitation.pictures_commit,
-            Some(crate::safety::pictures_commit(&secret))
+            Some(crate::safety::pictures_commit(
+                CHAT_ID,
+                &state.our_ed25519,
+                &secret
+            ))
         );
         assert!(!blob.windows(32).any(|window| window == secret));
         // Relabelled as a plain 0x01 invitation it no longer parses (32 bytes
