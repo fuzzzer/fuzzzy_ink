@@ -13,7 +13,8 @@ index order, each an English name and, once the drawing exists, its asset path.
 - `svg/<NNN>-<name>.svg`: the drawings. NNN is the position in the fixed order,
   000..255 or 001..256 (both accepted; 001..256 is shifted down by one). Each
   file is copied to `assets/safety_pictures/<NNN index>-<name>.svg`, and the name
-  comes from the file name (dashes become spaces).
+  comes from the file name (dashes become spaces). Every run first empties that
+  folder, so a run without `--set` puts everything back to placeholders.
 - `subjects-final.md`: the fixed order of names, used where no drawing exists
   yet. Numbered lines (`1. cat`, `001 cat`, `| 1 | cat |`) are read; anything
   else is ignored.
@@ -67,6 +68,12 @@ def main():
     names = [None] * COUNT
     assets = [None] * COUNT
 
+    # Start from an empty asset folder so a renamed or removed drawing never
+    # stays bundled. The folder itself stays (pubspec lists it).
+    ASSET_DIR.mkdir(parents=True, exist_ok=True)
+    for stale in ASSET_DIR.glob("*.svg"):
+        stale.unlink()
+
     if args.set:
         subjects = args.set / "subjects-final.md"
         if subjects.is_file():
@@ -86,8 +93,6 @@ def main():
                 sys.exit(f"unexpected drawing file name: {path.name}")
             parsed[int(match.group(1))] = (path, match.group(2).replace("-", " "))
         shift = to_index(parsed.keys())
-        if parsed:
-            ASSET_DIR.mkdir(parents=True, exist_ok=True)
         for number, (path, name) in parsed.items():
             index = number + shift
             if not 0 <= index < COUNT:
@@ -107,7 +112,15 @@ def main():
     for index in range(COUNT):
         name = names[index] or f"Picture {index + 1}"
         asset = f", asset: '{assets[index]}'" if assets[index] else ""
-        entries.append(f"  SafetyPictureEntry(name: '{name}'{asset}),")
+        line = f"  SafetyPictureEntry(name: '{name}'{asset}),"
+        if len(line) > 80:  # laid out the way `dart format` does (CI checks it)
+            line = (
+                "  SafetyPictureEntry(\n"
+                f"    name: '{name}',\n"
+                f"    asset: '{assets[index]}',\n"
+                "  ),"
+            )
+        entries.append(line)
 
     drawn = sum(a is not None for a in assets)
     named = sum(n is not None for n in names)
@@ -125,8 +138,6 @@ def main():
         encoding="utf-8",
     )
     print(f"wrote {OUT_DART.relative_to(REPO)}: {named} names, {drawn} drawings")
-    if drawn:
-        print("add `- assets/safety_pictures/` to pubspec.yaml assets if it is not there yet")
 
 
 if __name__ == "__main__":

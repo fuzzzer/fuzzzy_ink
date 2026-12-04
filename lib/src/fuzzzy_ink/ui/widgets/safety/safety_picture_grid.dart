@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:fuzzzy_ink/src/src.dart';
 import 'package:fuzzzy_ui_kit/fuzzzy_ui_kit.dart';
 
@@ -90,7 +91,7 @@ class _PictureTile extends StatelessWidget {
                 style: type.label.copyWith(color: colors.inkMute),
               ),
             ),
-            SafetyPictureGlyph(index: index, size: 72),
+            SafetyPictureGlyph(index: index, size: 76),
             SizedBox(height: space.s),
             Text(
               name,
@@ -105,27 +106,53 @@ class _PictureTile extends StatelessWidget {
 }
 
 /// The drawing for picture [index], in ink. The drawings are SVGs painted in
-/// `currentColor` (viewBox 0 0 64 64) listed in [safetyPictureSet]; until
-/// they are in the app (and an SVG renderer is added, see the task receipt)
-/// a neutral placeholder stands in, the same for every index so it never
-/// suggests a wrong picture. Never read by screen readers.
+/// `currentColor` with even-odd cut-outs (viewBox 0 0 64 64) listed in
+/// [safetyPictureSet]; they are painted in the screen's ink at full strength
+/// (never grey), so Paper and Night both work. An index without a drawing yet,
+/// or a drawing that fails to load, shows a neutral placeholder, the same for
+/// every index so it never suggests a wrong picture; nothing else on the
+/// screen depends on it. Never read by screen readers.
 class SafetyPictureGlyph extends StatelessWidget {
-  const SafetyPictureGlyph({super.key, required this.index, this.size = 64});
+  const SafetyPictureGlyph({
+    super.key,
+    required this.index,
+    this.size = 64,
+    @visibleForTesting this.asset,
+  }) : assert(size <= maxSize, 'pictures are never larger than 88 px');
+
+  /// The largest a picture is ever drawn (the design set's rule).
+  static const maxSize = 88.0;
 
   final int index;
   final double size;
 
+  /// Overrides the set's asset for [index]; tests only.
+  final String? asset;
+
   @override
   Widget build(BuildContext context) {
+    final colors = context.fuzzzyColors;
+    final path = asset ?? SafetyPictureSet.entry(index).asset;
+    Widget placeholder(BuildContext context) => Icon(
+          Icons.image_outlined,
+          size: size * 0.6,
+          color: colors.inkFaint,
+        );
+
     return ExcludeSemantics(
       child: SizedBox.square(
         key: ValueKey('picture_glyph.$index'),
         dimension: size,
-        child: Icon(
-          Icons.image_outlined,
-          size: size * 0.6,
-          color: context.fuzzzyColors.inkFaint,
-        ),
+        child: path == null
+            ? placeholder(context)
+            : SvgPicture.asset(
+                path,
+                width: size,
+                height: size,
+                theme: SvgTheme(currentColor: colors.ink),
+                colorFilter: ColorFilter.mode(colors.ink, BlendMode.srcIn),
+                errorBuilder: (context, _, __) => placeholder(context),
+              ),
       ),
     );
   }
