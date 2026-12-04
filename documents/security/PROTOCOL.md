@@ -87,6 +87,7 @@ source in the crate) and never leaves it in the clear (§13).
 | **Master key** (32 random bytes) | one per device | for the life of the install | wraps the keys below it — the store key and, by default, the vault key — and nothing else: it seals no data. Exists only wrapped, under the master password and under the recovery key (§10.2), and in the clear only for the length of one call: no handle keeps it. |
 | **Recovery key** (19 random bytes + 1 check byte) | one per device, while the user keeps one | until replaced | a second password for the master key, drawn by the crate and shown to the user once as 32 base32 characters (§10.2). |
 | **Store key** (32 random bytes) | one per device | for the life of the install | seals every state file (§10.3) — and, through them, every history key — and the app settings (§10.7). Exists only wrapped under the master key (§10.2) outside a running process. |
+| **Pictures secret `r`** (32 random bytes) | A only, one per chat | from chat creation to chat deletion | the safety pictures' commitment (§5.2). Drawn by `create_invitation` with the account; the invitation carries only its hash; A reveals it inside every A→B message once connected, and B keeps it once it opens the commitment. Not secret after the first message — its job is to be unknown until the acceptance has fixed both identity keys. |
 | **History key** (32 random bytes) | one per **chat per device** | from chat creation to chat deletion | seals that chat's message history (§10.4) and nothing else (owner decision D-1). Drawn from the CSPRNG at the same moment as the chat's Olm account — `create_invitation` on A, `accept_invitation` on B — and stored as the `history_key` field of the chat's sealed state (§10.3, [`state.rs#L78`](../../rust/fuzzy_crypto_core/src/state.rs#L78)); it never crosses the wire, so A's and B's history keys for one chat are unrelated. It is **not** derived from the identity secret: vodozemac 0.10.0 exposes no accessor for the account's Curve25519 secret (`Account::curve25519_key()` is the public key and `AccountPickle`'s fields are private), and a fresh random key gives the same property — one chat's key opens no other chat's history — without parsing vodozemac's private pickle layout in library code. Regenerating an invitation (§4.2) or deleting a chat (§10.3) replaces or destroys the key; no history exists before the first message, so nothing is orphaned by regeneration. Vector: `local_seal_chat` (fixed key `55×32`). |
 | **KEK** | derived | per unwrap | `Argon2id(password, salt, m, t, p)`, 32 bytes (§11). Wraps the master key (under the master password or the recovery key) and a vault key that has its own password; is the key of a password-sealed blob and of a password-mode file. |
 | **Vault key** (32 random bytes) | one per vault | for the life of the vault | seals vault items (§10.6). Wrapped under the master key by default, or under a password of the vault's own (§10.6). It opens no chat, and the store key opens no vault item. |
@@ -106,7 +107,8 @@ X25519 triple Diffie-Hellman pre-key exchange, HKDF-SHA256 ratchets, AES-256-CBC
 A: create_invitation(chat_id)                         B: accept_invitation(chat_id, invitation)
    Account::new()                                        verify signature, chat_id
    generate_one_time_keys(1); mark_keys_as_published     Account::new()
-   Invitation{chat_id, A_curve, A_ed, A_otk} + sig  ───▶ session = create_outbound_session(A_curve, A_otk)
+   r = 32 random bytes; c = commit(r)                    (keeps c, waits for r)
+   Invitation{chat_id, A_curve, A_ed, A_otk, c} + sig ─▶ session = create_outbound_session(A_curve, A_otk)
    state: Inviter, session None                          prekey = session.encrypt(handshake inner header)
                                                          Acceptance{chat_id, B_curve, B_ed, prekey} + sig
 A: complete_handshake(chat_id, acceptance)          ◀─── state: Accepter, session Some, send_counter 1
@@ -114,6 +116,7 @@ A: complete_handshake(chat_id, acceptance)          ◀─── state: Accepter
    create_inbound_session(B_curve, prekey)   ← consumes the one-time key
    check the decrypted handshake header
    state: session Some, peer keys, recv bitmap 1
+A: every A→B message carries r                      ───▶ B: r opens c? keep r : mark the chat (§5.2)
 ```
 
 ### 4.1 Signatures
@@ -144,9 +147,10 @@ job (§5); until it is compared, an attacker who replaces both blobs in transit 
 ### 4.2 Invitation (A) and regeneration
 
 `create_invitation` ([`api/pairing.rs#L32`](../../rust/fuzzy_crypto_core/src/api/pairing.rs#L32)):
-a brand-new account, exactly one one-time key, the signed `0x01` blob (§6.3). The state written is
+a brand-new account, exactly one one-time key, a fresh pictures secret `r` (§5.2), and the signed blob (§6.3)
+— since 2026-12-04 always type `0x06`, which carries the commitment to `r`. The state written is
 `{role: Inviter, session: None, send_counter: 0, recv_highest: 0, recv_seen_bitmap: 0, last_invitation:
-Some(blob)}`. Calling it again while the chat is still pending **regenerates**: a new account replaces the
+Some(blob), pictures_secret: Some(r)}`. Regenerating draws a new `r` with the new account. Calling it again while the chat is still pending **regenerates**: a new account replaces the
 old one in the state file, so the old invitation can never be completed (an acceptance built on it fails with
 `InvitationAlreadyUsed` — vodozemac reports `MissingOneTimeKey`, because the new account never held that key).
 Calling it on a connected chat is `Internal` (a programming error; the UI never offers it).
@@ -166,8 +170,9 @@ on B is `Internal` (B never re-accepts; recovery from a stale invitation is dele
    `Internal`). Its `to_bytes()` (282 bytes for the 116-byte plaintext: PKCS#7-padded to 128 bytes = eight AES-CBC blocks, plus Olm's
    envelope) goes into the signed `0x02` blob (§6.4).
 4. State: `{role: Accepter, session: Some, peer_curve25519: A_curve, peer_ed25519: A_ed, send_counter: 1,
-   recv_highest: 0, recv_seen_bitmap: 0, last_acceptance: Some(blob)}`. **`send_counter` starts at 1** because
-   the handshake occupied B→A counter 0.
+   recv_highest: 0, recv_seen_bitmap: 0, last_acceptance: Some(blob), pictures_commit: c}` — `c` from a
+   `0x06` invitation, absent for a plain `0x01` one (§5.2). **`send_counter` starts at 1** because
+   the handshake occupied B→A counter 0. The acceptance format is unchanged.
 
 B's chat is *connected* from this moment: B can already encrypt to A (every such message stays a pre-key
 message until B has decrypted something from A — Olm semantics, both decryptable by A's session).
@@ -236,11 +241,22 @@ the invitation can build a real answer, which is exactly what the warning is for
 
 ---
 
-## 5. Safety number
+## 5. Safety number and safety pictures
 
 After the handshake both devices hold `A_ed25519` and `B_ed25519` — the exact keys that signed the blobs and
-that the handshake header bound to the 3DH. The safety number is a fingerprint of those two keys and the
-chat id ([`safety.rs#L39`](../../rust/fuzzy_crypto_core/src/safety.rs#L39)):
+that the handshake header bound to the 3DH. The safety check is a fingerprint of those two keys and the chat
+id that the two people compare out of band. The core offers two versions of it:
+
+- **Version 1, the safety number** (§5.1): 60 digits — the full-strength check, kept as the optional deeper
+  check.
+- **Version 2, the safety pictures** (§5.2): 4 pictures out of a set of 256, said aloud on a call — the
+  everyday check. Only 32 bits, made safe by a commitment: a man in the middle gets one guess.
+
+Both share the inputs, the key sort and the verified flag below.
+
+### 5.1 Version 1: the safety number
+
+Computed by `safety_number_for` ([`safety.rs#L174`](../../rust/fuzzy_crypto_core/src/safety.rs#L174)):
 
 ```
 low, high = sort_lexicographic(key_1, key_2)                     // byte-wise on the two [u8; 32]
@@ -249,10 +265,10 @@ group[i]  = ( u40 BE of digest[5i .. 5i+5] ) mod 100000            for i in 0..1
 text      = zero-padded 5-digit groups joined by single spaces      // 60 digits, 71 characters
 ```
 
-Constants: domain `FUZZZYINK_SAFETY_NUMBER_V1` ([`safety.rs#L28`](../../rust/fuzzy_crypto_core/src/safety.rs#L28)),
-12 groups ([`#L30`](../../rust/fuzzy_crypto_core/src/safety.rs#L30)) of 5 digest bytes each
-([`#L32`](../../rust/fuzzy_crypto_core/src/safety.rs#L32)), modulus 100 000
-([`#L33`](../../rust/fuzzy_crypto_core/src/safety.rs#L33)); the last 4 bytes of the digest are unused. This
+Constants: domain `FUZZZYINK_SAFETY_NUMBER_V1` ([`safety.rs#L38`](../../rust/fuzzy_crypto_core/src/safety.rs#L38)),
+12 groups ([`#L40`](../../rust/fuzzy_crypto_core/src/safety.rs#L40)) of 5 digest bytes each
+([`#L42`](../../rust/fuzzy_crypto_core/src/safety.rs#L42)), modulus 100 000
+([`#L43`](../../rust/fuzzy_crypto_core/src/safety.rs#L43)); the last 4 bytes of the digest are unused. This
 is libsignal's `DisplayableFingerprint` group encoding (5 bytes → `% 100000`), applied to one combined
 digest instead of two per-side ones. Vector: `safety_number` (chat id `6f1e9b2c-…`, keys `00 01 … 1f` and
 `ff fe … e0` → `77854 71920 59655 43036 43670 32437 81099 92950 15670 73365 44425 64132`).
@@ -271,8 +287,8 @@ digest instead of two per-side ones. Vector: `safety_number` (chat id `6f1e9b2c-
   — so the number transitively pins the 3DH inputs. It also commits to the chat id, so one chat's number
   cannot be reused as another's.
 - **Availability.** B has A's identity key from the moment it accepts; A has B's once the handshake completes.
-  Before that `safety_number` is `UnknownChat`.
-- **The verified flag** (`mark_verified`, [`safety.rs#L83`](../../rust/fuzzy_crypto_core/src/safety.rs#L83)) is a
+  Before that `safety_number` (and `safety_pictures`, §5.2) is `UnknownChat`.
+- **The verified flag** (`mark_verified`, [`safety.rs#L216`](../../rust/fuzzy_crypto_core/src/safety.rs#L216)) is a
   per-device boolean in the sealed state, persisted before the call returns. It is refused (`UnknownChat`)
   while no peer key exists, so a flag can never pre-date the keys it vouches for. The only ways an identity
   key of an existing chat can change — regenerating a pending invitation, or deleting and re-pairing — replace
@@ -293,6 +309,144 @@ digest instead of two per-side ones. Vector: `safety_number` (chat id `6f1e9b2c-
   never updates to the current one) and is not supported: its computation is the unlabelled predecessor, not a
   version. The current computation keeps exactly the digits of 1.1.1–1.1.4 and is labelled version 1, so those
   builds agree with this one digit for digit.
+
+### 5.2 Version 2: the safety pictures
+
+Sixty digits are strong, but people rarely read sixty digits to each other. Version 2 shows **4 pictures out of
+a set of 256** that both people say aloud on a call, then tap Same or Different. Four bytes are only 32 bits, and
+a bare fingerprint of 32 bits could be ground by an attacker who controls the keys. So the pictures also depend
+on a random secret `r` of the inviter that is **committed** in the invitation and **revealed** only after the
+acceptance has fixed both identity keys — the commitment idea of ZRTP and of Matrix's SAS verification, spread
+over the app's two pairing blobs and the first message.
+
+```
+A, at create_invitation:  r = 32 CSPRNG bytes                                     (state: pictures_secret)
+                          c = SHA-256("FUZZZYINK_PICTURES_COMMIT_V2" ‖ 0x00 ‖ chat_id_utf8 ‖ 0x00 ‖ A_ed25519 ‖ r)
+                                                                                  (in the 0x06 invitation, signed)
+B, at accept_invitation:  keeps c                                                 (state: pictures_commit)
+A, every A→B message:     inner header version 0x02 carries r                     (§7.1)
+B, on each such message:  c(chat_id, A_ed25519, r) == c ?  keep r  :  mark the chat (§7.2 step 9a)
+both:   low, high = sort_lexicographic(A_ed25519, B_ed25519)                      // as in §5.1
+        digest    = SHA-512("FUZZZYINK_SAFETY_PICTURES_V2" ‖ 0x00 ‖ chat_id_utf8 ‖ 0x00 ‖ low ‖ high ‖ r)
+        picture[i] = digest[i]                                     for i in 0..4   // each an index 0..255
+```
+
+Code: `pictures_commit` ([`safety.rs#L71`](../../rust/fuzzy_crypto_core/src/safety.rs#L71)), `safety_pictures_for`
+([`#L101`](../../rust/fuzzy_crypto_core/src/safety.rs#L101)), `safety_pictures` ([`#L140`](../../rust/fuzzy_crypto_core/src/safety.rs#L140)), the reveal check in
+`decrypt_payload` ([`messages.rs#L230`](../../rust/fuzzy_crypto_core/src/messages.rs#L230)). Constants: version 2
+(`SAFETY_PICTURES_VERSION`, [`safety.rs#L49`](../../rust/fuzzy_crypto_core/src/safety.rs#L49)), domains `FUZZZYINK_SAFETY_PICTURES_V2`
+([`#L51`](../../rust/fuzzy_crypto_core/src/safety.rs#L51)) and `FUZZZYINK_PICTURES_COMMIT_V2` ([`#L54`](../../rust/fuzzy_crypto_core/src/safety.rs#L54)), 4 pictures
+([`#L56`](../../rust/fuzzy_crypto_core/src/safety.rs#L56)); the last 60 digest bytes are unused. No slow step: one SHA-256 and one SHA-512.
+Both domains end in the version, and tests pin both to `SAFETY_PICTURES_VERSION`.
+
+**Why the commitment covers the chat id and A's key** (since 2026-12-04, before any release): so a commitment
+means nothing outside the invitation it was made for. A man in the middle who copies A's `c` into his own
+invitation towards B gains nothing even in principle: B checks the reveal against the key in the invitation it
+accepted (his `M_A`), so A's `r` can never open the copy, and B lands on `CommitMismatch`.
+
+**What the app gets** (`safety_pictures`, [`api/safety.rs#L76`](../../rust/fuzzy_crypto_core/src/api/safety.rs#L76)):
+`SafetyPictures { version: 2, status, indices }`, with `indices` (4 bytes, in the order shown and said) only when
+`status` is `Ready`:
+
+| Status | When | What the app does |
+|---|---|---|
+| `Ready` | A: as soon as the acceptance is completed. B: once it has opened an A→B message whose `r` opens `c` | show the 4 pictures |
+| `WaitingForFirstMessage` | B, before it has opened any message from A | say the pictures come with A's first message; the number (§5.1) works already |
+| `OldInvite` | the chat was paired through a plain `0x01` invitation (an older A), or created before this version | no pictures; only the number can be checked |
+| `CommitMismatch` | B opened an A→B message whose `r` does **not** open `c` | never show pictures for this chat; warn that someone may be in the middle; the number stays available |
+
+A chat without a peer key is `UnknownChat`, as in §5.1.
+
+**Marking a chat checked** (`mark_verified_by_pictures`, [`safety.rs#L241`](../../rust/fuzzy_crypto_core/src/safety.rs#L241)). "Same
+pictures" goes through its own call, which the core refuses (`Internal`) unless this phone's status is `Ready`:
+`WaitingForFirstMessage`, `OldInvite` and `CommitMismatch` can never mark a chat checked through the pictures,
+whatever the screen does. The full number keeps `mark_verified` and is allowed whenever there is a peer key.
+The state records which check set the flag (`verified_by_pictures`, §10.3; `checked_by`, Nobody / Pictures /
+FullNumber, [`safety.rs#L255`](../../rust/fuzzy_crypto_core/src/safety.rs#L255)). A wrong `r` arriving after the pictures were compared
+(below) withdraws a pictures-based check (`verified` becomes false) and leaves a number-based one.
+
+**Mismatch behaviour, exactly.** A reveal that does not open the commitment is not a refusal: the message
+authenticated under the Olm session, so its text (or file key) is returned as usual, but the chat's state gets
+`pictures_mismatch = true` in the same atomic write, and that flag is **sticky** — no later reveal, right or
+wrong, clears it, and `safety_pictures` answers `CommitMismatch` from then on. If the chat was checked by the
+pictures, that check is withdrawn in the same write; a check made with the full number stays. Refusing the message instead would
+not protect anyone (the sender is whoever holds the session either way) and would make the chat unreadable. An
+honest pair can never reach this state; only an attacker who committed to one secret and revealed another, or a
+bug, can. A *missing* reveal on an A→B message of a committed chat, or a reveal on any message that should not
+carry one (B→A, or a chat from a `0x01` invitation), is a dishonest header: `Corrupt`, nothing written (§7.2).
+
+**Why A reveals on every message, not only the first, and not only until "checked".** Messages are single-use
+blobs carried by hand: B may miss the first one, open them out of order, or open a later one first. Revealing on
+each A→B message costs 32 bytes of Olm plaintext (the secret; the version byte only changes value), so 32
+bytes more ciphertext after AES-CBC padding, and needs no extra state. Once B holds `r`, later reveals are
+checked again (they must still open `c`) and otherwise ignored. Tying the reveal to the verified flag would add a
+state dependency for no security gain: `r` protects nothing once the acceptance is completed (below).
+
+**Strength.** The attacker of §17.1 replaces both pairing blobs: towards B it sends an invitation under its own
+key `M_A` (with some commitment `c'`), towards A an acceptance under its own key `M_B`. A shows
+`pictures(A_ed, M_B, r)`; B shows `pictures(M_A, B_ed, r')` for whatever `r'` opens `c'`. The order of the
+pairing fixes everything the attacker chooses before it can know `r`:
+
+1. A's `r` is drawn at invitation time and leaves A only inside Olm messages, which A can send only after it has
+   completed the handshake with *one* acceptance (§4.4: one one-time key, consumed once). So `M_B` — the only
+   input to A's pictures that the attacker controls — is fixed before `r` is revealed. To the attacker, A's 4
+   pictures are then a uniformly random 32-bit value it cannot influence.
+2. B's side is fixed by `M_A`, `B_ed` (fresh per chat, chosen by B) and `r'`, which must open `c'`. The attacker
+   must make `c'` itself (a copy of A's `c` is bound to A's key and never opens for B, above), so it knows `r'`
+   in advance — but that does not help it predict A's pictures.
+3. The attack is undetected only if two values agree of which one is uniformly random and unknown to the
+   attacker when it commits. **One try per pairing, success 2⁻³², whatever its computing power.** The attacker
+   cannot retry within the chat: every new try means a new invitation from A (a new `r`) and a new acceptance,
+   i.e. the users pairing again.
+
+**How a failed try shows** (corrected 2026-12-04 after the independent review). Not only as "Different" on the
+call: once A's first message has passed through him, the attacker knows both sides' pictures before the call and
+can choose how his loss looks. He can withhold `r` towards B — every A→B message he relays then lacks the
+reveal, B refuses each one (`Corrupt`, nothing written) and stays at `WaitingForFirstMessage`, so it looks like a
+delivery problem — or send a wrong `r`, so B shows `CommitMismatch`. Neither raises his chance (still one guess),
+but either lets him probe pairings without a clear "Different". So the app treats both as warnings that point to
+the full number:
+
+- `CommitMismatch` is a danger screen ("Someone may be in between"), never a neutral error, with "Compare the full
+  number" as its main button and Remove beside it.
+- On `WaitingForFirstMessage` the screen offers "Tamar already sent a message?". That one tap is the trigger: it
+  turns into a warning ("Then the pictures should be here. Someone may be in between. Compare the full number.")
+  and makes the full number the main button. The app cannot tell by itself that A sent something B could not
+  open (refused messages write nothing, by design, §7.2), so it asks the person, who knows from the call.
+
+Assumptions: SHA-256 hides `r` (preimage) and binds it (no second `r`, chat or key for the same `c`); A never sends `r`
+before completing the handshake; one one-time key per invitation (§4.4). Remaining limits, stated plainly:
+
+- **B sees the pictures only after A's first message.** Until then B can compare only the number. A has them
+  at once. The app should say so rather than show nothing.
+- **Downgrade to an old invitation.** The attacker can send B a plain `0x01` invitation instead of a `0x06` one.
+  B then shows "no pictures, only the number" while A shows pictures. The check must therefore count as passed
+  only when **both** phones show four pictures and they agree; "my phone shows no pictures" is not Same. Any
+  build that knows the pictures sends `0x06` invitations, so an `OldInvite` chat is either with an old build or
+  under attack, and the number is the way to check it. The core enforces the first half (above: no pictures
+  check unless `Ready`). When B accepts a plain `0x01` invitation the accept screen says so at once ("This invite
+  is from an older Fuzzzy Ink. You can check this person only with the full number.";
+  `invitation_carries_pictures`, [`api/formats.rs#L69`](../../rust/fuzzy_crypto_core/src/api/formats.rs#L69)). New pairings from `0x01`
+  invitations are still accepted; a date after which they are refused is an open owner decision.
+- **32 bits remain 32 bits.** 2⁻³² per pairing is far below the number's 2⁻¹⁰⁰-level bound (§5.1), but an
+  attacker gets no offline work to improve on it; the number stays available for people who want more.
+
+Vectors: `safety_pictures` — the §5.1 inputs (chat id `6f1e9b2c-…`, keys `00 01 … 1f` and `ff fe … e0`) with
+`r = 77×32` → `234 131 133 2`; with `00 01 … 1f` as A's key, `c = 2b3860f2…c3b149ec`. Also `invitation_committed` (§6.3) and
+`inner_header_text_reveal` (§7.1). Pinned in `safety::tests::safety_pictures::golden` and re-derived from this
+text with Python `hashlib` and `cryptography` (scratchpad `golden_pictures_commit.py`,
+`golden_committed_invitation.py`). Tests of the flow: `safety::tests::commitment::*` (both sides agree after
+the first message, a later message opened first, a file key's reveal, a wrong `r` is flagged and the mismatch
+sticks, a missing or stray reveal is `Corrupt`, a withheld `r` keeps B waiting with every message refused, an old
+invitation pairs without pictures, pictures mark a chat checked only when `Ready`, a late wrong `r` withdraws only
+a pictures-based check, a man in the middle with his own commitment ends with different pictures and with a
+copied one on `CommitMismatch`), `api::safety::tests::safety_number::symmetric` (through the store, across a
+reload).
+
+- **Version.** `SAFETY_PICTURES_VERSION` is hashed as the domain's `V2` and pinned by
+  `safety::tests::safety_pictures::domain_carries_the_version`; any change to the commitment, the reveal, the
+  digest input, its order or which bytes are read bumps it (§12). Versions 1 and 2 never share a number, so
+  digits and pictures can never be mistaken for each other.
 
 ---
 
@@ -319,7 +473,7 @@ discriminator (see §12).
 |---|---|---|---|
 | 0..4 | 4 | magic | `46 55 5a 5a` = `FUZZ` ([`formats.rs#L17`](../../rust/fuzzy_crypto_core/src/formats.rs#L17)) |
 | 4 | 1 | version | `0x01` ([`formats.rs#L19`](../../rust/fuzzy_crypto_core/src/formats.rs#L19)) |
-| 5 | 1 | type | `0x01` invitation · `0x02` acceptance · `0x03` message · `0x04` file container · `0x05` password-sealed blob · `0x10` wrapped key (storage only) · `0x11` recovery box (storage only) · `0x20` local seal (storage only) ([`formats.rs#L37`](../../rust/fuzzy_crypto_core/src/formats.rs#L37)) |
+| 5 | 1 | type | `0x01` invitation · `0x06` invitation with the pictures commitment (§6.3) · `0x02` acceptance · `0x03` message · `0x04` file container · `0x05` password-sealed blob · `0x10` wrapped key (storage only) · `0x11` recovery box (storage only) · `0x20` local seal (storage only) ([`formats.rs#L37`](../../rust/fuzzy_crypto_core/src/formats.rs#L37)) |
 | 6.. | | payload | per type |
 
 Envelope length 6 ([`formats.rs#L21`](../../rust/fuzzy_crypto_core/src/formats.rs#L21)). Any other magic,
@@ -350,6 +504,23 @@ assume the 36-byte uuid.
 | 139..203 | 64 | `sig` | Ed25519(`a_ed25519`) over bytes `0..139` (§4.1) |
 
 203 bytes → 271 base64url characters after `Fuzz/`. The decoder rejects trailing bytes.
+
+**Type `0x06` — the invitation the app writes since 2026-12-04** ([`formats.rs#L39`](../../rust/fuzzy_crypto_core/src/formats.rs#L39)).
+The same fields, plus the safety-pictures commitment (§5.2) before the signature. Vector: `invitation_committed`
+(the fixed A account above, `r = 77×32`).
+
+| Offset | Size | Field | Rule |
+|---|---|---|---|
+| 0..6 | 6 | envelope | `FUZZ 01 06` |
+| 6..139 | 133 | as `0x01` | `chat_id_len`, `chat_id`, `a_curve25519`, `a_ed25519`, `a_one_time_key` |
+| 139..171 | 32 | `pictures_commit` | `SHA-256("FUZZZYINK_PICTURES_COMMIT_V2" ‖ 0x00 ‖ chat_id ‖ 0x00 ‖ a_ed25519 ‖ r)` |
+| 171..235 | 64 | `sig` | Ed25519(`a_ed25519`) over bytes `0..171` (§4.1) |
+
+235 bytes → 314 base64url characters. It decodes as the same kind (an invitation) with the commitment present;
+both type bytes are read by this build, and a plain `0x01` invitation from an older build still pairs (without
+pictures). Because the type byte is inside the signed range, `0x06` is its own signing domain: stripping the
+commitment and relabelling the blob `0x01` breaks the signature (and leaves 32 trailing bytes, `Corrupt`). An
+older build answers `NewerVersion` for `0x06` ("needs a newer Fuzzzy Ink"), as §12 intends for a new type byte.
 
 ### 6.4 Acceptance `0x02`
 
@@ -528,7 +699,7 @@ Vectors: `inner_header_handshake` (116 bytes), `inner_header_text` (body `hello`
 
 | Offset | Size | Field | Rule |
 |---|---|---|---|
-| 0 | 1 | `inner_version` | `0x01` ([`formats.rs#L556`](../../rust/fuzzy_crypto_core/src/formats.rs#L556)); anything else `UnsupportedFormat` at the codec, remapped to `Corrupt` by every caller (a foreign inner version inside a message is not a negotiation signal) |
+| 0 | 1 | `inner_version` | `0x01`, or `0x02` when the header reveals the pictures secret ([`formats.rs#L602`](../../rust/fuzzy_crypto_core/src/formats.rs#L602)); anything else `UnsupportedFormat` at the codec, remapped to `Corrupt` by every caller (a foreign inner version inside a message is not a negotiation signal) |
 | 1 | 1 | `chat_id_len` | 1..=255 |
 | 2..38 | 36 | `chat_id` | UTF-8 |
 | 38..70 | 32 | `sender_ed25519` | the sender's identity key |
@@ -540,6 +711,12 @@ Vectors: `inner_header_handshake` (116 bytes), `inner_header_text` (body `hello`
 | 116.. | `body_len` | `body` | per content type |
 
 Trailing bytes are `Corrupt`.
+
+**Version `0x02` — the pictures reveal** ([`formats.rs#L607`](../../rust/fuzzy_crypto_core/src/formats.rs#L607)): exactly version 1's
+layout with one field inserted after `content_type`: `112..144 pictures_secret (32 bytes)`, then `body_len` and
+`body` at 144. Only A's messages in a chat paired through a `0x06` invitation use it (§5.2); every other Olm
+plaintext — the handshake, every B→A message, every message of a `0x01` chat — is still version 1, byte for byte.
+Vector: `inner_header_text_reveal` (153 bytes: `inner_header_text` with `r = 77×32`).
 
 ### 7.2 Receiving a message — the ordered check list
 
@@ -561,8 +738,9 @@ after any rejection the file on disk is byte-identical and the ratchet has not a
 | 7 | `direction` is the peer's direction (B→A for an inviter, A→B for an accepter) | `Corrupt` |
 | 8 | `content_type` is the one this call expects (`0x01` for text, `0x02` for a file key) | `Corrupt` |
 | 9 | The body parses for that content type: valid UTF-8 for text; a valid file-key body with a usable file name for `0x02` (§7.3) | `Corrupt` |
+| 9a | The pictures reveal (§5.2): an accepter whose invitation carried a commitment requires `pictures_secret` on every message; everyone else requires its absence. Whether the secret opens the commitment is decided here but **not** refused: the outcome is applied at step 11 (keep `r`, or set the sticky `pictures_mismatch`) | `Corrupt` (missing or unexpected reveal) |
 | 10 | The per-direction **counter window** accepts `counter` (§8.2) | `Replay` / `TooOld` |
-| 11 | Commit: the ratcheted session copy, `recv_highest`, `recv_seen_bitmap` are written into the state and the state file is sealed and written before the plaintext is returned | `Io` (nothing returned) |
+| 11 | Commit: the ratcheted session copy, `recv_highest`, `recv_seen_bitmap` — and the outcome of step 9a — are written into the state and the state file is sealed and written before the plaintext is returned | `Io` (nothing returned) |
 
 Check 3 runs before checks 5–10 by design: Olm is the cryptographic authority; the inner header is the belt,
 the counter window the braces. Consequences a reviewer should expect: a cross-chat paste is `Corrupt` (step
@@ -570,7 +748,8 @@ the counter window the braces. Consequences a reviewer should expect: a cross-ch
 
 **Sending** (`encrypt_payload`, [`messages.rs#L78`](../../rust/fuzzy_crypto_core/src/messages.rs#L78)): the chat
 must have a session (else `Internal`); the header is stamped with our identity key as sender, the peer's as
-recipient, our direction, `counter = send_counter`; `session.encrypt`; then `send_counter += 1` (overflow is
+recipient, our direction, `counter = send_counter`, and — for an inviter holding a pictures secret — that secret
+(inner version `0x02`); `session.encrypt`; then `send_counter += 1` (overflow is
 `Internal`) and the ratcheted session are committed and the state file written **before** the blob is
 returned. A crash after the write loses at most a blob nobody has seen; a counter is never reused.
 
@@ -626,7 +805,7 @@ not already on disk, no output file.
 | no `Fuzz/` prefix (text) / no `FUZZ` magic and not a small text file (file) | `NotFuzzzy` |
 | `FUZZ` with a version above `0x01`, or version `0x01` with a type byte this build does not know (§12) | `NewerVersion` |
 | bad base64url, a short or malformed payload, version `0x00`, a storage-only type, a container pasted as text, a truncated or header-only container | `Damaged` |
-| invitation / acceptance | `Invitation` / `Acceptance` + the clear chat id, only if it has the chat-id shape (§2) — a **hint**, exactly as `peek_chat_id`; nothing is verified until `accept_invitation` / `complete_handshake` |
+| invitation (`0x01` or `0x06`) / acceptance | `Invitation` / `Acceptance` + the clear chat id, only if it has the chat-id shape (§2) — a **hint**, exactly as `peek_chat_id`; nothing is verified until `accept_invitation` / `complete_handshake` |
 | password-sealed blob / password-mode container | `PasswordText` / `PasswordFile` |
 | message / chat-mode container | `Message` / `ChatFile` + the chat whose session sent it, or none |
 | a file ≤ 1 MiB that is UTF-8 text | peeked as that text, `is_text_file` set (a `.fuzz` file holding a `Fuzz/` blob, made by "Send as a file") |
@@ -1010,6 +1189,14 @@ fields in the table order below, no whitespace, no trailing newline; JSON is use
 | `verified` | bool | §5 |
 | `last_invitation`, `last_acceptance` | bytes or `null` | the blob this side last produced, for re-display |
 | `history_key` | 32 bytes | the chat's history key (§3, §10.4) — random, drawn with the account, wiped with the state |
+| `pictures_secret` | 32 bytes, **omitted when absent** | A: its `r`, from creation. B: `r` once a revealed value opened the commitment (§5.2) |
+| `pictures_commit` | 32 bytes, **omitted when absent** | B: the commitment of the `0x06` invitation it accepted |
+| `pictures_mismatch` | bool, **omitted when false** | B: sticky — a revealed `r` did not open the commitment (§5.2) |
+| `verified_by_pictures` | bool, **omitted when false** | `verified` was set by "Same pictures" rather than the full number (§5.2); cleared by a later mismatch together with `verified` |
+
+The four pictures fields are optional in both directions: a state file written before them has none and loads
+with "absent / false" (such a chat answers `OldInvite`), and a chat that never uses them writes exactly the bytes
+it wrote before — so the `state_file` vector (a `0x01` chat) is unchanged and `format_version` stays `1`.
 
 The vodozemac pickles are stored as the plain serde structs vodozemac ships (their JSON shape —
 `signing_key.Normal`, `diffie_hellman_key`, `one_time_keys.{next_key_id, public_keys, private_keys}`,
@@ -1251,9 +1438,14 @@ function; the KEK is a wiped 32-byte buffer; the AEAD object wipes its key on dr
 - **Inner header version** (`inner_version`, §7.1) and **state body version** (`format_version`, §10.3) are
   independent counters with the same rule each: an unknown value is refused. They are bumped only when their
   own layout changes.
-- **Safety-number version** (`SAFETY_NUMBER_VERSION`, §5) is a third independent counter. It is not on the
+- **Safety-number version** (`SAFETY_NUMBER_VERSION`, §5.1) is a third independent counter. It is not on the
   wire — each device computes the number locally — so instead of being refused it is **shown** next to the
-  digits. Changing anything in the derivation of §5 bumps it; the domain string's `V<n>` follows it.
+  digits. Changing anything in the derivation of §5.1 bumps it; the domain string's `V<n>` follows it. The
+  safety pictures (§5.2) are version 2 of the same check (`SAFETY_PICTURES_VERSION`) with the same rule.
+- **The pictures additions (2026-12-04) are not an envelope bump.** The `0x06` invitation is a new type byte
+  (old builds: `NewerVersion`); inner header version `0x02` is new and appears only inside chats that a `0x06`
+  invitation created, whose accepter is therefore a build that reads it; the state fields are optional (§10.3).
+  This build reads `0x01` invitations and inner version `0x01` exactly as before.
 - **Argon2 parameters are data, not format** (§11): changing the values a build *writes* is not a bump.
 - **Text encoding.** Version 1 has exactly one text encoding, base64url without padding, and no encoding byte
   after `Fuzz/`. The design note that a base91 encoding could later be added as "encoding `0x02`" of the
@@ -1377,7 +1569,7 @@ build without a lock-file change. Toolchain: Rust 1.98.1 (`rust-toolchain.toml`)
 | `chacha20poly1305` | 0.11.0 (`zeroize`) | XChaCha20-Poly1305 for every AEAD use (§6.7–6.9, §9) | RustCrypto AEADs; NCC Group audit of the `chacha20poly1305` crate, 2020, no significant findings (report linked from the crate README: https://github.com/RustCrypto/AEADs/tree/master/chacha20poly1305). Also present at 0.10.1 as vodozemac's dependency |
 | `aead-stream` | 0.6.0 (`alloc`) | the STREAM construction (BE32 nonce layout) of §9.1 | RustCrypto AEADs (same repository); implements the STREAM construction of Hoang, Reyhanitabar, Rogaway, Vizár (2015) |
 | `argon2` | 0.6.0 (`zeroize`) | Argon2id of §11 | RustCrypto password-hashes; RFC 9106; parameters per OWASP Password Storage Cheat Sheet |
-| `sha2` | 0.11.0 | SHA-512 for the safety number (§5); SHA-256 for the recovery key's check byte and for the X9.63 KDF of the recovery lock and box (§6.10, §10.2) — the crate's only direct hash uses. The crate calls no HKDF of its own: the `hkdf` dependency became callerless when the store-derived local key was replaced by per-chat history keys (§3, §10.4) and was removed from `Cargo.toml`, the lock and the SBOM; the only HKDF in the core is inside vodozemac's ratchet | RustCrypto hashes (`sha2` 0.10.9 and `hkdf` 0.12.4 are also present as vodozemac's transitive dependencies) |
+| `sha2` | 0.11.0 | SHA-512 for the safety number and the safety pictures, SHA-256 for the pictures commitment (§5); SHA-256 for the recovery key's check byte and for the X9.63 KDF of the recovery lock and box (§6.10, §10.2) — the crate's only direct hash uses. The crate calls no HKDF of its own: the `hkdf` dependency became callerless when the store-derived local key was replaced by per-chat history keys (§3, §10.4) and was removed from `Cargo.toml`, the lock and the SBOM; the only HKDF in the core is inside vodozemac's ratchet | RustCrypto hashes (`sha2` 0.10.9 and `hkdf` 0.12.4 are also present as vodozemac's transitive dependencies) |
 | `subtle` | 2.6.1 | constant-time comparisons (§4.4, §7.2) | dalek-cryptography |
 | `zeroize` | 1.9.0 (`zeroize_derive`) | wiped buffers and structs (§13) | RustCrypto utils |
 | `getrandom` | 0.4.3 (`sys_rng`) | the only randomness source: nonces, salts, keys, one-time-key seeds (through vodozemac's own `rand`/`getrandom` 0.2.17 for its keys) | rust-random |
@@ -1410,10 +1602,12 @@ Stated so a reviewer does not have to discover them.
 
 1. **Man-in-the-middle until the safety number is compared.** The pairing authenticates blobs to the keys
    inside them, not to people. An attacker who replaces *both* blobs in transit (the invitation on the way
-   to B and the acceptance on the way to A) holds two sessions and relays. The safety number (§5) detects this
-   — on both sides the 60 digits differ — but only when the users compare it out of band. Until then the chat
-   works and is not authenticated. There is no third blob and no commitment round, so an emoji/SAS scheme
-   would not add strength here (a two-message SAS without commitment is grindable by an active attacker).
+   to B and the acceptance on the way to A) holds two sessions and relays. The safety check (§5) detects this
+   — the 60 digits differ (version 1), and the 4 pictures differ except with probability 2⁻³² per pairing
+   (version 2) — but only when the users compare it out of band. Until then the chat works and is not
+   authenticated. A two-blob SAS without a commitment would be grindable by an active attacker; the pictures
+   avoid that by committing to `r` in the invitation and revealing it in A's first messages, i.e. using the
+   first message as the third step (§5.2). The cost: B gets the pictures only after A's first message.
 2. **The counter window is stricter than Olm** (§8.2): a message more than 63 behind the newest accepted one in
    its direction is refused even though Olm could still decrypt it (and Olm itself keeps only 40 per chain,
    5 chains). Whether to widen the window or make it per-chain is an open product decision; the core ships the
@@ -1477,7 +1671,7 @@ Stated so a reviewer does not have to discover them.
 
 ## Appendix A — Test vectors
 
-`documents/security/vectors/` holds 21 vectors (47 files) as `.hex` (bytes, 32 per line — `xxd -r -p name.hex | xxd`),
+`documents/security/vectors/` holds 27 vectors (60 files) as `.hex` (bytes, 32 per line — `xxd -r -p name.hex | xxd`),
 `.txt` (the `Fuzz/` form of wire blobs) and `.json` (inputs), plus `state_file.body.json`. They are
 generated by `rust/fuzzy_crypto_core/src/vectors.rs` from fixed inputs through the production code paths
 (randomness injected through the crate's `*_with` hooks) and **checked on every `cargo test`**: the test
@@ -1516,7 +1710,10 @@ and the independent derivation it was checked against.
 | `file_header_chat` | §6.6 | 36 | prefix `90..a2`, placeholder Olm body |
 | `file_container_password` | §9 | 114 | one chunk, `pw`, salt `a0..af` |
 | `file_container_fixed_key` | §9 | 65 628 | two chunks, key `42×32`, 64 KiB chunks |
-| `safety_number` | §5 | 71 chars | keys `00..1f`, `ff..e0` |
+| `safety_number` | §5.1 | 71 chars | keys `00..1f`, `ff..e0` |
+| `safety_pictures` | §5.2 | 14 chars | keys `00..1f`, `ff..e0`, `r = 77×32` |
+| `invitation_committed` | §6.3 | 235 | A's fixed account, `r = 77×32`, real Ed25519 signature |
+| `inner_header_text_reveal` | §7.1 | 153 | `inner_header_text` with `r = 77×32` (inner version `0x02`) |
 
 What cannot be pinned: vodozemac's outbound-session creation and message encryption draw randomness (base
 key, ratchet key) with no injection point, so no vector contains a real Olm message body; the Olm message
@@ -1539,7 +1736,7 @@ a file job's terminal event carries.
 | `Corrupt` | `corrupt` | structurally invalid bytes, a failed authentication tag on a keyed blob, an unusable header parameter, or a dishonest inner header |
 | `WrongPassword` | `wrong password` | the password does not open the store, the vault, a `0x05` blob or chunk 0 of a password-mode file (indistinguishable from tampering) |
 | `StoreLocked` | `store locked` | the handle was closed or never opened |
-| `UnknownChat` | `unknown chat` | no state for that chat id; or (safety number) no peer key yet |
+| `UnknownChat` | `unknown chat` | no state for that chat id; or (safety number or pictures) no peer key yet |
 | `Io` | `io` | a file-system failure; the OS text stays inside the crate |
 | `Cancelled` | `cancelled` | a file job was cancelled (surfaces as `is_cancelled`, never as a message) |
 | `Internal` | `internal` | an invariant the core relies on did not hold, or a call the UI must not make (encrypt on an unconnected chat, re-accept, a second run of a ticket) |
@@ -1553,12 +1750,12 @@ a file job's terminal event carries.
 | envelope version | `0x01` | [`formats.rs#L19`](../../rust/fuzzy_crypto_core/src/formats.rs#L19) |
 | envelope length | 6 | [`formats.rs#L21`](../../rust/fuzzy_crypto_core/src/formats.rs#L21) |
 | signature length | 64 | [`formats.rs#L23`](../../rust/fuzzy_crypto_core/src/formats.rs#L23) |
-| type bytes | `01 02 03 04 05 10 11 20` | [`formats.rs#L37`](../../rust/fuzzy_crypto_core/src/formats.rs#L37) |
+| type bytes | `01 02 03 04 05 06 10 11 20` | [`formats.rs#L37`](../../rust/fuzzy_crypto_core/src/formats.rs#L37) |
 | key modes | chat `0x01`, password `0x02` | [`formats.rs#L482`](../../rust/fuzzy_crypto_core/src/formats.rs#L482) |
 | chunk size written / accepted | 1 048 576 / 65 536..=16 777 216 | [`formats.rs#L25`](../../rust/fuzzy_crypto_core/src/formats.rs#L25) |
 | wrapped-key ciphertext length | 48 | [`formats.rs#L31`](../../rust/fuzzy_crypto_core/src/formats.rs#L31) |
 | Poly1305 tag length | 16 | [`formats.rs#L687`](../../rust/fuzzy_crypto_core/src/formats.rs#L687) |
-| inner header version | `0x01` | [`formats.rs#L556`](../../rust/fuzzy_crypto_core/src/formats.rs#L556) |
+| inner header version | `0x01`; `0x02` with the pictures reveal | [`formats.rs#L602`](../../rust/fuzzy_crypto_core/src/formats.rs#L602) |
 | direction bytes | A→B `0x00`, B→A `0x01` | [`formats.rs#L562`](../../rust/fuzzy_crypto_core/src/formats.rs#L562) |
 | content types | `0x00 0x01 0x02` | [`formats.rs#L580`](../../rust/fuzzy_crypto_core/src/formats.rs#L580) |
 | Argon2id parameters written | m 65 536 KiB, t 4, p 1 | [`store.rs#L32`](../../rust/fuzzy_crypto_core/src/store.rs#L32) |
@@ -1580,7 +1777,9 @@ a file job's terminal event carries.
 | state file extensions | `.state`, `.state.tmp` | [`store.rs#L51`](../../rust/fuzzy_crypto_core/src/store.rs#L51) |
 | state body version | 1 | [`state.rs#L16`](../../rust/fuzzy_crypto_core/src/state.rs#L16) |
 | counter window | 64 | [`counters.rs#L22`](../../rust/fuzzy_crypto_core/src/counters.rs#L22) |
-| safety-number version / domain / groups / bytes / modulus | 1 / `FUZZZYINK_SAFETY_NUMBER_V1` / 12 / 5 / 100 000 | [`safety.rs#L25`](../../rust/fuzzy_crypto_core/src/safety.rs#L25) |
+| safety-number version / domain / groups / bytes / modulus | 1 / `FUZZZYINK_SAFETY_NUMBER_V1` / 12 / 5 / 100 000 | [`safety.rs#L35`](../../rust/fuzzy_crypto_core/src/safety.rs#L35) |
+| safety-pictures version / digest domain / commit domain / pictures | 2 / `FUZZZYINK_SAFETY_PICTURES_V2` / `FUZZZYINK_PICTURES_COMMIT_V2` (SHA-256 over chat id, A's key and `r`) / 4 of 256 | [`safety.rs#L49`](../../rust/fuzzy_crypto_core/src/safety.rs#L49) |
+| committed invitation type / length | `0x06` / 235 | [`formats.rs#L39`](../../rust/fuzzy_crypto_core/src/formats.rs#L39) |
 | original name limit (after cleaning) | 120 bytes, extension kept up to 16 | [`files.rs#L277`](../../rust/fuzzy_crypto_core/src/files.rs#L277) |
 | longest header read | 65 568 | [`files.rs#L53`](../../rust/fuzzy_crypto_core/src/files.rs#L53) |
 | pause poll | 50 ms | [`files.rs#L50`](../../rust/fuzzy_crypto_core/src/files.rs#L50) |

@@ -59,6 +59,21 @@ pub fn peek_chat_id(text: String) -> Result<String, CoreError> {
     }
 }
 
+/// Whether a pasted invitation carries the safety-pictures commitment (type
+/// `0x06`). `false` for a plain `0x01` invitation: made by an older app (or
+/// changed on the way by someone who re-signed it), so that chat will have no
+/// pictures and only the full number can check it (PROTOCOL.md §5.2). Anything
+/// that is not an invitation is `UnsupportedFormat`; a malformed one `Corrupt`.
+/// Nothing is authenticated here: it only lets the accept screen say so early.
+#[frb(sync)]
+pub fn invitation_carries_pictures(text: String) -> Result<bool, CoreError> {
+    let (kind, blob) = formats::decode_pasted(&text)?;
+    match kind {
+        BlobKind::Invitation => Ok(Invitation::decode(&blob)?.pictures_commit.is_some()),
+        _ => Err(CoreError::UnsupportedFormat),
+    }
+}
+
 /// What a pasted text or a chosen file is, as Open needs to know it before it
 /// spends anything (see [`CryptoCore::peek_pasted`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -278,6 +293,30 @@ fn read_up_to(file: &mut File, buffer: &mut [u8]) -> Result<usize, CoreError> {
 
 #[cfg(test)]
 mod tests {
+    mod invitation_carries_pictures {
+        use crate::api::formats::invitation_carries_pictures;
+        use crate::error::CoreError;
+        use crate::pairing::{create_invitation, create_plain_invitation};
+
+        const CHAT: &str = "6f1e9b2c-3d4a-4f5b-8c6d-7e8f9a0b1c2d";
+
+        #[test]
+        fn new_invites_carry_pictures_old_ones_do_not() {
+            let (_, new_invite) = create_invitation(CHAT).unwrap();
+            let (_, old_invite) = create_plain_invitation(CHAT).unwrap();
+            assert_eq!(invitation_carries_pictures(new_invite), Ok(true));
+            assert_eq!(invitation_carries_pictures(old_invite), Ok(false));
+            assert_eq!(
+                invitation_carries_pictures("Fuzz/RlVaWgEDAd6tvu8".into()),
+                Err(CoreError::UnsupportedFormat)
+            );
+            assert_eq!(
+                invitation_carries_pictures("hello".into()),
+                Err(CoreError::UnsupportedFormat)
+            );
+        }
+    }
+
     use super::*;
     use crate::formats::{encode_text, Argon2Params, FileHeader, FileKeyMode, PasswordSealed};
 
@@ -353,7 +392,7 @@ mod tests {
             "Fuzz/RlVaWgEgsLGys7S1tre4ubq7vL2-v8DBwsPExcbH3d3d3d3d3d3d3d3d3d3d3d0", // 0x20
             "Fuzz/RlVaWgIDAA",   // version 0x02
             "Fuzz/RlVaeAEDAA",   // magic FUZx
-            "Fuzz/RlVaWgEGAA",   // type 0x06
+            "Fuzz/RlVaWgEHAA",   // type 0x07
             "Fuzz/RlVaWgEDAA==", // padding
             "Fuzz/",
             "Fuzz/RlVa",     // 3 bytes, no full envelope
@@ -603,7 +642,7 @@ mod peek_tests {
         };
         for (text, kind) in [
             (blob(0x02, 0x03, &[1, 2]), PeekKind::NewerVersion),
-            (blob(0x01, 0x06, &[1, 2]), PeekKind::NewerVersion),
+            (blob(0x01, 0x07, &[1, 2]), PeekKind::NewerVersion),
             (blob(0x01, 0x10, &[0; 97]), PeekKind::Damaged),
             (blob(0x01, 0x20, &[0; 40]), PeekKind::Damaged),
             (blob(0x01, 0x04, &[0; 40]), PeekKind::Damaged),
@@ -624,6 +663,7 @@ mod peek_tests {
             a_curve25519: [1; 32],
             a_ed25519: [2; 32],
             a_one_time_key: [3; 32],
+            pictures_commit: None,
             signature: [4; 64],
         };
         assert_eq!(

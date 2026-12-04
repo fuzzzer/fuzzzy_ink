@@ -13,7 +13,7 @@ class StepPictureStep {
 }
 
 /// The small picture that replaces a paragraph: three dots with arrows and
-/// captions ("Invite sent → Tamar replies → Lock for each other"). Steps
+/// captions ("Invite sent → Tamar accepts → Lock for each other"). Steps
 /// before [done] are filled ink with a check.
 ///
 /// Micro-interactions (DESIGN.md section 10): [justDone] is the step that was
@@ -39,7 +39,7 @@ class StepPicture extends StatelessWidget {
   final String? qaId;
 
   /// The invite flow's picture, the same everywhere it is shown: "Invite
-  /// sent → [name] replies → Lock for each other" ("They reply" without a
+  /// sent → [name] accepts → Lock for each other" ("They accept" without a
   /// name).
   static List<StepPictureStep> inviteSteps(
     BuildContext context, {

@@ -18,7 +18,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
   String get failedToCreateChat => 'Couldn\'t add the person. Try again.';
 
   @override
-  String get failedToReadAcceptance => 'Couldn\'t read the reply.';
+  String get failedToReadAcceptance => 'Couldn\'t read the acceptance.';
 
   @override
   String get deleteChat => 'Remove person';
@@ -44,7 +44,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
   }
 
   @override
-  String get failedToGetAcceptance => 'Couldn\'t get the reply.';
+  String get failedToGetAcceptance => 'Couldn\'t get the acceptance.';
 
   @override
   String get errorPickingFiles => 'Error picking files.';
@@ -129,10 +129,11 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
 
   @override
   String get chatNotFoundForAcceptance =>
-      'This reply doesn\'t match any invite you sent.';
+      'This acceptance doesn\'t match any invite you sent.';
 
   @override
-  String get failedToProcessAcceptance => 'Couldn\'t read this reply link.';
+  String get failedToProcessAcceptance =>
+      'Couldn\'t read this acceptance link.';
 
   @override
   String get vaultUntitled => 'Untitled';
@@ -245,7 +246,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
   String get invalidInvitation => 'This invite is not valid or is damaged.';
 
   @override
-  String get invalidAcceptance => 'This reply is not valid or is damaged.';
+  String get invalidAcceptance => 'This acceptance is not valid or is damaged.';
 
   @override
   String get wrongChatBlob => 'This belongs to a different person.';
@@ -306,7 +307,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
 
   @override
   String get aboutEncryptionBodyLinks =>
-      'A link carries only the locked message, after the # — the part a browser never sends to any server. A link never opens anything by itself: the app shows who it is from and opens it only when you tap Open. A reply link connects you only when you tap Connect.';
+      'A link carries only the locked message, after the # — the part a browser never sends to any server. A link never opens anything by itself: the app shows who it is from and opens it only when you tap Open. An acceptance link connects you only when you tap Connect.';
 
   @override
   String get aboutEncryptionErrorsTitle => 'What the errors mean';
@@ -317,7 +318,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
 
   @override
   String get aboutEncryptionBodySafetyNumber =>
-      'Each person you connect with has a 60-digit safety number, computed from both devices’ identity keys. Compare it with them by voice or in person: if the digits match, nobody sat in the middle when you connected. “Checked” is your own note that you did this — the app cannot check it for you.';
+      'Each person you connect with has four safety pictures and a 60-digit safety number, both worked out from the two devices’ identity keys. Say the pictures to each other on a call, or compare the number by voice or in person: if they match, nobody sat in the middle when you connected. The person who accepted the invite sees the pictures after the first message from the person who sent it. “Checked” is your own note that you did this — the app cannot check it for you.';
 
   @override
   String get aboutEncryptionUnderTheHoodTitle => 'Under the hood';
@@ -530,14 +531,14 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
   String get stepYouSendInvite => 'You send an invite';
 
   @override
-  String get stepTheyReply => 'They reply';
+  String get stepTheyReply => 'They accept';
 
   @override
   String get stepInviteSent => 'Invite sent';
 
   @override
   String stepNameReplies(String name) {
-    return '$name replies';
+    return '$name accepts';
   }
 
   @override
@@ -576,7 +577,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
   String get addTheyStarted => 'They started';
 
   @override
-  String get chipWaitingForReply => 'Waiting for reply';
+  String get chipWaitingForReply => 'Waiting for acceptance';
 
   @override
   String get chipChecked => 'Checked';
@@ -589,7 +590,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
 
   @override
   String waitNoteReply(String name) {
-    return 'Once $name replies, you can lock messages for each other.';
+    return 'Once $name accepts, you can lock messages for each other.';
   }
 
   @override
@@ -655,18 +656,18 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
   String get infoSafeAnywhereLine1 => 'An invite can\'t open anything.';
 
   @override
-  String get infoSafeAnywhereLine2 => 'Only their reply connects you two.';
+  String get infoSafeAnywhereLine2 => 'Only their acceptance connects you two.';
 
   @override
   String get infoSafeAnywhereLine3 =>
-      'Then you check numbers together, so you know it\'s them.';
+      'Then you check pictures together, so you know it\'s them.';
 
   @override
   String get infoCheckNumbersTitle => 'Why check numbers?';
 
   @override
   String get infoCheckNumbersLine1 =>
-      'Anyone who saw your invite could answer it.';
+      'Anyone who saw your invite could accept it.';
 
   @override
   String get infoCheckNumbersLine2 =>
@@ -744,7 +745,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
   String get openPasteIt => 'Paste it';
 
   @override
-  String get openPasteItHint => 'Locked text, invite or reply';
+  String get openPasteItHint => 'Locked text, invite or acceptance';
 
   @override
   String get openLinksTip =>
@@ -895,7 +896,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
 
   @override
   String replyLinkLine(String name) {
-    return 'Connect only if $name sent you this reply.';
+    return 'Connect only if $name sent you this acceptance.';
   }
 
   @override
@@ -997,7 +998,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
 
   @override
   String get openErrorNotFuzzzyLine =>
-      'Open locked text, an invite or a reply.';
+      'Open locked text, an invite or an acceptance.';
 
   @override
   String get openErrorArrivingTitle => 'Still arriving';
@@ -1028,7 +1029,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
   String get shareTitleInvite => 'Share invite';
 
   @override
-  String get shareTitleReply => 'Share reply';
+  String get shareTitleReply => 'Share acceptance';
 
   @override
   String get shareTitleMessage => 'Share locked message';
@@ -1084,7 +1085,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
   String get qrLabelInvite => 'Your invite';
 
   @override
-  String get qrLabelReply => 'Your reply';
+  String get qrLabelReply => 'Your acceptance';
 
   @override
   String get qrLabelMessage => 'Locked message';
@@ -1099,7 +1100,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
 
   @override
   String get qrSafeToShowAnyone =>
-      'Safe to show anyone. Only their reply connects you.';
+      'Safe to show anyone. Only their acceptance connects you.';
 
   @override
   String get qrOnlyRightPerson => 'Only show it to the right person.';
@@ -1969,7 +1970,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
 
   @override
   String get accessHowCheckBody =>
-      'Same numbers on both phones: nobody got in between. \"Checked\" is your own note.';
+      'Same pictures on both phones: nobody got in between. \"Checked\" is your own note.';
 
   @override
   String get accessHowLinksTitle => 'Links';
@@ -2004,7 +2005,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
   String get personNotCheckedLead => 'Not checked yet.';
 
   @override
-  String get personNotCheckedAction => 'Check numbers.';
+  String get personNotCheckedAction => 'Check pictures.';
 
   @override
   String get historyFilterAll => 'All';
@@ -2038,23 +2039,23 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
 
   @override
   String waitingCardTitle(String name) {
-    return 'Waiting for $name\'s reply';
+    return 'Waiting for $name\'s acceptance';
   }
 
   @override
   String get waitingShareInviteAgain => 'Share invite again';
 
   @override
-  String get waitingGotReply => 'I got the reply';
+  String get waitingGotReply => 'I got the acceptance';
 
   @override
-  String get personMenuCheckNumbers => 'Check numbers';
+  String get personMenuCheckNumbers => 'Check pictures';
 
   @override
   String get personMenuNotCheckedYet => 'Not checked yet';
 
   @override
-  String get personMenuSendReplyAgain => 'Send my reply again';
+  String get personMenuSendReplyAgain => 'Send my acceptance again';
 
   @override
   String get personMenuSaveHistory => 'Save history as a file';
@@ -2176,7 +2177,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
 
   @override
   String inviteGotNameReply(String name) {
-    return 'I got $name\'s reply';
+    return 'I got $name\'s acceptance';
   }
 
   @override
@@ -2190,7 +2191,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
       'Couldn\'t read the invite. Close and open it again.';
 
   @override
-  String get replyOpenTitle => 'Open the reply';
+  String get replyOpenTitle => 'Open the acceptance';
 
   @override
   String get pasteItHint => 'Copied text or link';
@@ -2202,32 +2203,37 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
   String get chooseFileHint => 'The file they sent';
 
   @override
-  String get replyNothingToPaste => 'Nothing to paste. Copy the reply first.';
+  String get replyNothingToPaste =>
+      'Nothing to paste. Copy the acceptance first.';
 
   @override
   String get inviteNothingToPaste => 'Nothing to paste. Copy the invite first.';
 
   @override
-  String get notAReply => 'That isn\'t a reply. Check what you pasted.';
+  String get notAReply => 'That isn\'t an acceptance. Check what you pasted.';
 
   @override
   String get couldNotReadFile => 'Couldn\'t read that file.';
 
   @override
   String get replyNotConnected =>
-      'That reply didn\'t connect you. Ask for it again.';
+      'That acceptance didn\'t connect you. Ask for it again.';
 
   @override
   String get gotStepOpen => 'Open it';
 
   @override
-  String get gotStepReply => 'Reply';
+  String get gotStepReply => 'Acceptance';
 
   @override
   String get gotOpenTitle => 'Open the invite';
 
   @override
   String get gotInviteGood => 'The invite is good.';
+
+  @override
+  String get gotInviteOlderApp =>
+      'This invite is from an older Fuzzzy Ink. You can check this person only with the full number.';
 
   @override
   String get gotWhoSent => 'Who sent it?';
@@ -2259,20 +2265,20 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
 
   @override
   String replySendTo(String name) {
-    return 'Send your reply to $name';
+    return 'Send your acceptance to $name';
   }
 
   @override
   String get replySameWay => 'The same way the invite came.';
 
   @override
-  String get replyCheckTip => 'Then check numbers together.';
+  String get replyCheckTip => 'Then check pictures together.';
 
   @override
   String get stepInviteOpened => 'Invite opened';
 
   @override
-  String get stepYouReply => 'You reply';
+  String get stepYouReply => 'You accept';
 
   @override
   String connectedWith(String name) {
@@ -2285,7 +2291,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
   }
 
   @override
-  String get checkTogether => 'Check numbers together.';
+  String get checkTogether => 'Check pictures together.';
 
   @override
   String get checkNow => 'Check now';
@@ -2294,11 +2300,11 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
   String get checkLater => 'Later';
 
   @override
-  String get twiceTitle => 'Someone else may have answered';
+  String get twiceTitle => 'Someone else may have accepted';
 
   @override
   String twiceLine(String name) {
-    return 'Your invite to $name got two replies.';
+    return 'Your invite to $name was accepted twice.';
   }
 
   @override
@@ -2307,7 +2313,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
   }
 
   @override
-  String get twiceNoteRest => 'Check numbers first.';
+  String get twiceNoteRest => 'Check pictures first.';
 
   @override
   String twiceRemove(String name) {
@@ -2342,6 +2348,77 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
 
   @override
   String get safetySaveFailed => 'Couldn\'t save that. Try again.';
+
+  @override
+  String get infoCheckPicturesTitle => 'Why check pictures?';
+
+  @override
+  String get infoCheckPicturesLine2 =>
+      'Same pictures on both phones: nobody got in between.';
+
+  @override
+  String get picturesCompare =>
+      'On a call, say the four pictures to each other.';
+
+  @override
+  String get picturesSame => 'Same pictures';
+
+  @override
+  String get picturesDifferent => 'Different pictures';
+
+  @override
+  String picturesWaiting(String name) {
+    return 'Pictures appear after $name\'s first message.';
+  }
+
+  @override
+  String get picturesBothPhones =>
+      'Same only if both phones show four pictures.';
+
+  @override
+  String picturesWaitingSent(String name) {
+    return '$name already sent a message?';
+  }
+
+  @override
+  String get picturesHeldBackLead => 'Then the pictures should be here.';
+
+  @override
+  String get picturesHeldBackRest =>
+      'Someone may be in between. Compare the full number.';
+
+  @override
+  String get picturesFullNumberLink => 'Very private? Compare the full number.';
+
+  @override
+  String get picturesFullNumber => 'Compare the full number';
+
+  @override
+  String get picturesGridLabel => 'Safety pictures';
+
+  @override
+  String pictureLabel(int number, String name) {
+    return 'Picture $number: $name';
+  }
+
+  @override
+  String get picturesNone =>
+      'No pictures for this connection. Compare the numbers instead.';
+
+  @override
+  String get picturesMismatchTitle => 'Someone may be in between';
+
+  @override
+  String picturesMismatchLine(String name) {
+    return '$name\'s messages don\'t match the invite you accepted.';
+  }
+
+  @override
+  String get picturesCompareAgain => 'Compare again';
+
+  @override
+  String get picturesLoadFailed =>
+      'Couldn\'t load the pictures. Close and open them again.';
 
   @override
   String mismatchLead(String name) {

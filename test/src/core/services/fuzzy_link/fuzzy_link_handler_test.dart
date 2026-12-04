@@ -186,7 +186,7 @@ void main() {
 
   testWidgets(
       'a different acceptance that really answers the invite opens "Someone '
-      'else may have answered", never says "connected"', (tester) async {
+      'else may have accepted", never says "connected"', (tester) async {
     when(() => chatRepository.getChatById(_chatId))
         .thenAnswer((_) async => _chat(ChatSetupStatus.connected));
     when(() => chatRepository.isPairedAcceptance(_chatId, _acceptance))

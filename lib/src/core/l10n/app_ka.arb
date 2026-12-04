@@ -6,7 +6,7 @@
   "@back": {},
   "failedToCreateChat": "ადამიანის დამატება ვერ მოხერხდა. სცადეთ ხელახლა.",
   "@failedToCreateChat": {},
-  "failedToReadAcceptance": "პასუხის წაკითხვა ვერ მოხერხდა.",
+  "failedToReadAcceptance": "თანხმობის წაკითხვა ვერ მოხერხდა.",
   "@failedToReadAcceptance": {},
   "deleteChat": "ადამიანის წაშლა",
   "@deleteChat": {},
@@ -26,7 +26,7 @@
       "personName": {}
     }
   },
-  "failedToGetAcceptance": "პასუხის მიღება ვერ მოხერხდა.",
+  "failedToGetAcceptance": "თანხმობის მიღება ვერ მოხერხდა.",
   "@failedToGetAcceptance": {},
   "errorPickingFiles": "ფაილის არჩევა ვერ მოხერხდა.",
   "@errorPickingFiles": {},
@@ -86,9 +86,9 @@
   "@alreadyConnected": {},
   "cantAcceptOwnInvitation": "საკუთარ მოწვევას ვერ მიიღებთ.",
   "@cantAcceptOwnInvitation": {},
-  "chatNotFoundForAcceptance": "ეს პასუხი თქვენს არცერთ მოწვევას არ შეესაბამება.",
+  "chatNotFoundForAcceptance": "ეს თანხმობა თქვენს არცერთ მოწვევას არ შეესაბამება.",
   "@chatNotFoundForAcceptance": {},
-  "failedToProcessAcceptance": "პასუხის ბმული ვერ დამუშავდა.",
+  "failedToProcessAcceptance": "თანხმობის ბმული ვერ დამუშავდა.",
   "@failedToProcessAcceptance": {},
   "vaultUntitled": "უსათაურო",
   "@vaultUntitled": {},
@@ -169,7 +169,7 @@
   "@invitationAlreadyUsed": {},
   "invalidInvitation": "ეს მოწვევა არასწორია ან დაზიანებულია.",
   "@invalidInvitation": {},
-  "invalidAcceptance": "ეს პასუხი არასწორია ან დაზიანებულია.",
+  "invalidAcceptance": "ეს თანხმობა არასწორია ან დაზიანებულია.",
   "@invalidAcceptance": {},
   "wrongChatBlob": "ეს სხვა ადამიანს ეკუთვნის.",
   "@wrongChatBlob": {},
@@ -211,13 +211,13 @@
   "@aboutEncryptionBodyWindow": {},
   "aboutEncryptionLinksTitle": "შეტყობინების ბმულები",
   "@aboutEncryptionLinksTitle": {},
-  "aboutEncryptionBodyLinks": "ბმული მხოლოდ ჩაკეტილ შეტყობინებას შეიცავს, # ნიშნის შემდეგ — იმ ნაწილში, რომელსაც ბრაუზერი არცერთ სერვერს არ უგზავნის. ბმული თავისით არაფერს ხსნის: აპი გაჩვენებთ, ვისგანაა, და გახსნის მხოლოდ მაშინ, როცა „გახსნას“ დააჭერთ. პასუხის ბმული მხოლოდ მაშინ დაგაკავშირებთ, როცა „დაკავშირებას“ დააჭერთ.",
+  "aboutEncryptionBodyLinks": "ბმული მხოლოდ ჩაკეტილ შეტყობინებას შეიცავს, # ნიშნის შემდეგ — იმ ნაწილში, რომელსაც ბრაუზერი არცერთ სერვერს არ უგზავნის. ბმული თავისით არაფერს ხსნის: აპი გაჩვენებთ, ვისგანაა, და გახსნის მხოლოდ მაშინ, როცა „გახსნას“ დააჭერთ. თანხმობის ბმული მხოლოდ მაშინ დაგაკავშირებთ, როცა „დაკავშირებას“ დააჭერთ.",
   "@aboutEncryptionBodyLinks": {},
   "aboutEncryptionErrorsTitle": "რას ნიშნავს შეცდომები",
   "@aboutEncryptionErrorsTitle": {},
   "aboutEncryptionBodyErrors": "„უკვე გახსნილია“: ეს შეტყობინება ამ მოწყობილობაზე უკვე გაიხსნა, ან მისი ერთჯერადი გასაღები აღარ არსებობს — მის წინ 40-ზე მეტი შეტყობინება გამოტოვდა, ან მიმოწერა მას შემდეგ რამდენიმე წრით წავიდა წინ — ამიტომ აქ ვეღარასოდეს წაიკითხება. „სწორი ჩაკეტილი შეტყობინება არ არის“: ტექსტი დაზიანებულია, არასრულია ან სხვა ადამიანს ეკუთვნის — აპი ამათ ერთმანეთისგან ვერ არჩევს. „ძალიან ძველია“: ის 63-ზე მეტით ჩამორჩება ამ ადამიანისგან ბოლოს გახსნილ შეტყობინებას. „არასწორი გასაღები“ / „არასწორი პაროლი“ (მარტივი დაშიფვრა): გასაღები ან პაროლი არ ემთხვევა, ან ტექსტი თუ ფაილი დაზიანებულია — აპი ამასაც ვერ არჩევს. თუ ფაილის მიღება დაწყების შემდეგ ჩაიშალა ან გაუქმდა, ფაილის ერთჯერადი გასაღები უკვე დახარჯულია: სთხოვეთ გამომგზავნს, ხელახლა გამოგიგზავნოთ.",
   "@aboutEncryptionBodyErrors": {},
-  "aboutEncryptionBodySafetyNumber": "ყოველ დაკავშირებულ ადამიანთან 60 უსაფრთხოების ციფრი გაქვთ, რომლებიც ორივე მოწყობილობის საიდენტიფიკაციო გასაღებებიდან გამოითვლება. შეადარეთ ისინი მეორე ადამიანთან ზარით ან პირისპირ: თუ ციფრები ემთხვევა, დაკავშირებისას შუაში არავინ ჩამდგარა. „შემოწმებულია“ თქვენივე ჩანიშვნაა, რომ ეს გააკეთეთ — აპი ამას თქვენ მაგივრად ვერ შეამოწმებს.",
+  "aboutEncryptionBodySafetyNumber": "ყოველ დაკავშირებულ ადამიანთან ოთხი უსაფრთხოების სურათი და 60 უსაფრთხოების ციფრი გაქვთ. ორივე ორი მოწყობილობის საიდენტიფიკაციო გასაღებებიდან გამოითვლება. ზარისას ერთმანეთს სურათები დაუსახელეთ, ან ციფრები შეადარეთ ზარით ან პირისპირ: თუ ემთხვევა, დაკავშირებისას შუაში არავინ ჩამდგარა. ვინც მოწვევაზე დათანხმდა, სურათებს მოწვევის გამომგზავნის პირველი შეტყობინების შემდეგ ნახავს. „შემოწმებულია“ თქვენივე ჩანიშვნაა, რომ ეს გააკეთეთ — აპი ამას თქვენ მაგივრად ვერ შეამოწმებს.",
   "@aboutEncryptionBodySafetyNumber": {},
   "aboutEncryptionUnderTheHoodTitle": "ტექნიკური დეტალები",
   "@aboutEncryptionUnderTheHoodTitle": {},
@@ -353,11 +353,11 @@
   "@homeLoadError": {},
   "stepYouSendInvite": "აგზავნით მოწვევას",
   "@stepYouSendInvite": {},
-  "stepTheyReply": "ის პასუხობს",
+  "stepTheyReply": "ის თანხმდება",
   "@stepTheyReply": {},
   "stepInviteSent": "მოწვევა გაიგზავნა",
   "@stepInviteSent": {},
-  "stepNameReplies": "{name} პასუხობს",
+  "stepNameReplies": "{name} თანხმდება",
   "@stepNameReplies": {},
   "stepLockForEachOther": "კეტავთ და ხსნით",
   "@stepLockForEachOther": {},
@@ -377,7 +377,7 @@
   "@addGotInvite": {},
   "addTheyStarted": "მან დაიწყო",
   "@addTheyStarted": {},
-  "chipWaitingForReply": "პასუხს ველოდებით",
+  "chipWaitingForReply": "თანხმობას ველოდებით",
   "@chipWaitingForReply": {},
   "chipChecked": "შემოწმებულია",
   "@chipChecked": {},
@@ -385,7 +385,7 @@
   "@chipNotChecked": {},
   "personRowWaitingLine": "მერე ერთმანეთისთვის ჩაკეტვას შეძლებთ",
   "@personRowWaitingLine": {},
-  "waitNoteReply": "როცა {name} გიპასუხებთ, ერთმანეთისთვის ჩაკეტვას შეძლებთ.",
+  "waitNoteReply": "როცა {name} დათანხმდება, ერთმანეთისთვის ჩაკეტვას შეძლებთ.",
   "@waitNoteReply": {},
   "waitNoteAnyWay": "მოწვევა ნებისმიერი გზით გაგზავნეთ, თუნდაც საჯაროდ. ის მაინც უსაფრთხოა.",
   "@waitNoteAnyWay": {},
@@ -427,13 +427,13 @@
   "@infoSafeAnywhereTitle": {},
   "infoSafeAnywhereLine1": "მოწვევა ვერაფერს ხსნის.",
   "@infoSafeAnywhereLine1": {},
-  "infoSafeAnywhereLine2": "დაგაკავშირებთ მხოლოდ მისი პასუხი.",
+  "infoSafeAnywhereLine2": "დაგაკავშირებთ მხოლოდ მისი თანხმობა.",
   "@infoSafeAnywhereLine2": {},
-  "infoSafeAnywhereLine3": "მერე ციფრებს ერთად შეამოწმებთ, რომ დარწმუნდეთ, ნამდვილად ის არის.",
+  "infoSafeAnywhereLine3": "მერე სურათებს ერთად შეამოწმებთ, რომ დარწმუნდეთ, ნამდვილად ის არის.",
   "@infoSafeAnywhereLine3": {},
   "infoCheckNumbersTitle": "რატომ ვამოწმებთ ციფრებს?",
   "@infoCheckNumbersTitle": {},
-  "infoCheckNumbersLine1": "თქვენს მოწვევას ნებისმიერი უპასუხებდა, ვინც ის ნახა.",
+  "infoCheckNumbersLine1": "თანხმობას ნებისმიერი გამოგიგზავნიდათ, ვინც თქვენი მოწვევა ნახა.",
   "@infoCheckNumbersLine1": {},
   "infoCheckNumbersLine2": "ორივე ტელეფონზე ციფრები ერთნაირია — შუაში არავინ ჩამდგარა.",
   "@infoCheckNumbersLine2": {},
@@ -483,7 +483,7 @@
   "@openWhatYouGot": {},
   "openPasteIt": "ჩასმა",
   "@openPasteIt": {},
-  "openPasteItHint": "ჩაკეტილი ტექსტი, მოწვევა ან პასუხი",
+  "openPasteItHint": "ჩაკეტილი ტექსტი, მოწვევა ან თანხმობა",
   "@openPasteItHint": {},
   "openLinksTip": "ბმულები და QR კოდები აქ მოდის. არაფერი გაიხსნება, სანამ „გახსნას“ არ დააჭერთ.",
   "@openLinksTip": {},
@@ -598,7 +598,7 @@
       }
     }
   },
-  "replyLinkLine": "დაუკავშირდით მხოლოდ მაშინ, თუ ამ პასუხის გამომგზავნი ნამდვილად {name} არის.",
+  "replyLinkLine": "დაუკავშირდით მხოლოდ მაშინ, თუ ამ თანხმობის გამომგზავნი ნამდვილად {name} არის.",
   "@replyLinkLine": {
     "placeholders": {
       "name": {
@@ -660,7 +660,7 @@
   "@openErrorConnectedLine": {},
   "openErrorNotFuzzzyTitle": "ეს Fuzzzy Ink-ით არ არის ჩაკეტილი",
   "@openErrorNotFuzzzyTitle": {},
-  "openErrorNotFuzzzyLine": "გახსენით ჩაკეტილი ტექსტი, მოწვევა ან პასუხი.",
+  "openErrorNotFuzzzyLine": "გახსენით ჩაკეტილი ტექსტი, მოწვევა ან თანხმობა.",
   "@openErrorNotFuzzzyLine": {},
   "openErrorArrivingTitle": "ჯერ კიდევ მოდის",
   "@openErrorArrivingTitle": {},
@@ -678,7 +678,7 @@
   "@openFailed": {},
   "shareTitleInvite": "მოწვევის გაზიარება",
   "@shareTitleInvite": {},
-  "shareTitleReply": "პასუხის გაზიარება",
+  "shareTitleReply": "თანხმობის გაზიარება",
   "@shareTitleReply": {},
   "shareTitleMessage": "ჩაკეტილი შეტყობინების გაზიარება",
   "@shareTitleMessage": {},
@@ -714,7 +714,7 @@
   "@shareCopiedStaysLocked": {},
   "qrLabelInvite": "თქვენი მოწვევა",
   "@qrLabelInvite": {},
-  "qrLabelReply": "თქვენი პასუხი",
+  "qrLabelReply": "თქვენი თანხმობა",
   "@qrLabelReply": {},
   "qrLabelMessage": "ჩაკეტილი შეტყობინება",
   "@qrLabelMessage": {},
@@ -722,7 +722,7 @@
   "@qrLetNameScan": {},
   "qrLetThemScan": "აჩვენეთ ეს კოდი — კამერით წაიკითხავს.",
   "@qrLetThemScan": {},
-  "qrSafeToShowAnyone": "ნებისმიერს შეგიძლიათ აჩვენოთ. დაგაკავშირებთ მხოლოდ მისი პასუხი.",
+  "qrSafeToShowAnyone": "ნებისმიერს შეგიძლიათ აჩვენოთ. დაგაკავშირებთ მხოლოდ მისი თანხმობა.",
   "@qrSafeToShowAnyone": {},
   "qrOnlyRightPerson": "აჩვენეთ მხოლოდ სწორ ადამიანს.",
   "@qrOnlyRightPerson": {},
@@ -1222,7 +1222,7 @@
   "@accessHowOrderBody": {},
   "accessHowCheckTitle": "ადამიანის შემოწმება",
   "@accessHowCheckTitle": {},
-  "accessHowCheckBody": "ორივე ტელეფონზე ციფრები ერთნაირია — შუაში არავინ ჩამდგარა. „შემოწმებულია“ თქვენივე ჩანიშვნაა.",
+  "accessHowCheckBody": "ორივე ტელეფონზე სურათები ერთნაირია — შუაში არავინ ჩამდგარა. „შემოწმებულია“ თქვენივე ჩანიშვნაა.",
   "@accessHowCheckBody": {},
   "accessHowLinksTitle": "ბმულები",
   "@accessHowLinksTitle": {},
@@ -1252,7 +1252,7 @@
   },
   "personNotCheckedLead": "ჯერ არ შეგიმოწმებიათ.",
   "@personNotCheckedLead": {},
-  "personNotCheckedAction": "შეამოწმეთ ციფრები.",
+  "personNotCheckedAction": "შეამოწმეთ სურათები.",
   "@personNotCheckedAction": {},
   "historyFilterAll": "ყველა",
   "@historyFilterAll": {},
@@ -1274,7 +1274,7 @@
   "@historyStaysLocked": {},
   "historyLoadError": "ისტორია ვერ ჩაიტვირთა.",
   "@historyLoadError": {},
-  "waitingCardTitle": "პასუხს ველოდებით: {name}",
+  "waitingCardTitle": "თანხმობას ველოდებით: {name}",
   "@waitingCardTitle": {
     "placeholders": {
       "name": {
@@ -1284,13 +1284,13 @@
   },
   "waitingShareInviteAgain": "მოწვევის ხელახლა გაზიარება",
   "@waitingShareInviteAgain": {},
-  "waitingGotReply": "პასუხი მივიღე",
+  "waitingGotReply": "თანხმობა მივიღე",
   "@waitingGotReply": {},
-  "personMenuCheckNumbers": "ციფრების შემოწმება",
+  "personMenuCheckNumbers": "სურათების შემოწმება",
   "@personMenuCheckNumbers": {},
   "personMenuNotCheckedYet": "ჯერ არ შემოწმებულა",
   "@personMenuNotCheckedYet": {},
-  "personMenuSendReplyAgain": "ჩემი პასუხის ხელახლა გაგზავნა",
+  "personMenuSendReplyAgain": "ჩემი თანხმობის ხელახლა გაგზავნა",
   "@personMenuSendReplyAgain": {},
   "personMenuSaveHistory": "ისტორიის ფაილად შენახვა",
   "@personMenuSaveHistory": {},
@@ -1421,7 +1421,7 @@
   "@inviteDoneForNow": {
     "description": "Needs the owner's native read: 'Done for now' = დანარჩენი მოგვიანებით."
   },
-  "inviteGotNameReply": "პასუხი მივიღე: {name}",
+  "inviteGotNameReply": "თანხმობა მივიღე: {name}",
   "@inviteGotNameReply": {
     "placeholders": {
       "name": {
@@ -1435,7 +1435,7 @@
   "@inviteConnecting": {},
   "inviteLoadFailed": "მოწვევის წაკითხვა ვერ მოხერხდა. დახურეთ და ხელახლა გახსენით.",
   "@inviteLoadFailed": {},
-  "replyOpenTitle": "პასუხის გახსნა",
+  "replyOpenTitle": "თანხმობის გახსნა",
   "@replyOpenTitle": {},
   "pasteItHint": "დაკოპირებული ტექსტი ან ბმული",
   "@pasteItHint": {},
@@ -1443,24 +1443,25 @@
   "@chooseFile": {},
   "chooseFileHint": "ფაილი, რომელიც გამოგიგზავნათ",
   "@chooseFileHint": {},
-  "replyNothingToPaste": "ჩასასმელი არაფერია. ჯერ პასუხი დააკოპირეთ.",
+  "replyNothingToPaste": "ჩასასმელი არაფერია. ჯერ თანხმობა დააკოპირეთ.",
   "@replyNothingToPaste": {},
   "inviteNothingToPaste": "ჩასასმელი არაფერია. ჯერ მოწვევა დააკოპირეთ.",
   "@inviteNothingToPaste": {},
-  "notAReply": "ეს პასუხი არ არის. შეამოწმეთ, რა ჩასვით.",
+  "notAReply": "ეს თანხმობა არ არის. შეამოწმეთ, რა ჩასვით.",
   "@notAReply": {},
   "couldNotReadFile": "ფაილის წაკითხვა ვერ მოხერხდა.",
   "@couldNotReadFile": {},
-  "replyNotConnected": "ამ პასუხმა ვერ დაგაკავშირათ. სთხოვეთ ხელახლა.",
+  "replyNotConnected": "ამ თანხმობამ ვერ დაგაკავშირათ. სთხოვეთ ხელახლა.",
   "@replyNotConnected": {},
   "gotStepOpen": "გახსნა",
   "@gotStepOpen": {},
-  "gotStepReply": "პასუხი",
+  "gotStepReply": "თანხმობა",
   "@gotStepReply": {},
   "gotOpenTitle": "მოწვევის გახსნა",
   "@gotOpenTitle": {},
   "gotInviteGood": "მოწვევა სწორია.",
   "@gotInviteGood": {},
+  "gotInviteOlderApp": "ეს მოწვევა Fuzzzy Ink-ის ძველი ვერსიიდანაა. ამ ადამიანს მხოლოდ სრული ციფრებით შეამოწმებთ.",
   "gotWhoSent": "ვინ გამოგიგზავნათ?",
   "@gotWhoSent": {},
   "gotAccept": "მიღება",
@@ -1479,7 +1480,7 @@
   "@gotDamagedLine": {},
   "gotAcceptFailed": "მოწვევის მიღება ვერ მოხერხდა. სცადეთ ხელახლა.",
   "@gotAcceptFailed": {},
-  "replySendTo": "პასუხი გაუგზავნეთ: {name}",
+  "replySendTo": "თანხმობა გაუგზავნეთ: {name}",
   "@replySendTo": {
     "placeholders": {
       "name": {
@@ -1489,11 +1490,11 @@
   },
   "replySameWay": "იმავე გზით, რითაც მოწვევა მოვიდა.",
   "@replySameWay": {},
-  "replyCheckTip": "მერე ერთად შეამოწმეთ ციფრები.",
+  "replyCheckTip": "მერე ერთად შეამოწმეთ სურათები.",
   "@replyCheckTip": {},
   "stepInviteOpened": "მოწვევა გაიხსნა",
   "@stepInviteOpened": {},
-  "stepYouReply": "თქვენ პასუხობთ",
+  "stepYouReply": "თქვენ თანხმდებით",
   "@stepYouReply": {},
   "connectedWith": "თქვენ და {name} დაკავშირებული ხართ",
   "@connectedWith": {
@@ -1511,15 +1512,15 @@
       }
     }
   },
-  "checkTogether": "ციფრები ერთად შეამოწმეთ.",
+  "checkTogether": "სურათები ერთად შეამოწმეთ.",
   "@checkTogether": {},
   "checkNow": "ახლავე შემოწმება",
   "@checkNow": {},
   "checkLater": "მოგვიანებით",
   "@checkLater": {},
-  "twiceTitle": "შესაძლოა, სხვამ უპასუხა",
+  "twiceTitle": "შესაძლოა, სხვაც დათანხმდა",
   "@twiceTitle": {},
-  "twiceLine": "მოწვევაზე ({name}) ორი პასუხი მოვიდა.",
+  "twiceLine": "მოწვევაზე ({name}) ორი თანხმობა მოვიდა.",
   "@twiceLine": {
     "placeholders": {
       "name": {
@@ -1535,7 +1536,7 @@
       }
     }
   },
-  "twiceNoteRest": "ჯერ ციფრები შეამოწმეთ.",
+  "twiceNoteRest": "ჯერ სურათები შეამოწმეთ.",
   "@twiceNoteRest": {},
   "twiceRemove": "წაშლა და ხელახლა მოწვევა",
   "@twiceRemove": {
@@ -1572,6 +1573,56 @@
   "safetyLoadFailed": "ციფრების წაკითხვა ვერ მოხერხდა. დახურეთ და ხელახლა გახსენით.",
   "@safetyLoadFailed": {},
   "safetySaveFailed": "ვერ შეინახა. სცადეთ ხელახლა.",
+  "infoCheckPicturesTitle": "რატომ ვამოწმებთ სურათებს?",
+  "infoCheckPicturesLine2": "ორივე ტელეფონზე სურათები ერთნაირია — შუაში არავინ ჩამდგარა.",
+  "picturesCompare": "ზარისას ერთმანეთს ოთხივე სურათი დაუსახელეთ.",
+  "picturesSame": "სურათები ერთნაირია",
+  "picturesDifferent": "სურათები განსხვავდება",
+  "picturesWaiting": "სურათები გამოჩნდება, როცა {name} პირველ შეტყობინებას გამოგიგზავნით.",
+  "@picturesWaiting": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "picturesBothPhones": "„ერთნაირია“ მხოლოდ მაშინ, თუ ორივე ტელეფონზე ოთხი სურათი ჩანს.",
+  "picturesWaitingSent": "{name} უკვე გამოგიგზავნათ შეტყობინება?",
+  "@picturesWaitingSent": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "picturesHeldBackLead": "მაშინ სურათები უკვე უნდა ჩანდეს.",
+  "picturesHeldBackRest": "შესაძლოა, შუაში ვიღაც დგას. შეადარეთ ყველა ციფრი.",
+  "picturesFullNumberLink": "ძალიან საიდუმლოა? შეადარეთ ყველა ციფრი.",
+  "picturesFullNumber": "შეადარეთ ყველა ციფრი",
+  "picturesGridLabel": "უსაფრთხოების სურათები",
+  "pictureLabel": "სურათი {number}: {name}",
+  "@pictureLabel": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "picturesNone": "ამ კავშირს სურათები არ აქვს. სანაცვლოდ ციფრები შეადარეთ.",
+  "picturesMismatchTitle": "შესაძლოა, შუაში ვიღაც დგას",
+  "picturesMismatchLine": "შეტყობინებები ({name}) არ ემთხვევა მოწვევას, რომელზეც დათანხმდით.",
+  "@picturesMismatchLine": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "picturesCompareAgain": "ხელახლა შედარება",
+  "picturesLoadFailed": "სურათების ჩატვირთვა ვერ მოხერხდა. დახურეთ და ხელახლა გახსენით.",
   "@safetySaveFailed": {},
   "mismatchLead": "არაფერი გაუგზავნოთ ამ ადამიანს.",
   "@mismatchLead": {

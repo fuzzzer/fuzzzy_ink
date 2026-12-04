@@ -6,7 +6,7 @@
   "@back": {},
   "failedToCreateChat": "Couldn't add the person. Try again.",
   "@failedToCreateChat": {},
-  "failedToReadAcceptance": "Couldn't read the reply.",
+  "failedToReadAcceptance": "Couldn't read the acceptance.",
   "@failedToReadAcceptance": {},
   "deleteChat": "Remove person",
   "@deleteChat": {},
@@ -26,7 +26,7 @@
       "personName": {}
     }
   },
-  "failedToGetAcceptance": "Couldn't get the reply.",
+  "failedToGetAcceptance": "Couldn't get the acceptance.",
   "@failedToGetAcceptance": {},
   "errorPickingFiles": "Error picking files.",
   "@errorPickingFiles": {},
@@ -80,9 +80,9 @@
   "@alreadyConnected": {},
   "cantAcceptOwnInvitation": "You can't accept your own invite.",
   "@cantAcceptOwnInvitation": {},
-  "chatNotFoundForAcceptance": "This reply doesn't match any invite you sent.",
+  "chatNotFoundForAcceptance": "This acceptance doesn't match any invite you sent.",
   "@chatNotFoundForAcceptance": {},
-  "failedToProcessAcceptance": "Couldn't read this reply link.",
+  "failedToProcessAcceptance": "Couldn't read this acceptance link.",
   "@failedToProcessAcceptance": {},
   "vaultUntitled": "Untitled",
   "@vaultUntitled": {},
@@ -163,7 +163,7 @@
   "@invitationAlreadyUsed": {},
   "invalidInvitation": "This invite is not valid or is damaged.",
   "@invalidInvitation": {},
-  "invalidAcceptance": "This reply is not valid or is damaged.",
+  "invalidAcceptance": "This acceptance is not valid or is damaged.",
   "@invalidAcceptance": {},
   "wrongChatBlob": "This belongs to a different person.",
   "@wrongChatBlob": {},
@@ -203,13 +203,13 @@
   "@aboutEncryptionBodyWindow": {},
   "aboutEncryptionLinksTitle": "Message links",
   "@aboutEncryptionLinksTitle": {},
-  "aboutEncryptionBodyLinks": "A link carries only the locked message, after the # — the part a browser never sends to any server. A link never opens anything by itself: the app shows who it is from and opens it only when you tap Open. A reply link connects you only when you tap Connect.",
+  "aboutEncryptionBodyLinks": "A link carries only the locked message, after the # — the part a browser never sends to any server. A link never opens anything by itself: the app shows who it is from and opens it only when you tap Open. An acceptance link connects you only when you tap Connect.",
   "@aboutEncryptionBodyLinks": {},
   "aboutEncryptionErrorsTitle": "What the errors mean",
   "@aboutEncryptionErrorsTitle": {},
   "aboutEncryptionBodyErrors": "“Already opened”: this message was opened on this device before, or its one-time key is gone — more than 40 messages before it were skipped, or the conversation has moved on several rounds since — so it can never be read here. “Not a valid locked message”: it is damaged, incomplete, or belongs to a different person — the app cannot tell these apart. “Too old”: it is more than 63 messages behind the newest one you already opened from that person. “Incorrect key” / “Wrong password” (Basics): the key or password does not match, or the text or file is damaged — the app cannot tell these apart either. For files, a receive that fails or is cancelled after it started has already used the file’s one-time key: ask the sender to send the file again.",
   "@aboutEncryptionBodyErrors": {},
-  "aboutEncryptionBodySafetyNumber": "Each person you connect with has a 60-digit safety number, computed from both devices’ identity keys. Compare it with them by voice or in person: if the digits match, nobody sat in the middle when you connected. “Checked” is your own note that you did this — the app cannot check it for you.",
+  "aboutEncryptionBodySafetyNumber": "Each person you connect with has four safety pictures and a 60-digit safety number, both worked out from the two devices’ identity keys. Say the pictures to each other on a call, or compare the number by voice or in person: if they match, nobody sat in the middle when you connected. The person who accepted the invite sees the pictures after the first message from the person who sent it. “Checked” is your own note that you did this — the app cannot check it for you.",
   "@aboutEncryptionBodySafetyNumber": {},
   "aboutEncryptionUnderTheHoodTitle": "Under the hood",
   "@aboutEncryptionUnderTheHoodTitle": {},
@@ -376,7 +376,7 @@
   "@stepYouSendInvite": {
     "description": "Fuzzzy Ink redesign (DESIGN.md copy table)."
   },
-  "stepTheyReply": "They reply",
+  "stepTheyReply": "They accept",
   "@stepTheyReply": {
     "description": "Fuzzzy Ink redesign (DESIGN.md copy table)."
   },
@@ -384,7 +384,7 @@
   "@stepInviteSent": {
     "description": "Fuzzzy Ink redesign (DESIGN.md copy table)."
   },
-  "stepNameReplies": "{name} replies",
+  "stepNameReplies": "{name} accepts",
   "@stepNameReplies": {
     "description": "Fuzzzy Ink redesign (DESIGN.md copy table).",
     "placeholders": {
@@ -458,7 +458,7 @@
   "@addTheyStarted": {
     "description": "Fuzzzy Ink redesign (DESIGN.md copy table)."
   },
-  "chipWaitingForReply": "Waiting for reply",
+  "chipWaitingForReply": "Waiting for acceptance",
   "@chipWaitingForReply": {
     "description": "Fuzzzy Ink redesign (DESIGN.md copy table)."
   },
@@ -474,7 +474,7 @@
   "@personRowWaitingLine": {
     "description": "Fuzzzy Ink redesign (DESIGN.md copy table)."
   },
-  "waitNoteReply": "Once {name} replies, you can lock messages for each other.",
+  "waitNoteReply": "Once {name} accepts, you can lock messages for each other.",
   "@waitNoteReply": {
     "description": "Fuzzzy Ink redesign (DESIGN.md copy table).",
     "placeholders": {
@@ -563,11 +563,11 @@
   "@infoSafeAnywhereLine1": {
     "description": "Fuzzzy Ink redesign (DESIGN.md copy table)."
   },
-  "infoSafeAnywhereLine2": "Only their reply connects you two.",
+  "infoSafeAnywhereLine2": "Only their acceptance connects you two.",
   "@infoSafeAnywhereLine2": {
     "description": "Fuzzzy Ink redesign (DESIGN.md copy table)."
   },
-  "infoSafeAnywhereLine3": "Then you check numbers together, so you know it's them.",
+  "infoSafeAnywhereLine3": "Then you check pictures together, so you know it's them.",
   "@infoSafeAnywhereLine3": {
     "description": "Fuzzzy Ink redesign (DESIGN.md copy table)."
   },
@@ -575,7 +575,7 @@
   "@infoCheckNumbersTitle": {
     "description": "Fuzzzy Ink redesign (DESIGN.md copy table)."
   },
-  "infoCheckNumbersLine1": "Anyone who saw your invite could answer it.",
+  "infoCheckNumbersLine1": "Anyone who saw your invite could accept it.",
   "@infoCheckNumbersLine1": {
     "description": "Fuzzzy Ink redesign (DESIGN.md copy table)."
   },
@@ -671,7 +671,7 @@
   "@openPasteIt": {
     "description": "Fuzzzy Ink redesign (DESIGN.md copy table)."
   },
-  "openPasteItHint": "Locked text, invite or reply",
+  "openPasteItHint": "Locked text, invite or acceptance",
   "@openPasteItHint": {
     "description": "Fuzzzy Ink redesign (DESIGN.md copy table)."
   },
@@ -874,14 +874,14 @@
   },
   "replyLinkTitle": "Connect with {name}?",
   "@replyLinkTitle": {
-    "description": "A reply to your invite came by link: nothing connects until the person taps Connect (security review 2026-10-26).",
+    "description": "An acceptance of your invite came by link: nothing connects until the person taps Connect (security review 2026-10-26).",
     "placeholders": {
       "name": {
         "type": "String"
       }
     }
   },
-  "replyLinkLine": "Connect only if {name} sent you this reply.",
+  "replyLinkLine": "Connect only if {name} sent you this acceptance.",
   "@replyLinkLine": {
     "description": "Security review fixes 2026-10-26.",
     "placeholders": {
@@ -1028,7 +1028,7 @@
   "@openErrorNotFuzzzyTitle": {
     "description": "Fuzzzy Ink redesign, Lock and Open flows (DESIGN.md copy table)."
   },
-  "openErrorNotFuzzzyLine": "Open locked text, an invite or a reply.",
+  "openErrorNotFuzzzyLine": "Open locked text, an invite or an acceptance.",
   "@openErrorNotFuzzzyLine": {
     "description": "Fuzzzy Ink redesign, Lock and Open flows (DESIGN.md copy table)."
   },
@@ -1069,7 +1069,7 @@
   "@shareTitleInvite": {
     "description": "Fuzzzy Ink redesign (DESIGN.md copy table)."
   },
-  "shareTitleReply": "Share reply",
+  "shareTitleReply": "Share acceptance",
   "@shareTitleReply": {
     "description": "Fuzzzy Ink redesign (DESIGN.md copy table)."
   },
@@ -1146,7 +1146,7 @@
   "@qrLabelInvite": {
     "description": "Fuzzzy Ink redesign (DESIGN.md copy table)."
   },
-  "qrLabelReply": "Your reply",
+  "qrLabelReply": "Your acceptance",
   "@qrLabelReply": {
     "description": "Fuzzzy Ink redesign (DESIGN.md copy table)."
   },
@@ -1167,7 +1167,7 @@
   "@qrLetThemScan": {
     "description": "Fuzzzy Ink redesign (DESIGN.md copy table)."
   },
-  "qrSafeToShowAnyone": "Safe to show anyone. Only their reply connects you.",
+  "qrSafeToShowAnyone": "Safe to show anyone. Only their acceptance connects you.",
   "@qrSafeToShowAnyone": {
     "description": "Fuzzzy Ink redesign (DESIGN.md copy table)."
   },
@@ -2229,7 +2229,7 @@
   "@accessHowCheckTitle": {
     "description": "Fuzzzy Ink redesign, access screens (DESIGN.md copy table)."
   },
-  "accessHowCheckBody": "Same numbers on both phones: nobody got in between. \"Checked\" is your own note.",
+  "accessHowCheckBody": "Same pictures on both phones: nobody got in between. \"Checked\" is your own note.",
   "@accessHowCheckBody": {
     "description": "Fuzzzy Ink redesign, access screens (DESIGN.md copy table)."
   },
@@ -2274,7 +2274,7 @@
   "@personNotCheckedLead": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
-  "personNotCheckedAction": "Check numbers.",
+  "personNotCheckedAction": "Check pictures.",
   "@personNotCheckedAction": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
@@ -2318,7 +2318,7 @@
   "@historyLoadError": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
-  "waitingCardTitle": "Waiting for {name}'s reply",
+  "waitingCardTitle": "Waiting for {name}'s acceptance",
   "@waitingCardTitle": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table).",
     "placeholders": {
@@ -2331,11 +2331,11 @@
   "@waitingShareInviteAgain": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
-  "waitingGotReply": "I got the reply",
+  "waitingGotReply": "I got the acceptance",
   "@waitingGotReply": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
-  "personMenuCheckNumbers": "Check numbers",
+  "personMenuCheckNumbers": "Check pictures",
   "@personMenuCheckNumbers": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
@@ -2343,7 +2343,7 @@
   "@personMenuNotCheckedYet": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
-  "personMenuSendReplyAgain": "Send my reply again",
+  "personMenuSendReplyAgain": "Send my acceptance again",
   "@personMenuSendReplyAgain": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
@@ -2530,7 +2530,7 @@
   "@inviteDoneForNow": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
-  "inviteGotNameReply": "I got {name}'s reply",
+  "inviteGotNameReply": "I got {name}'s acceptance",
   "@inviteGotNameReply": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table).",
     "placeholders": {
@@ -2551,7 +2551,7 @@
   "@inviteLoadFailed": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
-  "replyOpenTitle": "Open the reply",
+  "replyOpenTitle": "Open the acceptance",
   "@replyOpenTitle": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
@@ -2567,7 +2567,7 @@
   "@chooseFileHint": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
-  "replyNothingToPaste": "Nothing to paste. Copy the reply first.",
+  "replyNothingToPaste": "Nothing to paste. Copy the acceptance first.",
   "@replyNothingToPaste": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
@@ -2575,7 +2575,7 @@
   "@inviteNothingToPaste": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
-  "notAReply": "That isn't a reply. Check what you pasted.",
+  "notAReply": "That isn't an acceptance. Check what you pasted.",
   "@notAReply": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
@@ -2583,7 +2583,7 @@
   "@couldNotReadFile": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
-  "replyNotConnected": "That reply didn't connect you. Ask for it again.",
+  "replyNotConnected": "That acceptance didn't connect you. Ask for it again.",
   "@replyNotConnected": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
@@ -2591,7 +2591,7 @@
   "@gotStepOpen": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
-  "gotStepReply": "Reply",
+  "gotStepReply": "Acceptance",
   "@gotStepReply": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
@@ -2603,6 +2603,7 @@
   "@gotInviteGood": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
+  "gotInviteOlderApp": "This invite is from an older Fuzzzy Ink. You can check this person only with the full number.",
   "gotWhoSent": "Who sent it?",
   "@gotWhoSent": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
@@ -2639,7 +2640,7 @@
   "@gotAcceptFailed": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
-  "replySendTo": "Send your reply to {name}",
+  "replySendTo": "Send your acceptance to {name}",
   "@replySendTo": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table).",
     "placeholders": {
@@ -2652,7 +2653,7 @@
   "@replySameWay": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
-  "replyCheckTip": "Then check numbers together.",
+  "replyCheckTip": "Then check pictures together.",
   "@replyCheckTip": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
@@ -2660,7 +2661,7 @@
   "@stepInviteOpened": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
-  "stepYouReply": "You reply",
+  "stepYouReply": "You accept",
   "@stepYouReply": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
@@ -2682,7 +2683,7 @@
       }
     }
   },
-  "checkTogether": "Check numbers together.",
+  "checkTogether": "Check pictures together.",
   "@checkTogether": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
@@ -2694,11 +2695,11 @@
   "@checkLater": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
-  "twiceTitle": "Someone else may have answered",
+  "twiceTitle": "Someone else may have accepted",
   "@twiceTitle": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
-  "twiceLine": "Your invite to {name} got two replies.",
+  "twiceLine": "Your invite to {name} was accepted twice.",
   "@twiceLine": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table).",
     "placeholders": {
@@ -2716,7 +2717,7 @@
       }
     }
   },
-  "twiceNoteRest": "Check numbers first.",
+  "twiceNoteRest": "Check pictures first.",
   "@twiceNoteRest": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
@@ -2771,6 +2772,56 @@
   "@safetySaveFailed": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
+  "infoCheckPicturesTitle": "Why check pictures?",
+  "infoCheckPicturesLine2": "Same pictures on both phones: nobody got in between.",
+  "picturesCompare": "On a call, say the four pictures to each other.",
+  "picturesSame": "Same pictures",
+  "picturesDifferent": "Different pictures",
+  "picturesWaiting": "Pictures appear after {name}'s first message.",
+  "@picturesWaiting": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "picturesBothPhones": "Same only if both phones show four pictures.",
+  "picturesWaitingSent": "{name} already sent a message?",
+  "@picturesWaitingSent": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "picturesHeldBackLead": "Then the pictures should be here.",
+  "picturesHeldBackRest": "Someone may be in between. Compare the full number.",
+  "picturesFullNumberLink": "Very private? Compare the full number.",
+  "picturesFullNumber": "Compare the full number",
+  "picturesGridLabel": "Safety pictures",
+  "pictureLabel": "Picture {number}: {name}",
+  "@pictureLabel": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "picturesNone": "No pictures for this connection. Compare the numbers instead.",
+  "picturesMismatchTitle": "Someone may be in between",
+  "picturesMismatchLine": "{name}'s messages don't match the invite you accepted.",
+  "@picturesMismatchLine": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "picturesCompareAgain": "Compare again",
+  "picturesLoadFailed": "Couldn't load the pictures. Close and open them again.",
   "mismatchLead": "Don't send {name} anything.",
   "@mismatchLead": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table).",

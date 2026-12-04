@@ -162,6 +162,7 @@ Future<void> showMismatchSheet(
   BuildContext context, {
   required String name,
   required VoidCallback onRemove,
+  String? title,
 }) {
   final localizations = context.fuzzzyInkLocalizations;
   return FuzzzyBottomSheet.show<void>(
@@ -173,7 +174,7 @@ Future<void> showMismatchSheet(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _SheetHeading(localizations.safetyDifferent),
+          _SheetHeading(title ?? localizations.safetyDifferent),
           InkNotice(
             kind: InkNoticeKind.danger,
             lead: localizations.mismatchLead(name),
@@ -305,7 +306,7 @@ Future<String?> chooseSealedTextFile(
   return sealed;
 }
 
-/// "Open the reply": Paste it · Choose a file. Answers the reply's `Fuzz/`
+/// "Open the acceptance": Paste it · Choose a file. Answers the reply's `Fuzz/`
 /// text, or null.
 Future<String?> showOpenReplySheet(BuildContext context) {
   final localizations = context.fuzzzyInkLocalizations;

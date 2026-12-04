@@ -23,6 +23,20 @@ typedef VaultKey = rust_vault.VaultKey;
 /// differently show different versions instead of silently different digits.
 typedef SafetyNumber = rust_safety.SafetyNumber;
 
+/// A chat's safety pictures (safety check version 2): `status` says whether
+/// they are ready, and only then `indices` holds 4 numbers, each 0..255,
+/// naming pictures in the set of 256 that both people say aloud on a call.
+/// Widget-agnostic: the drawings and their names live elsewhere. The
+/// generated `==` compares `indices` by identity; compare the lists.
+typedef SafetyPictures = rust_safety.SafetyPictures;
+
+/// Why a chat has no pictures yet, or that it has them: `ready`,
+/// `waitingForFirstMessage` (this phone accepted the invite and has not
+/// opened the inviter's first message), `oldInvite` (paired with an older
+/// invite: only the 60-digit number can be checked) or `commitMismatch`
+/// (someone may be in the middle: never show pictures, warn).
+typedef SafetyPicturesStatus = rust_safety.SafetyPicturesStatus;
+
 /// The only importer of `package:fuzzzy_ink/rust_bridge/...` besides
 /// `initializer.dart`. Owns the single `CryptoCore` handle of the process and
 /// maps every `CoreError` onto a [CryptoCoreResponse].
@@ -192,6 +206,16 @@ class CryptoCoreService {
       return const CryptoCoreFailure(CryptoCoreFailureType.corrupt);
     }
     return chatIdRes;
+  }
+
+  /// Whether a pasted invitation carries the safety pictures' commitment.
+  /// `false` means an older Fuzzzy Ink made it (or someone changed it on the
+  /// way): that chat gets no pictures, only the full number can check it.
+  /// Not authenticated; for the accept screen's note only.
+  CryptoCoreResponse<bool> invitationCarriesPictures(String text) {
+    return _guardedSync(
+      () => rust_formats.invitationCarriesPictures(text: text),
+    );
   }
 
   /// Recognises a pasted [text] for Open without spending anything — no
@@ -693,6 +717,19 @@ class CryptoCoreService {
   /// peer's key is known; a chat without a peer yet is `unknownChat`.
   Future<CryptoCoreResponse<SafetyNumber>> safetyNumber(String chatId) {
     return _withCore((core) => core.safetyNumber(chatId: chatId));
+  }
+
+  /// The chat's safety pictures and the version of their computation —
+  /// identical on both sides of an honest pairing once both have them; a
+  /// chat without a peer yet is `unknownChat`. Fast (one hash in the core).
+  Future<CryptoCoreResponse<SafetyPictures>> safetyPictures(String chatId) {
+    return _withCore((core) => core.safetyPictures(chatId: chatId));
+  }
+
+  /// "Same pictures": marks the chat checked by the pictures. The core
+  /// refuses it (`internal`) unless this phone's pictures are ready.
+  Future<CryptoCoreResponse<void>> markVerifiedByPictures(String chatId) {
+    return _withCore((core) => core.markVerifiedByPictures(chatId: chatId));
   }
 
   /// Records whether the user compared the safety number with the peer. The

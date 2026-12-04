@@ -169,7 +169,7 @@ void main() {
     for (final skin in redesignSkins) {
       testWidgets(
           'step 2 of 2: the steps picture, the two waiting notes, Share '
-          'invite, Done for now and "I got Tamar\'s reply" ($skin)',
+          'invite, Done for now and "I got Tamar\'s acceptance" ($skin)',
           (tester) async {
         await pumpReady(tester, skin: skin);
         await tester.pumpAndSettle();
@@ -179,7 +179,7 @@ void main() {
         expect(find.byKey(const Key('steps_picture.inviteReady')), findsOne);
         expect(
           find.text(
-            'Once Tamar replies, you can lock messages for each other.',
+            'Once Tamar accepts, you can lock messages for each other.',
           ),
           findsOneWidget,
         );
@@ -189,7 +189,7 @@ void main() {
         );
         expect(find.text('Share invite'), findsOneWidget);
         expect(find.text('Done for now'), findsOneWidget);
-        expect(find.text("I got Tamar's reply"), findsOneWidget);
+        expect(find.text("I got Tamar's acceptance"), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
     }
@@ -279,7 +279,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(
-        find.text("That reply didn't connect you. Ask for it again."),
+        find.text("That acceptance didn't connect you. Ask for it again."),
         findsOneWidget,
       );
       expect(find.text('Send it to Tamar'), findsOneWidget);
@@ -386,6 +386,33 @@ void main() {
       expect(find.text('Who sent it?'), findsOneWidget);
     });
 
+    testWidgets(
+        'an invite from an older Fuzzzy Ink says only the full number '
+        'can check this person', (tester) async {
+      when(() => cubit.checkInvitation(any()))
+          .thenAnswer((_) async => InvitationCheck.goodFromOlderApp);
+      await pumpGot(tester, prefill: _invite);
+      await tester.pumpAndSettle();
+      expect(find.text('Who sent it?'), findsOneWidget);
+      expect(
+        find.byKey(const Key('notice.gotInvite.olderApp')),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'This invite is from an older Fuzzzy Ink. You can check this '
+          'person only with the full number.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a new invite shows no older-app note', (tester) async {
+      await pumpGot(tester, prefill: _invite);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('notice.gotInvite.olderApp')), findsNothing);
+    });
+
     for (final (check, title) in [
       (InvitationCheck.ownInvitation, "That's your own invite."),
       (InvitationCheck.alreadyConnected, "You're already connected."),
@@ -401,7 +428,7 @@ void main() {
       });
     }
 
-    testWidgets('accepted: on to "Send your reply"', (tester) async {
+    testWidgets('accepted: on to "Send your acceptance"', (tester) async {
       await pumpGot(
         tester,
         prefill: _invite,
@@ -417,7 +444,7 @@ void main() {
     });
   });
 
-  group('Send your reply', () {
+  group('Send your acceptance', () {
     late MockAcceptanceReaderCubit reader;
 
     setUp(() {
@@ -435,8 +462,8 @@ void main() {
 
     for (final skin in redesignSkins) {
       testWidgets(
-          'step 3 of 3: the same way the invite came, Share reply, check '
-          'numbers next; Done opens Tamar ($skin)', (tester) async {
+          'step 3 of 3: the same way the invite came, Share acceptance, check '
+          'pictures next; Done opens Tamar ($skin)', (tester) async {
         await pumpPeople(
           tester,
           BlocProvider<AcceptanceReaderCubit>.value(
@@ -450,12 +477,12 @@ void main() {
           ),
           skin: skin,
         );
-        expect(find.text('STEP 3 OF 3 · REPLY'), findsOneWidget);
-        expect(find.text('Send your reply to Tamar'), findsOneWidget);
+        expect(find.text('STEP 3 OF 3 · ACCEPTANCE'), findsOneWidget);
+        expect(find.text('Send your acceptance to Tamar'), findsOneWidget);
         expect(find.text('The same way the invite came.'), findsOneWidget);
         expect(find.byKey(const Key('steps_picture.reply')), findsOneWidget);
-        expect(find.text('Share reply'), findsOneWidget);
-        expect(find.text('Then check numbers together.'), findsOneWidget);
+        expect(find.text('Share acceptance'), findsOneWidget);
+        expect(find.text('Then check pictures together.'), findsOneWidget);
 
         await tester.tap(find.byKey(const Key('btn.reply.done')));
         await tester.pumpAndSettle();
@@ -480,7 +507,7 @@ void main() {
         expect(find.byKey(const Key('hero.connected')), findsOneWidget);
         expect(find.byKey(const Key('steps_picture.connected')), findsOne);
         expect(find.text('Is it really Tamar?'), findsOneWidget);
-        expect(find.text('Check numbers together.'), findsOneWidget);
+        expect(find.text('Check pictures together.'), findsOneWidget);
         expect(haptics, ['HapticFeedbackType.mediumImpact']);
         expect(tester.takeException(), isNull);
       });
@@ -508,10 +535,10 @@ void main() {
     });
   });
 
-  group('Someone else may have answered', () {
+  group('Someone else may have accepted', () {
     for (final skin in redesignSkins) {
       testWidgets(
-          'the red note, Check numbers, Remove and invite again; never '
+          'the red note, Check pictures, Remove and invite again; never '
           'Fuzzz ($skin)', (tester) async {
         await pumpPeople(
           tester,
@@ -519,16 +546,16 @@ void main() {
           skin: skin,
           castOn: true,
         );
-        expect(find.text('Someone else may have answered'), findsOneWidget);
+        expect(find.text('Someone else may have accepted'), findsOneWidget);
         expect(
-          find.text('Your invite to Tamar got two replies.'),
+          find.text('Your invite to Tamar was accepted twice.'),
           findsOneWidget,
         );
         expect(find.byKey(const Key('notice.answeredTwice')), findsOneWidget);
         expect(find.byType(CastFigure), findsNothing);
         expect(find.text('Remove Tamar, invite again'), findsOneWidget);
 
-        await tester.tap(find.text('Check numbers'));
+        await tester.tap(find.text('Check pictures'));
         await tester.pumpAndSettle();
         expect(find.text('to /chat/verify Tamar'), findsOneWidget);
       });

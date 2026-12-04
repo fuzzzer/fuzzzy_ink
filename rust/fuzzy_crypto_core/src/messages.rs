@@ -20,6 +20,7 @@ use zeroize::{Zeroize, Zeroizing};
 use crate::counters;
 use crate::error::CoreError;
 use crate::formats::{ContentType, Direction, InnerHeader, Message, OlmType};
+use crate::safety;
 use crate::state::{ChatState, Role};
 
 /// The direction this device stamps on the messages it sends: the inviter is
@@ -92,6 +93,13 @@ pub(crate) fn encrypt_payload(
         direction: our_direction(state.role),
         counter,
         content_type,
+        // The inviter reveals its pictures secret on every A→B message (it is
+        // useless to an attacker once the acceptance has fixed both keys, and
+        // B may miss or reorder single messages); nobody else sends one.
+        pictures_secret: match state.role {
+            Role::Inviter => state.pictures_secret,
+            Role::Accepter => None,
+        },
         body: body.to_vec(),
     };
     // The body may be a file key: both copies of it are wiped once encrypted.
@@ -213,6 +221,19 @@ pub(crate) fn decrypt_payload<T>(
     if header.content_type != content_type {
         return Err(CoreError::Corrupt);
     }
+    // The pictures reveal (PROTOCOL.md §5.2): an accepter whose invitation
+    // carried a commitment gets `r` on every message from the inviter, and
+    // nothing else ever carries one. A missing or unexpected reveal is a
+    // dishonest header. A reveal that does not open the commitment is not
+    // refused — the message itself authenticated under the session — but
+    // marks the chat (sticky) so the pictures are never shown for it.
+    let reveal = match (state.role, state.pictures_commit, header.pictures_secret) {
+        (Role::Accepter, Some(commit), Some(secret)) => Some(
+            safety::opens_commit(&commit, &state.chat_id, &peer_ed25519, &secret).then_some(secret),
+        ),
+        (Role::Accepter, Some(_), None) | (_, _, Some(_)) => return Err(CoreError::Corrupt),
+        _ => None,
+    };
     let counter = header.counter;
     let value = parse_body(header.body)?;
 
@@ -224,5 +245,21 @@ pub(crate) fn decrypt_payload<T>(
     state.session = Some(session.pickle());
     state.recv_highest = recv_highest;
     state.recv_seen_bitmap = recv_seen_bitmap;
+    match reveal {
+        Some(Some(secret)) if state.pictures_secret.is_none() => {
+            state.pictures_secret = Some(secret);
+        }
+        // A wrong r, even after the pictures were shown and compared: the
+        // warning wins, and a check that rested on those pictures is
+        // withdrawn. A check made with the full number stays.
+        Some(None) => {
+            state.pictures_mismatch = true;
+            if state.verified_by_pictures {
+                state.verified = false;
+                state.verified_by_pictures = false;
+            }
+        }
+        _ => {}
+    }
     Ok(value)
 }

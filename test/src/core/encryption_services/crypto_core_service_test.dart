@@ -555,6 +555,10 @@ void main() {
         CryptoCoreFailureType.unknownChat,
       );
       expect(
+        _failureOf(await service.safetyPictures(_chatId)),
+        CryptoCoreFailureType.unknownChat,
+      );
+      expect(
         (await service.isVerified(_chatId) as CryptoCoreSuccess<bool>).data,
         isFalse,
       );
@@ -579,6 +583,33 @@ void main() {
       expect(numberA.version, 1);
       expect(numberA.digits, matches(RegExp(r'^\d{5}( \d{5}){11}$')));
 
+      final picturesA = (await service.safetyPictures(_chatId)
+              as CryptoCoreSuccess<SafetyPictures>)
+          .data;
+      expect(picturesA.version, 2);
+      expect(picturesA.status, SafetyPicturesStatus.ready);
+      expect(picturesA.indices, hasLength(4));
+      expect(
+        (await b.safetyPictures(_chatId) as CryptoCoreSuccess<SafetyPictures>)
+            .data
+            .status,
+        SafetyPicturesStatus.waitingForFirstMessage,
+      );
+      final first = (await service.encryptText(chatId: _chatId, text: 'first')
+              as CryptoCoreSuccess<String>)
+          .data;
+      expect(
+        (await b.decryptText(chatId: _chatId, blob: first)
+                as CryptoCoreSuccess<String>)
+            .data,
+        'first',
+      );
+      final picturesB =
+          (await b.safetyPictures(_chatId) as CryptoCoreSuccess<SafetyPictures>)
+              .data;
+      expect(picturesB.status, SafetyPicturesStatus.ready);
+      expect(picturesB.indices, picturesA.indices);
+
       expect(
         await service.markVerified(chatId: _chatId, verified: true),
         isA<CryptoCoreSuccess<void>>(),
@@ -596,6 +627,10 @@ void main() {
       await service.close();
       expect(
         _failureOf(await service.isVerified(_chatId)),
+        CryptoCoreFailureType.storeLocked,
+      );
+      expect(
+        _failureOf(await service.safetyPictures(_chatId)),
         CryptoCoreFailureType.storeLocked,
       );
       expect(

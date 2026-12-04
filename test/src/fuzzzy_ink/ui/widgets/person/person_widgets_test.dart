@@ -78,7 +78,7 @@ void main() {
           InkNotice(
             kind: InkNoticeKind.warning,
             lead: 'Not checked yet.',
-            text: 'Check numbers.',
+            text: 'Check pictures.',
             onTap: () => taps++,
             qaId: 'test',
           ),
@@ -86,7 +86,7 @@ void main() {
         );
         expect(find.byIcon(Icons.chevron_right), findsOneWidget);
         expect(
-          find.bySemanticsLabel('Not checked yet. Check numbers.'),
+          find.bySemanticsLabel('Not checked yet. Check pictures.'),
           findsOneWidget,
         );
         await tester.tap(find.byKey(const Key('notice.test')));

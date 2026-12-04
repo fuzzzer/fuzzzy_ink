@@ -85,7 +85,7 @@ void main() {
         await pumpOpen(tester, skin: skin);
         expect(find.text('Open what you got'), findsOneWidget);
         expect(find.text('Paste it'), findsOneWidget);
-        expect(find.text('Locked text, invite or reply'), findsOneWidget);
+        expect(find.text('Locked text, invite or acceptance'), findsOneWidget);
         expect(find.text('Choose a file'), findsOneWidget);
         expect(find.text('A .fuzz file'), findsOneWidget);
         expect(
@@ -448,7 +448,7 @@ void main() {
         OpenProblem.notFuzzzy,
         null,
         "This isn't from Fuzzzy Ink",
-        'Open locked text, an invite or a reply.',
+        'Open locked text, an invite or an acceptance.',
         'Back',
       ),
       (
@@ -603,7 +603,7 @@ void main() {
       await states.close();
     });
 
-    testWidgets('a second reply goes to "Someone else may have answered"',
+    testWidgets('a second acceptance goes to "Someone else may have accepted"',
         (tester) async {
       final states = StreamController<OpenFlowState>();
       whenListen(cubit, states.stream, initialState: const OpenFlowState());

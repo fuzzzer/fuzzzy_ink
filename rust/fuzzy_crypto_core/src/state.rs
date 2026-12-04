@@ -76,6 +76,33 @@ pub struct ChatState {
     /// from the store key, so one chat's key opens no other chat's history.
     /// Wiped with the rest of the state; lives only inside the sealed file.
     pub history_key: [u8; 32],
+    /// The safety-pictures secret `r` (PROTOCOL.md §5.2). The inviter draws it
+    /// with the chat and reveals it on every A→B message; the accepter stores
+    /// it once a revealed value matches [`ChatState::pictures_commit`]. Absent
+    /// (and not written) for chats paired before the pictures existed, so their
+    /// state files stay exactly as they were.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pictures_secret: Option<[u8; 32]>,
+    /// Accepter only: the commitment from the invitation it accepted, or `None`
+    /// for a plain `0x01` invitation (no pictures for that chat).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pictures_commit: Option<[u8; 32]>,
+    /// Accepter only, sticky: a revealed secret did not match the commitment.
+    /// The pictures are never shown again for this chat; the app warns instead.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub pictures_mismatch: bool,
+    /// Whether `verified` was set by the safety pictures (a one-guess, 32-bit
+    /// check) rather than by the full 60-digit number. Only meaningful while
+    /// `verified` is true; a later pictures mismatch clears a pictures-based
+    /// check but never a number-based one. Absent (false) in older files: a
+    /// check from before the pictures came from the number.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub verified_by_pictures: bool,
+}
+
+/// `skip_serializing_if` helper: keep `false` out of the file body.
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 impl ChatState {
@@ -103,6 +130,10 @@ impl ChatState {
             last_invitation: None,
             last_acceptance: None,
             history_key,
+            pictures_secret: None,
+            pictures_commit: None,
+            pictures_mismatch: false,
+            verified_by_pictures: false,
         }
     }
 

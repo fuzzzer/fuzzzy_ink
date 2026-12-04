@@ -10,10 +10,10 @@ export 'components/components.dart';
 /// "Send it to Tamar" (DESIGN.md section 4.3 step 3, prototype `inv-ready`):
 /// the invite is ready. The steps picture's first step fills, the two
 /// waiting notes, Share invite (then Share again, and Done for now becomes
-/// the main button), and "I got Tamar's reply".
+/// the main button), and "I got Tamar's acceptance".
 ///
 /// With a reply ([ChatInvitationPagePayload.prefillAcceptanceContent], from
-/// "I got the reply" or a paste) it connects at once ([HandshakeCubit]) and
+/// "I got the acceptance" or a paste) it connects at once ([HandshakeCubit]) and
 /// goes on to "Connected with Tamar". A reply that came by link asks
 /// "Connect with Tamar?" first and connects only on Connect (security review
 /// 2026-10-26).

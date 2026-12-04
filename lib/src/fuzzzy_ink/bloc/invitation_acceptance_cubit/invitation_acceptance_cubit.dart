@@ -132,7 +132,13 @@ class InvitationAcceptanceCubit extends Cubit<InvitationAcceptanceState> {
     final chatId = (chatIdRes as CryptoCoreSuccess<String>).data;
     final existingChat =
         await chatGeneralDataListRepository.getChatById(chatId);
-    if (existingChat == null) return InvitationCheck.good;
+    if (existingChat == null) {
+      final picturesRes =
+          cryptoCoreService.invitationCarriesPictures(invitationContent);
+      return picturesRes is CryptoCoreSuccess<bool> && !picturesRes.data
+          ? InvitationCheck.goodFromOlderApp
+          : InvitationCheck.good;
+    }
     return existingChat.didAcceptInvitation
         ? InvitationCheck.alreadyConnected
         : InvitationCheck.ownInvitation;

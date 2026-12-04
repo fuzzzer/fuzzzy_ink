@@ -14,7 +14,7 @@ enum PersonTrust {
   notChecked,
 }
 
-/// The trust chip: "Waiting for reply" (neutral), "Checked" (success), "Not
+/// The trust chip: "Waiting for acceptance" (neutral), "Checked" (success), "Not
 /// checked" (warning). Words and an icon, never colour alone. Changing
 /// [trust] swaps the chip in place ([ChipSwap]).
 class PersonTrustChip extends StatelessWidget {

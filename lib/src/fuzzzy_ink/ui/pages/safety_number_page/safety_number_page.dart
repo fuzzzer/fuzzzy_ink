@@ -30,7 +30,15 @@ class SafetyNumberPage extends StatelessWidget {
 class ProvidedSafetyNumberPage extends StatelessWidget {
   final ChatGeneralData chatGeneralData;
 
-  const ProvidedSafetyNumberPage({super.key, required this.chatGeneralData});
+  /// A line above the numbers: the pictures screen says here why a chat has
+  /// no pictures (paired with an older invite).
+  final String? leadNotice;
+
+  const ProvidedSafetyNumberPage({
+    super.key,
+    required this.chatGeneralData,
+    this.leadNotice,
+  });
 
   /// Saves the flag in the core, then refreshes every trust chip.
   Future<bool> _mark(BuildContext context) async {
@@ -132,6 +140,14 @@ class ProvidedSafetyNumberPage extends StatelessWidget {
                   ],
                 ),
           children: [
+            if (leadNotice != null) ...[
+              InkNotice(
+                kind: InkNoticeKind.warning,
+                text: leadNotice,
+                qaId: 'safety.noPictures',
+              ),
+              SizedBox(height: space.m),
+            ],
             InkScreenLine(localizations.safetyCompare, center: false),
             SizedBox(height: space.l),
             SafetyNumberGrid(

@@ -120,7 +120,7 @@ abstract class FuzzzyInkLocalizations {
   /// No description provided for @failedToReadAcceptance.
   ///
   /// In en, this message translates to:
-  /// **'Couldn\'t read the reply.'**
+  /// **'Couldn\'t read the acceptance.'**
   String get failedToReadAcceptance;
 
   /// No description provided for @deleteChat.
@@ -168,7 +168,7 @@ abstract class FuzzzyInkLocalizations {
   /// No description provided for @failedToGetAcceptance.
   ///
   /// In en, this message translates to:
-  /// **'Couldn\'t get the reply.'**
+  /// **'Couldn\'t get the acceptance.'**
   String get failedToGetAcceptance;
 
   /// No description provided for @errorPickingFiles.
@@ -330,13 +330,13 @@ abstract class FuzzzyInkLocalizations {
   /// No description provided for @chatNotFoundForAcceptance.
   ///
   /// In en, this message translates to:
-  /// **'This reply doesn\'t match any invite you sent.'**
+  /// **'This acceptance doesn\'t match any invite you sent.'**
   String get chatNotFoundForAcceptance;
 
   /// No description provided for @failedToProcessAcceptance.
   ///
   /// In en, this message translates to:
-  /// **'Couldn\'t read this reply link.'**
+  /// **'Couldn\'t read this acceptance link.'**
   String get failedToProcessAcceptance;
 
   /// No description provided for @vaultUntitled.
@@ -541,7 +541,7 @@ abstract class FuzzzyInkLocalizations {
   /// No description provided for @invalidAcceptance.
   ///
   /// In en, this message translates to:
-  /// **'This reply is not valid or is damaged.'**
+  /// **'This acceptance is not valid or is damaged.'**
   String get invalidAcceptance;
 
   /// No description provided for @wrongChatBlob.
@@ -643,7 +643,7 @@ abstract class FuzzzyInkLocalizations {
   /// No description provided for @aboutEncryptionBodyLinks.
   ///
   /// In en, this message translates to:
-  /// **'A link carries only the locked message, after the # — the part a browser never sends to any server. A link never opens anything by itself: the app shows who it is from and opens it only when you tap Open. A reply link connects you only when you tap Connect.'**
+  /// **'A link carries only the locked message, after the # — the part a browser never sends to any server. A link never opens anything by itself: the app shows who it is from and opens it only when you tap Open. An acceptance link connects you only when you tap Connect.'**
   String get aboutEncryptionBodyLinks;
 
   /// No description provided for @aboutEncryptionErrorsTitle.
@@ -661,7 +661,7 @@ abstract class FuzzzyInkLocalizations {
   /// No description provided for @aboutEncryptionBodySafetyNumber.
   ///
   /// In en, this message translates to:
-  /// **'Each person you connect with has a 60-digit safety number, computed from both devices’ identity keys. Compare it with them by voice or in person: if the digits match, nobody sat in the middle when you connected. “Checked” is your own note that you did this — the app cannot check it for you.'**
+  /// **'Each person you connect with has four safety pictures and a 60-digit safety number, both worked out from the two devices’ identity keys. Say the pictures to each other on a call, or compare the number by voice or in person: if they match, nobody sat in the middle when you connected. The person who accepted the invite sees the pictures after the first message from the person who sent it. “Checked” is your own note that you did this — the app cannot check it for you.'**
   String get aboutEncryptionBodySafetyNumber;
 
   /// No description provided for @aboutEncryptionUnderTheHoodTitle.
@@ -1045,7 +1045,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'They reply'**
+  /// **'They accept'**
   String get stepTheyReply;
 
   /// Fuzzzy Ink redesign (DESIGN.md copy table).
@@ -1057,7 +1057,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'{name} replies'**
+  /// **'{name} accepts'**
   String stepNameReplies(String name);
 
   /// Fuzzzy Ink redesign (DESIGN.md copy table).
@@ -1117,7 +1117,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Waiting for reply'**
+  /// **'Waiting for acceptance'**
   String get chipWaitingForReply;
 
   /// Fuzzzy Ink redesign (DESIGN.md copy table).
@@ -1141,7 +1141,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Once {name} replies, you can lock messages for each other.'**
+  /// **'Once {name} accepts, you can lock messages for each other.'**
   String waitNoteReply(String name);
 
   /// Fuzzzy Ink redesign (DESIGN.md copy table).
@@ -1267,13 +1267,13 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Only their reply connects you two.'**
+  /// **'Only their acceptance connects you two.'**
   String get infoSafeAnywhereLine2;
 
   /// Fuzzzy Ink redesign (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Then you check numbers together, so you know it\'s them.'**
+  /// **'Then you check pictures together, so you know it\'s them.'**
   String get infoSafeAnywhereLine3;
 
   /// Fuzzzy Ink redesign (DESIGN.md copy table).
@@ -1285,7 +1285,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Anyone who saw your invite could answer it.'**
+  /// **'Anyone who saw your invite could accept it.'**
   String get infoCheckNumbersLine1;
 
   /// Fuzzzy Ink redesign (DESIGN.md copy table).
@@ -1429,7 +1429,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Locked text, invite or reply'**
+  /// **'Locked text, invite or acceptance'**
   String get openPasteItHint;
 
   /// Fuzzzy Ink redesign (DESIGN.md copy table).
@@ -1690,7 +1690,7 @@ abstract class FuzzzyInkLocalizations {
   /// **'Not now'**
   String get openLinkNotNow;
 
-  /// A reply to your invite came by link: nothing connects until the person taps Connect (security review 2026-10-26).
+  /// An acceptance of your invite came by link: nothing connects until the person taps Connect (security review 2026-10-26).
   ///
   /// In en, this message translates to:
   /// **'Connect with {name}?'**
@@ -1699,7 +1699,7 @@ abstract class FuzzzyInkLocalizations {
   /// Security review fixes 2026-10-26.
   ///
   /// In en, this message translates to:
-  /// **'Connect only if {name} sent you this reply.'**
+  /// **'Connect only if {name} sent you this acceptance.'**
   String replyLinkLine(String name);
 
   /// Security review fixes 2026-10-26.
@@ -1867,7 +1867,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign, Lock and Open flows (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Open locked text, an invite or a reply.'**
+  /// **'Open locked text, an invite or an acceptance.'**
   String get openErrorNotFuzzzyLine;
 
   /// Fuzzzy Ink redesign, Lock and Open flows (DESIGN.md copy table).
@@ -1921,7 +1921,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Share reply'**
+  /// **'Share acceptance'**
   String get shareTitleReply;
 
   /// Fuzzzy Ink redesign (DESIGN.md copy table).
@@ -2029,7 +2029,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Your reply'**
+  /// **'Your acceptance'**
   String get qrLabelReply;
 
   /// Fuzzzy Ink redesign (DESIGN.md copy table).
@@ -2053,7 +2053,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Safe to show anyone. Only their reply connects you.'**
+  /// **'Safe to show anyone. Only their acceptance connects you.'**
   String get qrSafeToShowAnyone;
 
   /// Fuzzzy Ink redesign (DESIGN.md copy table).
@@ -3487,7 +3487,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign, access screens (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Same numbers on both phones: nobody got in between. \"Checked\" is your own note.'**
+  /// **'Same pictures on both phones: nobody got in between. \"Checked\" is your own note.'**
   String get accessHowCheckBody;
 
   /// Fuzzzy Ink redesign, access screens (DESIGN.md copy table).
@@ -3547,7 +3547,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Check numbers.'**
+  /// **'Check pictures.'**
   String get personNotCheckedAction;
 
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
@@ -3613,7 +3613,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Waiting for {name}\'s reply'**
+  /// **'Waiting for {name}\'s acceptance'**
   String waitingCardTitle(String name);
 
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
@@ -3625,13 +3625,13 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'I got the reply'**
+  /// **'I got the acceptance'**
   String get waitingGotReply;
 
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Check numbers'**
+  /// **'Check pictures'**
   String get personMenuCheckNumbers;
 
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
@@ -3643,7 +3643,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Send my reply again'**
+  /// **'Send my acceptance again'**
   String get personMenuSendReplyAgain;
 
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
@@ -3847,7 +3847,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'I got {name}\'s reply'**
+  /// **'I got {name}\'s acceptance'**
   String inviteGotNameReply(String name);
 
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
@@ -3871,7 +3871,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Open the reply'**
+  /// **'Open the acceptance'**
   String get replyOpenTitle;
 
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
@@ -3895,7 +3895,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Nothing to paste. Copy the reply first.'**
+  /// **'Nothing to paste. Copy the acceptance first.'**
   String get replyNothingToPaste;
 
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
@@ -3907,7 +3907,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'That isn\'t a reply. Check what you pasted.'**
+  /// **'That isn\'t an acceptance. Check what you pasted.'**
   String get notAReply;
 
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
@@ -3919,7 +3919,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'That reply didn\'t connect you. Ask for it again.'**
+  /// **'That acceptance didn\'t connect you. Ask for it again.'**
   String get replyNotConnected;
 
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
@@ -3931,7 +3931,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Reply'**
+  /// **'Acceptance'**
   String get gotStepReply;
 
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
@@ -3945,6 +3945,12 @@ abstract class FuzzzyInkLocalizations {
   /// In en, this message translates to:
   /// **'The invite is good.'**
   String get gotInviteGood;
+
+  /// No description provided for @gotInviteOlderApp.
+  ///
+  /// In en, this message translates to:
+  /// **'This invite is from an older Fuzzzy Ink. You can check this person only with the full number.'**
+  String get gotInviteOlderApp;
 
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
   ///
@@ -4003,7 +4009,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Send your reply to {name}'**
+  /// **'Send your acceptance to {name}'**
   String replySendTo(String name);
 
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
@@ -4015,7 +4021,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Then check numbers together.'**
+  /// **'Then check pictures together.'**
   String get replyCheckTip;
 
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
@@ -4027,7 +4033,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'You reply'**
+  /// **'You accept'**
   String get stepYouReply;
 
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
@@ -4045,7 +4051,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Check numbers together.'**
+  /// **'Check pictures together.'**
   String get checkTogether;
 
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
@@ -4063,13 +4069,13 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Someone else may have answered'**
+  /// **'Someone else may have accepted'**
   String get twiceTitle;
 
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Your invite to {name} got two replies.'**
+  /// **'Your invite to {name} was accepted twice.'**
   String twiceLine(String name);
 
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
@@ -4081,7 +4087,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Check numbers first.'**
+  /// **'Check pictures first.'**
   String get twiceNoteRest;
 
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
@@ -4137,6 +4143,120 @@ abstract class FuzzzyInkLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t save that. Try again.'**
   String get safetySaveFailed;
+
+  /// No description provided for @infoCheckPicturesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Why check pictures?'**
+  String get infoCheckPicturesTitle;
+
+  /// No description provided for @infoCheckPicturesLine2.
+  ///
+  /// In en, this message translates to:
+  /// **'Same pictures on both phones: nobody got in between.'**
+  String get infoCheckPicturesLine2;
+
+  /// No description provided for @picturesCompare.
+  ///
+  /// In en, this message translates to:
+  /// **'On a call, say the four pictures to each other.'**
+  String get picturesCompare;
+
+  /// No description provided for @picturesSame.
+  ///
+  /// In en, this message translates to:
+  /// **'Same pictures'**
+  String get picturesSame;
+
+  /// No description provided for @picturesDifferent.
+  ///
+  /// In en, this message translates to:
+  /// **'Different pictures'**
+  String get picturesDifferent;
+
+  /// No description provided for @picturesWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Pictures appear after {name}\'s first message.'**
+  String picturesWaiting(String name);
+
+  /// No description provided for @picturesBothPhones.
+  ///
+  /// In en, this message translates to:
+  /// **'Same only if both phones show four pictures.'**
+  String get picturesBothPhones;
+
+  /// No description provided for @picturesWaitingSent.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} already sent a message?'**
+  String picturesWaitingSent(String name);
+
+  /// No description provided for @picturesHeldBackLead.
+  ///
+  /// In en, this message translates to:
+  /// **'Then the pictures should be here.'**
+  String get picturesHeldBackLead;
+
+  /// No description provided for @picturesHeldBackRest.
+  ///
+  /// In en, this message translates to:
+  /// **'Someone may be in between. Compare the full number.'**
+  String get picturesHeldBackRest;
+
+  /// No description provided for @picturesFullNumberLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Very private? Compare the full number.'**
+  String get picturesFullNumberLink;
+
+  /// No description provided for @picturesFullNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare the full number'**
+  String get picturesFullNumber;
+
+  /// No description provided for @picturesGridLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Safety pictures'**
+  String get picturesGridLabel;
+
+  /// No description provided for @pictureLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Picture {number}: {name}'**
+  String pictureLabel(int number, String name);
+
+  /// No description provided for @picturesNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No pictures for this connection. Compare the numbers instead.'**
+  String get picturesNone;
+
+  /// No description provided for @picturesMismatchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Someone may be in between'**
+  String get picturesMismatchTitle;
+
+  /// No description provided for @picturesMismatchLine.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}\'s messages don\'t match the invite you accepted.'**
+  String picturesMismatchLine(String name);
+
+  /// No description provided for @picturesCompareAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare again'**
+  String get picturesCompareAgain;
+
+  /// No description provided for @picturesLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load the pictures. Close and open them again.'**
+  String get picturesLoadFailed;
 
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
   ///

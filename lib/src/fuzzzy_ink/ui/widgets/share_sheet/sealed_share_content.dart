@@ -2,7 +2,7 @@ import 'package:fuzzzy_ink/src/src.dart';
 import 'package:path/path.dart' as path;
 
 /// What a [SealedShareContent] carries: it names the Share sheet ("Share
-/// invite", "Share reply", "Share locked message", "Share locked file").
+/// invite", "Share acceptance", "Share locked message", "Share locked file").
 enum SealedShareKind {
   invitation,
   acceptance,
@@ -55,7 +55,7 @@ class SealedShareContent {
       SealedShareContent(
         sealedText: acceptance,
         link: FuzzyLinkGenerator.generateAcceptanceLink(acceptance),
-        fileName: 'fuzzzy-ink-reply.$fuzzedFileIdentificator',
+        fileName: 'fuzzzy-ink-acceptance.$fuzzedFileIdentificator',
         kind: SealedShareKind.acceptance,
       );
 

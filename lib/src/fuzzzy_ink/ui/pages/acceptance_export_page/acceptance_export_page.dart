@@ -7,7 +7,7 @@ import 'package:fuzzzy_ui_kit/fuzzzy_ui_kit.dart';
 export 'components/components.dart';
 
 /// I got an invite, step 3 of 3 (DESIGN.md section 4.4, prototype
-/// `got-reply`): "Send your reply to Tamar", the same way the invite came.
+/// `got-reply`): "Send your acceptance to Tamar", the same way the invite came.
 /// The steps picture (Invite opened → You reply → Lock for each other),
 /// Share reply (then Share again, and Done becomes the main button), and
 /// "Then check numbers together." Done opens Tamar's page.
@@ -164,7 +164,7 @@ class _ProvidedAcceptanceExportPageState
               icon: Icons.shield_outlined,
               text: localizations.replyCheckTip,
               trailing: const WhyLink(
-                topic: InkInfoTopic.checkNumbers,
+                topic: InkInfoTopic.checkPictures,
                 qaId: 'reply.check',
               ),
             ),

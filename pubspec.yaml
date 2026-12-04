@@ -25,6 +25,7 @@ dependencies:
     sdk: flutter
   flutter_rust_bridge: 2.13.0
   flutter_secure_storage: 10.3.4
+  flutter_svg: ^2.3.4
   fuzzy_crypto_core:
     path: rust_builder
   # The Fuzzzy Cast drawn in code (Fuzzz only is used): no assets, no network
@@ -84,4 +85,7 @@ flutter:
     # bundled (the brand bundle keeps it).
     - assets/logo/ink_mark.png
     - assets/logo/ink_mark_paper.png
+    # The safety (check) pictures, written by scripts/safety_pictures.py: SVGs in currentColor,
+    # painted in the ink colour by SafetyPictureGlyph. Indices without a drawing show a placeholder.
+    - assets/safety_pictures/
 

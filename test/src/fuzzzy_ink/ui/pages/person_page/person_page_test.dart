@@ -301,20 +301,20 @@ void main() {
     for (final skin in redesignSkinsForPeople) {
       testWidgets(
           'the waiting card: steps, the two notes, Share invite again and '
-          'I got the reply ($skin)', (tester) async {
+          'I got the acceptance ($skin)', (tester) async {
         showHistory(const []);
         await pumpPerson(
           tester,
           chat: personChat(name: 'Mom', status: ChatSetupStatus.invited),
           skin: skin,
         );
-        expect(find.text("Waiting for Mom's reply"), findsOneWidget);
+        expect(find.text("Waiting for Mom's acceptance"), findsOneWidget);
         expect(
           find.byKey(const Key('steps_picture.person.waiting')),
           findsOneWidget,
         );
         expect(
-          find.text('Once Mom replies, you can lock messages for each other.'),
+          find.text('Once Mom accepts, you can lock messages for each other.'),
           findsOneWidget,
         );
         expect(
@@ -322,21 +322,22 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('Share invite again'), findsOneWidget);
-        expect(find.text('I got the reply'), findsOneWidget);
+        expect(find.text('I got the acceptance'), findsOneWidget);
         expect(find.byKey(const Key('btn.person.lock')), findsNothing);
         expect(tester.takeException(), isNull);
       });
     }
 
-    testWidgets('I got the reply opens "Open the reply"', (tester) async {
+    testWidgets('I got the acceptance opens "Open the acceptance"',
+        (tester) async {
       showHistory(const []);
       await pumpPerson(
         tester,
         chat: personChat(name: 'Mom', status: ChatSetupStatus.invited),
       );
-      await tester.tap(find.text('I got the reply'));
+      await tester.tap(find.text('I got the acceptance'));
       await tester.pumpAndSettle();
-      expect(find.text('Open the reply'), findsOneWidget);
+      expect(find.text('Open the acceptance'), findsOneWidget);
       expect(find.text('Paste it'), findsOneWidget);
       expect(find.text('Choose a file'), findsOneWidget);
     });
@@ -348,19 +349,19 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('connected: Check numbers, Save history, Remove',
+    testWidgets('connected: Check pictures, Save history, Remove',
         (tester) async {
       showHistory(_history);
       await pumpPerson(tester, unverified: {peopleChatId});
       await openMenu(tester);
-      expect(find.text('Check numbers'), findsOneWidget);
+      expect(find.text('Check pictures'), findsOneWidget);
       expect(find.text('Not checked yet'), findsOneWidget);
       expect(find.text('Save history as a file'), findsOneWidget);
       expect(find.text('Remove Nino'), findsOneWidget);
-      expect(find.text('Send my reply again'), findsNothing);
+      expect(find.text('Send my acceptance again'), findsNothing);
       expect(find.text('Share invite again'), findsNothing);
 
-      await tester.tap(find.text('Check numbers'));
+      await tester.tap(find.text('Check pictures'));
       await tester.pumpAndSettle();
       expect(find.text('to /chat/verify Nino'), findsOneWidget);
     });
@@ -369,7 +370,7 @@ void main() {
       showHistory(_history);
       await pumpPerson(tester, chat: personChat(didAcceptInvitation: true));
       await openMenu(tester);
-      expect(find.text('Send my reply again'), findsOneWidget);
+      expect(find.text('Send my acceptance again'), findsOneWidget);
     });
 
     testWidgets('waiting: Share invite again and Remove only', (tester) async {
@@ -381,7 +382,7 @@ void main() {
       await openMenu(tester);
       expect(find.text('Share invite again'), findsNWidgets(2));
       expect(find.text('Remove Mom'), findsOneWidget);
-      expect(find.text('Check numbers'), findsNothing);
+      expect(find.text('Check pictures'), findsNothing);
       expect(find.text('Save history as a file'), findsNothing);
     });
 

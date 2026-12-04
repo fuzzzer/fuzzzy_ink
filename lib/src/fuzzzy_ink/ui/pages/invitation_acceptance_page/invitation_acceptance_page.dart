@@ -7,7 +7,7 @@ import 'package:go_router/go_router.dart';
 /// I got an invite (DESIGN.md section 4.4, prototypes `got-start` and
 /// `got-name`): step 1 "Open the invite" (Paste it · Choose a file; a tapped
 /// invite link skips it), step 2 "The invite is good. Who sent it?" with
-/// Accept. Then "Send your reply to Tamar" follows. A problem invite (your
+/// Accept. Then "Send your acceptance to Tamar" follows. A problem invite (your
 /// own, already accepted, damaged) stays on step 1 with one fact.
 class InvitationAcceptancePage extends StatelessWidget {
   final String? prefillInvitationContent;
@@ -47,6 +47,9 @@ class _ProvidedInvitationAcceptancePageState
 
   /// The good invite; null while on step 1.
   String? _invitation;
+
+  /// The invite carries no pictures commitment (an older Fuzzzy Ink).
+  bool _fromOlderApp = false;
 
   /// Why the last invite cannot be used.
   InvitationCheck? _problem;
@@ -88,8 +91,10 @@ class _ProvidedInvitationAcceptancePageState
     if (!mounted) return;
     setState(() {
       _isReading = false;
-      if (check == InvitationCheck.good) {
+      if (check == InvitationCheck.good ||
+          check == InvitationCheck.goodFromOlderApp) {
         _invitation = invitation;
+        _fromOlderApp = check == InvitationCheck.goodFromOlderApp;
         _problem = null;
       } else {
         _problem = check;
@@ -277,6 +282,14 @@ class _ProvidedInvitationAcceptancePageState
           text: localizations.gotInviteGood,
           qaId: 'gotInvite.good',
         ),
+        if (_fromOlderApp) ...[
+          SizedBox(height: space.s),
+          InkNotice(
+            kind: InkNoticeKind.warning,
+            text: localizations.gotInviteOlderApp,
+            qaId: 'gotInvite.olderApp',
+          ),
+        ],
         SizedBox(height: space.l),
         Semantics(
           header: true,
@@ -325,7 +338,10 @@ class _ProblemNotice extends StatelessWidget {
           localizations.openErrorNewerTitle,
           localizations.openErrorNewerLine,
         ),
-      InvitationCheck.damaged || InvitationCheck.good => (
+      InvitationCheck.damaged ||
+      InvitationCheck.good ||
+      InvitationCheck.goodFromOlderApp =>
+        (
           localizations.gotDamagedTitle,
           localizations.gotDamagedLine,
         ),

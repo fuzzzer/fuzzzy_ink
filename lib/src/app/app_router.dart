@@ -15,6 +15,7 @@ class AppRouter {
   static const chatAccept = '/chat/accept';
   static const chatAcceptanceExport = '/chat/acceptance-export';
   static const chatVerify = '/chat/verify';
+  static const chatVerifyNumber = '/chat/verify/number';
   static const settings = '/settings';
   static const aboutEncryption = '/settings/about-encryption';
   static const settingsMasterPassword = '/settings/master-password';
@@ -295,6 +296,14 @@ class AppRouter {
         ),
         GoRoute(
           path: chatVerify,
+          builder: (_, state) {
+            final chatGeneralData = state.extra! as ChatGeneralData;
+            return SafetyPicturesPage(chatGeneralData: chatGeneralData);
+          },
+        ),
+        // The full 60-digit number, from the pictures screen.
+        GoRoute(
+          path: chatVerifyNumber,
           builder: (_, state) {
             final chatGeneralData = state.extra! as ChatGeneralData;
             return SafetyNumberPage(chatGeneralData: chatGeneralData);

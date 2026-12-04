@@ -35,7 +35,7 @@ What an attacker wants, in the order the product cares about it.
 | A7 | **Local message history** (sent *and* received **text** plaintext; a received file row holds its kept file key instead, under its own AAD `kept-file-key` ‖ chat id, `PROTOCOL.md` §9.6, see A12) | `StoredMessageData.sealedPlaintext`, one `0x20` seal per row, AAD `local-seal` ‖ chat id ‖ row (the row's direction byte and blob text, so a seal opens only on its own row) | **that chat's history key** — 32 random bytes drawn with the chat's Olm account and kept only inside the chat's sealed state (A4), so it is protected by the store key and, through it, the master password (`PROTOCOL.md` §3, §10.4). Owner decision D-1 (§8): design (a) with a per-chat key. One chat's key opens no other chat's history and not the peer device's copy of the same chat; a captured **store key** still opens every state and therefore every history key — the per-chat key bounds a history-key leak, not a store-key leak |
 | A8 | **The master password** and **a vault's own password** | typed by the user, never kept in the app's state after the unlock; optionally copied into the OS biometric-gated keystore when biometric unlock is enabled (§2.3) | the OS; the user |
 | A9 | **Metadata**: chat names, chat ids, timestamps, message counts and ordering, file names, sizes and the stored paths of the kept sealed files (A12), the ciphertext blobs themselves, vault item titles/tags/groups/types; in the vault folder, which items have a list label file (every password and file item without a password of its own — what the row's type already says) and every vault file's modification time (each content save). A label's length, and whether a password item has a username, are not shown: every label is padded to 256 bytes (`PROTOCOL.md` §10.5, §10.6) | plaintext columns of the Isar database; the vault folder's file names and times | **not protected** — an explicit non-goal (§7.4, `PROTOCOL.md` §10.5) |
-| A10 | **Peer authenticity** — that the person at the other end of a chat is the person the user thinks | the safety number (`PROTOCOL.md` §5) | the users' out-of-band comparison |
+| A10 | **Peer authenticity** — that the person at the other end of a chat is the person the user thinks | the safety check (`PROTOCOL.md` §5): 4 safety pictures said aloud on a call (everyday), the 60-digit safety number (deeper) | the users' out-of-band comparison |
 | A11 | **Availability of history**: that a blob a user already read stays readable | the local seal (A7) | the master password, and the recovery key if the password is forgotten; the ratchet makes the blob itself single-use by design (§7.6) |
 | A12 | **Unfuzzed file plaintext at rest** — every file a user opens, saves or shares (chat, Basics, vault) | since 2026-10-26 the app keeps only sealed files (`<app support>/sealed_files/chats/<safe chat name> (<chat id prefix>)/`, `sealed_files/basics/`, `vault/`); a plain copy exists only for one use, in a fresh folder of `<app support>/handoff/`, shown in the app or given to the system save dialog or share sheet (`PROTOCOL.md` §9.6, §10.5) | **the app:** kept received files are sealed like text history (kept key under the chat's history key, A7); hand-off copies are wiped right after use, when the chat or Basics page closes, and at every launch; nothing is written to a user-visible folder, Downloads, MediaStore or the Files app; deleting a chat deletes its files (§2.5). **Not protected:** a hand-off copy while it is in use, and a file once the user saved or shared it — that file is the user's (§7.13, R36). The archive export (A7 as a file, `PROTOCOL.md` §9.5) is the same class once saved: plaintext under a user-chosen password, outside forward secrecy (R35) |
 
@@ -434,6 +434,32 @@ An adversary who controls the victim's OS is not on this list (§7.1).
   Infeasible, but the reader should carry the right exponent. This is the honest statement of finding F-2's
   closure: the control exists, is real, and depends on a user action. Tests: `api::safety::tests::symmetric`, `api::safety::tests::unpaired_chat_is_unknown`
   (no flag before keys exist), `api::safety::tests::verified_flag_survives_reload` (the flag dies with the keys).
+- **The safety pictures (version 2 of the check, 2026-12-04) → one guess for the attacker.** The everyday
+  check is **4 pictures out of 256** that the two people say aloud on a call (`PROTOCOL.md` §5.2). 32 bits are
+  safe here only because of a commitment: the invitation carries a hash of a random secret `r` of the
+  inviter (bound to the chat id and the inviter's key), and `r` itself travels only inside A's messages, after
+  A has completed the handshake with exactly
+  one acceptance. The attacker above therefore has to fix the key it sends A before `r` is known; A's pictures
+  are then uniformly random to it, and the attack survives the call with probability **2⁻³² per pairing,
+  regardless of computing power** — no grinding, no offline work, and a new try needs a new pairing. **A
+  failed try does not always show as "Different"** (corrected after the independent review of 2026-12-04):
+  having seen A's first message, the attacker knows both sides' pictures before the call and can withhold `r`
+  towards B (B stays "waiting" and cannot open any of those messages) or send a wrong one (`CommitMismatch`).
+  His chance stays one guess, but the failure can look like a delivery problem, so the app treats both as
+  warnings that point to the full number: the mismatch is a danger screen, and on the waiting screen the
+  person's tap on "Tamar already sent a message?" turns into "Then the pictures should be here. Someone may be
+  in between. Compare the full number." What it costs: the accepter sees the pictures only after it has opened
+  the inviter's first message (the number works before that). What the core enforces: "Same pictures" can mark
+  a chat checked only while this phone's pictures are ready (never while waiting, from an old invite or after a
+  mismatch), and it records whether a check came from the pictures or the full number; a wrong `r` after the
+  pictures were compared withdraws a pictures-based check and leaves a number-based one. The attacker can still
+  strip the commitment by handing B a plain `0x01` invitation: B's accept screen then says the invite is from an
+  older app and only the full number can check this person, and B never gets a pictures check. A failure to
+  read the pictures never hides the 60 digits, which stay available for anyone who wants the deeper check.
+  Tests: `safety::tests::commitment::*` (honest round trip, a later message first, a file key's reveal, wrong
+  `r` flagged, a withheld `r`, missing or stray reveal, old invitation, pictures check only when ready, late
+  mismatch, a man in the middle with both commitment strategies), `safety::tests::safety_pictures::golden`,
+  and the picture screen's tests (each status; waiting, old invite and mismatch never mark checked).
   Low-order Curve25519 points in either pairing blob are refused by vodozemac and reported `Corrupt` with
   no state written (`PROTOCOL.md` §4.3 step 1, §4.4 step 3; F2-3 review, 22/22 degenerate points).
 - **A version-2 or unknown-format blob → refused, never guessed** (`PROTOCOL.md` §6.2, §12). Since 2026-10-26
@@ -651,7 +677,7 @@ Findings F-1 … F-9 are the nine defects the hardening brief opened (§6).
 |---|---|---|---|---|---|
 | T1 | Compromise of one device reveals past messages | Double ratchet, per-message keys deleted on use, deletion persisted before plaintext returns | §8.1, §14, §10.3 | F-1 | Sealed local history is as strong as the master password and the recovery key (D-1, §8); unread blobs within the windows remain decryptable from a seized state (§7.7) |
 | T2 | Compromise of one device reveals future messages | Fresh DH on every ratchet step (Olm) — a copied receiving chain dies when this device sends a new ratchet key and the peer has received it; the peer's next message is on a chain the copy lacks (no victim read needed) | §8.1, §14 point 3, §17.14 | F-1 (past) | **Post-compromise is not provided until the peer ratchets**: a copied state file decrypts every message the peer generates on the current receiving chain until then, and nothing forces the victim to send (R32). Identity keys are long-lived per chat: impersonation forward is possible, no revocation (`PROTOCOL.md` §17.13) |
-| T3 | MITM substitutes keys during pairing | Ed25519-signed pairing blobs bind each blob to the key inside it; 60-digit safety number over both identity keys + chat id; verified flag cannot pre-date or outlive the keys | §4.1, §5, §17.1 | F-2 | Detection only, and only when users compare out of band; defeating the comparison is a birthday search of ≈ 2¹⁰⁰ over the attacker's two substitute keys (not 2¹⁹⁹); no commitment round, so an SAS scheme would add nothing (`PROTOCOL.md` §17.1) |
+| T3 | MITM substitutes keys during pairing | Ed25519-signed pairing blobs bind each blob to the key inside it; safety check over both identity keys + chat id: 4 of 256 pictures over a secret committed in the invitation and revealed in A's messages (version 2), or the 60-digit number (version 1); verified flag cannot pre-date or outlive the keys | §4.1, §5, §17.1 | F-2 | Detection only, and only when users compare out of band. Pictures: one guess, 2⁻³² per pairing, no grinding; accepter has them only after A's first message; "no pictures" on one phone must not count as a match (downgrade to a `0x01` invitation). Number: a birthday search of ≈ 2¹⁰⁰ over the attacker's two substitute keys (`PROTOCOL.md` §5, §17.1) |
 | T4 | Ciphertext bound to nothing (re-routing between chats / directions / versions) | Inner header inside the Olm plaintext: version, chat id, sender and recipient identity keys, direction, counter, content type; constant-time key comparison; ordered validation chain that changes no state on failure | §7.1, §7.2 | F-3 | Not in the clear by design (`PROTOCOL.md` §6.5) — the paste target is the open chat; a cross-chat paste surfaces as `Corrupt`, not `WrongChat` |
 | T5 | Replay of a captured blob | Olm consumed keys (`MissingMessageKey` → `Replay`) + per-direction 64-bit counter window | §7.2 check 3, §8.2 | F-4 | The window is stricter than Olm (§7.7); a genuine replay is refused before the window is consulted |
 | T6 | Reordered / never-delivered blobs break the session | Olm skipped-key store (40 per chain, 5 chains, gap ≤ 2000) + counter window (63 behind the newest accepted) | §8.1–8.3 | F-4 | Product limits: > 40 unread per chain loses the oldest; > 63 behind the newest accepted in a direction is `TooOld` |
@@ -685,7 +711,7 @@ Findings F-1 … F-9 are the nine defects the hardening brief opened (§6).
 | Finding | Closed by | Deferred? |
 |---|---|---|
 | **F-1** No forward secrecy (one long-lived symmetric key per chat) | Olm double ratchet via vodozemac; T1–T2; tests `api::messages::tests::forward_secrecy`, `api::files::tests::forward_secrecy_for_files` | No. The *product* consequence (single-use blobs, local history) is owner decision D-1 (§8), implemented per the brief's recommendation |
-| **F-2** Unauthenticated handshake | Ed25519-signed pairing blobs + 60-digit safety number + verified flag; T3 | No. The brief named vodozemac's emoji SAS; the build ships a Signal-style safety number instead (owner decision D-2, recorded as reversible; reason in §7.10) |
+| **F-2** Unauthenticated handshake | Ed25519-signed pairing blobs + safety check (4 committed safety pictures from 2026-12-04; the 60-digit number as the deeper check) + verified flag; T3 | No. The brief named vodozemac's emoji SAS; the build ships a Signal-style safety number instead (owner decision D-2, recorded as reversible; reason in §7.10) |
 | **F-3** Empty AAD | Inner header inside the Olm plaintext (chat id, keys, direction, counter, version, content type); AAD on every local and password format; T4, T21 | No |
 | **F-4** No replay or ordering protection | Olm consumed keys + per-direction counter window; T5–T6 | No |
 | **F-5** File decryption releases unverified plaintext | STREAM chunks, tag before write, `.part` guard; T7–T8 | No |
@@ -839,7 +865,9 @@ re-display; a signed invitation or acceptance is a cryptographic proof that a de
 produced it. Olm messages themselves use MACs (deniable in principle), but this protocol makes no
 deniability claim and its safety number is a fingerprint of signing keys. (This is also why the brief's
 emoji SAS was not used: without a commitment round a two-blob SAS is grindable by an active attacker, and
-vodozemac's SAS secret cannot be persisted across the days between invitation and acceptance — D-2.)
+vodozemac's SAS secret cannot be persisted across the days between invitation and acceptance — D-2. The
+safety pictures of 2026-12-04 add the missing commitment with the app's own secret, kept in the sealed state
+across those days, and use A's first message as the reveal — `PROTOCOL.md` §5.2.)
 
 ### 7.11 Once the user sends plaintext
 
@@ -1059,7 +1087,8 @@ studio's flow directory; the review ids below are those records).
 
 | # | Residual risk / open question | Source | Owner |
 |---|---|---|---|
-| R1 | **MITM until the safety number is compared.** Pairing authenticates blobs to keys, not to people; detection needs the users to compare 60 digits out of band. | `PROTOCOL.md` §17.1; F2-3 review row 4; F2-5 review §2 | product (UX must keep pushing verification) |
+| R1 | **MITM until the safety check is compared.** Pairing authenticates blobs to keys, not to people; detection needs the users to compare 4 pictures (or 60 digits) out of band. | `PROTOCOL.md` §17.1; F2-3 review row 4; F2-5 review §2 | product (UX must keep pushing verification) |
+| R1a | **Safety pictures: 2⁻³² per pairing, later for the accepter, quiet failures, and old invites.** One guess per pairing (no grinding), but the accepter sees pictures only after the inviter's first message; a man in the middle who lost can make it look like a delivery problem (withheld secret) instead of "Different"; and plain `0x01` invitations are still accepted. Handled: the core allows a pictures check only when ready and records its source; the screen warns on a mismatch and, on the person's "already sent a message?", on a held-back secret; the accept screen flags old invites. Open: a date to refuse new `0x01` pairings (owner); the waiting warning relies on the person's tap, the app cannot see refused messages; the 256 names must be checked for sound-alikes in every language before release. | `PROTOCOL.md` §5.2; independent review 2026-12-04; owner 2026-12-04 | owner (cut-off date), design and language room (names) |
 | R2 | **Counter window stricter than Olm** — a blob > 63 behind the newest accepted in its direction is refused although Olm could decrypt it; also the older-chain case. Widen, or make per-chain? | `PROTOCOL.md` §8.2, §17.2; F2-4 review N1 | planner |
 | R3 | **D-1 answered (2026-09-13): design (a) with a per-chat history key** — implemented (F2-12). Residual: the key is random-with-the-account rather than HKDF-derived from the identity secret (vodozemac exposes none); equivalent in effect, stated in §8 and `PROTOCOL.md` §3. | §8; `PROTOCOL.md` §3, §10.4, §17.3 | closed |
 | R4 | **The empty-string wrap — closed 2026-10-26.** The master password is set at the first run and cannot be switched off; the crate refuses an empty password; an install from before starts fresh (`PROTOCOL.md` §10.1, §10.2). | `PROTOCOL.md` §10.2 | closed |
@@ -1125,7 +1154,8 @@ places where a fresh pair of eyes changes the risk.
    last check passes.
 3. **Pairing and the safety number (`PROTOCOL.md` §4–5).** The signature domains, the ordered checks, what
    the handshake header binds, whether the number transitively pins every 3DH input as §5 claims, and the
-   two-leg collision bound (≈ 2¹⁰⁰, §4.2). Formal modelling of this handshake in Tamarin is a planned
+   two-leg collision bound (≈ 2¹⁰⁰, §4.2); and for the safety pictures (§5.2) the claim that the attacker must
+   commit to its key towards A before A's secret is revealed, so it gets one 2⁻³² guess per pairing. Formal modelling of this handshake in Tamarin is a planned
    follow-up; an auditor's informal attack search here is the next best thing.
 4. **The file-key binding gap (R8)** and whether it should be closed in the format rather than at the AAD.
 5. **The local-state key hierarchy (`PROTOCOL.md` §3, §10–11).** Store key → state files → one random history

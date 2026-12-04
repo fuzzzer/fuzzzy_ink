@@ -42,7 +42,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -997269059;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -783384457;
 
 // Section: executor
 
@@ -205,6 +205,57 @@ fn wire__crate__api__core__CryptoCore_check_acceptance_impl(
                         api_chat_id,
                         api_acceptance,
                     )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__core__CryptoCore_checked_by_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "CryptoCore_checked_by",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CryptoCore>,
+            >>::sse_decode(&mut deserializer);
+            let api_chat_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::error::CoreError>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok =
+                        crate::api::core::CryptoCore::checked_by(&*api_that_guard, api_chat_id)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -810,6 +861,59 @@ fn wire__crate__api__core__CryptoCore_mark_verified_impl(
         },
     )
 }
+fn wire__crate__api__core__CryptoCore_mark_verified_by_pictures_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "CryptoCore_mark_verified_by_pictures",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CryptoCore>,
+            >>::sse_decode(&mut deserializer);
+            let api_chat_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::error::CoreError>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, true,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref_mut()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let mut api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::core::CryptoCore::mark_verified_by_pictures(
+                        &mut *api_that_guard,
+                        api_chat_id,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__core__CryptoCore_open_local_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -1244,6 +1348,59 @@ fn wire__crate__api__core__CryptoCore_safety_number_impl(
                     let api_that_guard = api_that_guard.unwrap();
                     let output_ok =
                         crate::api::core::CryptoCore::safety_number(&*api_that_guard, api_chat_id)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__core__CryptoCore_safety_pictures_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "CryptoCore_safety_pictures",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CryptoCore>,
+            >>::sse_decode(&mut deserializer);
+            let api_chat_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::error::CoreError>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::core::CryptoCore::safety_pictures(
+                        &*api_that_guard,
+                        api_chat_id,
+                    )?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -1952,6 +2109,36 @@ fn wire__crate__api__files__encrypt_file_impl(
                     std::result::Result::Ok(output_ok)
                 })())
             }
+        },
+    )
+}
+fn wire__crate__api__formats__invitation_carries_pictures_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "invitation_carries_pictures",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_text = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, crate::error::CoreError>((move || {
+                let output_ok = crate::api::formats::invitation_carries_pictures(api_text)?;
+                std::result::Result::Ok(output_ok)
+            })())
         },
     )
 }
@@ -3334,6 +3521,19 @@ impl SseDecode for crate::api::pairing::ChatStatus {
     }
 }
 
+impl SseDecode for crate::api::safety::CheckedBy {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::safety::CheckedBy::Nobody,
+            1 => crate::api::safety::CheckedBy::Pictures,
+            2 => crate::api::safety::CheckedBy::FullNumber,
+            _ => unreachable!("Invalid variant for CheckedBy: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for crate::error::CoreError {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -3514,6 +3714,34 @@ impl SseDecode for crate::api::safety::SafetyNumber {
     }
 }
 
+impl SseDecode for crate::api::safety::SafetyPictures {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_version = <u8>::sse_decode(deserializer);
+        let mut var_status = <crate::api::safety::SafetyPicturesStatus>::sse_decode(deserializer);
+        let mut var_indices = <Vec<u8>>::sse_decode(deserializer);
+        return crate::api::safety::SafetyPictures {
+            version: var_version,
+            status: var_status,
+            indices: var_indices,
+        };
+    }
+}
+
+impl SseDecode for crate::api::safety::SafetyPicturesStatus {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::safety::SafetyPicturesStatus::Ready,
+            1 => crate::api::safety::SafetyPicturesStatus::WaitingForFirstMessage,
+            2 => crate::api::safety::SafetyPicturesStatus::OldInvite,
+            3 => crate::api::safety::SafetyPicturesStatus::CommitMismatch,
+            _ => unreachable!("Invalid variant for SafetyPicturesStatus: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for u32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -3608,152 +3836,165 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        4 => wire__crate__api__core__CryptoCore_close_impl(port, ptr, rust_vec_len, data_len),
-        5 => wire__crate__api__core__CryptoCore_complete_handshake_impl(
+        4 => wire__crate__api__core__CryptoCore_checked_by_impl(port, ptr, rust_vec_len, data_len),
+        5 => wire__crate__api__core__CryptoCore_close_impl(port, ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__core__CryptoCore_complete_handshake_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        6 => wire__crate__api__core__CryptoCore_create_invitation_impl(
+        7 => wire__crate__api__core__CryptoCore_create_invitation_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        7 => wire__crate__api__core__CryptoCore_current_acceptance_impl(
+        8 => wire__crate__api__core__CryptoCore_current_acceptance_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        8 => wire__crate__api__core__CryptoCore_current_invitation_impl(
+        9 => wire__crate__api__core__CryptoCore_current_invitation_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        9 => {
+        10 => {
             wire__crate__api__core__CryptoCore_decrypt_text_impl(port, ptr, rust_vec_len, data_len)
         }
-        10 => {
+        11 => {
             wire__crate__api__core__CryptoCore_delete_chat_impl(port, ptr, rust_vec_len, data_len)
         }
-        11 => {
+        12 => {
             wire__crate__api__core__CryptoCore_encrypt_text_impl(port, ptr, rust_vec_len, data_len)
         }
-        12 => {
+        13 => {
             wire__crate__api__core__CryptoCore_is_verified_impl(port, ptr, rust_vec_len, data_len)
         }
-        13 => wire__crate__api__core__CryptoCore_keep_received_file_impl(
+        14 => wire__crate__api__core__CryptoCore_keep_received_file_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        14 => {
+        15 => {
             wire__crate__api__core__CryptoCore_mark_verified_impl(port, ptr, rust_vec_len, data_len)
         }
-        15 => wire__crate__api__core__CryptoCore_open_local_impl(port, ptr, rust_vec_len, data_len),
-        16 => {
+        16 => wire__crate__api__core__CryptoCore_mark_verified_by_pictures_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        17 => wire__crate__api__core__CryptoCore_open_local_impl(port, ptr, rust_vec_len, data_len),
+        18 => {
             wire__crate__api__core__CryptoCore_open_setting_impl(port, ptr, rust_vec_len, data_len)
         }
-        17 => wire__crate__api__core__CryptoCore_peek_file_impl(port, ptr, rust_vec_len, data_len),
-        18 => {
+        19 => wire__crate__api__core__CryptoCore_peek_file_impl(port, ptr, rust_vec_len, data_len),
+        20 => {
             wire__crate__api__core__CryptoCore_peek_pasted_impl(port, ptr, rust_vec_len, data_len)
         }
-        19 => wire__crate__api__core__CryptoCore_prepare_file_receive_impl(
+        21 => wire__crate__api__core__CryptoCore_prepare_file_receive_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        20 => wire__crate__api__core__CryptoCore_prepare_file_send_impl(
+        22 => wire__crate__api__core__CryptoCore_prepare_file_send_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        21 => wire__crate__api__core__CryptoCore_reopen_kept_file_impl(
+        23 => wire__crate__api__core__CryptoCore_reopen_kept_file_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        22 => {
+        24 => {
             wire__crate__api__core__CryptoCore_safety_number_impl(port, ptr, rust_vec_len, data_len)
         }
-        23 => wire__crate__api__core__CryptoCore_seal_local_impl(port, ptr, rust_vec_len, data_len),
-        24 => {
+        25 => wire__crate__api__core__CryptoCore_safety_pictures_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        26 => wire__crate__api__core__CryptoCore_seal_local_impl(port, ptr, rust_vec_len, data_len),
+        27 => {
             wire__crate__api__core__CryptoCore_seal_setting_impl(port, ptr, rust_vec_len, data_len)
         }
-        25 => wire__crate__api__core__CryptoCore_store_dir_impl(port, ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__files__FileTicket_original_name_impl(
+        28 => wire__crate__api__core__CryptoCore_store_dir_impl(port, ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__files__FileTicket_original_name_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        30 => wire__crate__api__vault__VaultKey_close_impl(port, ptr, rust_vec_len, data_len),
-        32 => {
+        33 => wire__crate__api__vault__VaultKey_close_impl(port, ptr, rust_vec_len, data_len),
+        35 => {
             wire__crate__api__core__change_master_password_impl(port, ptr, rust_vec_len, data_len)
         }
-        33 => wire__crate__api__core__check_recovery_key_impl(port, ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__health__core_version_impl(port, ptr, rust_vec_len, data_len),
-        35 => wire__crate__api__core__create_master_key_impl(port, ptr, rust_vec_len, data_len),
-        36 => wire__crate__api__files__decrypt_file_impl(port, ptr, rust_vec_len, data_len),
-        37 => wire__crate__api__files__encrypt_file_impl(port, ptr, rust_vec_len, data_len),
-        38 => wire__crate__api__files__new_file_job_impl(port, ptr, rust_vec_len, data_len),
-        39 => wire__crate__api__core__new_recovery_key_impl(port, ptr, rust_vec_len, data_len),
-        40 => wire__crate__api__core__open_store_impl(port, ptr, rust_vec_len, data_len),
-        41 => {
+        36 => wire__crate__api__core__check_recovery_key_impl(port, ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__health__core_version_impl(port, ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__core__create_master_key_impl(port, ptr, rust_vec_len, data_len),
+        39 => wire__crate__api__files__decrypt_file_impl(port, ptr, rust_vec_len, data_len),
+        40 => wire__crate__api__files__encrypt_file_impl(port, ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__files__new_file_job_impl(port, ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__core__new_recovery_key_impl(port, ptr, rust_vec_len, data_len),
+        44 => wire__crate__api__core__open_store_impl(port, ptr, rust_vec_len, data_len),
+        45 => {
             wire__crate__api__passwords__password_open_bytes_impl(port, ptr, rust_vec_len, data_len)
         }
-        42 => {
+        46 => {
             wire__crate__api__passwords__password_open_text_impl(port, ptr, rust_vec_len, data_len)
         }
-        43 => {
+        47 => {
             wire__crate__api__passwords__password_seal_bytes_impl(port, ptr, rust_vec_len, data_len)
         }
-        44 => {
+        48 => {
             wire__crate__api__passwords__password_seal_text_impl(port, ptr, rust_vec_len, data_len)
         }
-        46 => {
+        50 => {
             wire__crate__api__core__recover_master_password_impl(port, ptr, rust_vec_len, data_len)
         }
-        47 => wire__crate__api__health__round_trip_impl(port, ptr, rust_vec_len, data_len),
-        48 => wire__crate__api__files__run_file_job_impl(port, ptr, rust_vec_len, data_len),
-        49 => {
+        51 => wire__crate__api__health__round_trip_impl(port, ptr, rust_vec_len, data_len),
+        52 => wire__crate__api__files__run_file_job_impl(port, ptr, rust_vec_len, data_len),
+        53 => {
             wire__crate__api__vault__vault_init_with_master_impl(port, ptr, rust_vec_len, data_len)
         }
-        50 => wire__crate__api__vault__vault_open_impl(port, ptr, rust_vec_len, data_len),
-        51 => wire__crate__api__vault__vault_open_label_impl(port, ptr, rust_vec_len, data_len),
-        52 => wire__crate__api__vault__vault_recover_impl(port, ptr, rust_vec_len, data_len),
-        53 => {
+        54 => wire__crate__api__vault__vault_open_impl(port, ptr, rust_vec_len, data_len),
+        55 => wire__crate__api__vault__vault_open_label_impl(port, ptr, rust_vec_len, data_len),
+        56 => wire__crate__api__vault__vault_recover_impl(port, ptr, rust_vec_len, data_len),
+        57 => {
             wire__crate__api__vault__vault_recover_to_master_impl(port, ptr, rust_vec_len, data_len)
         }
-        54 => wire__crate__api__vault__vault_reseal_impl(port, ptr, rust_vec_len, data_len),
-        55 => wire__crate__api__vault__vault_reseal_label_impl(port, ptr, rust_vec_len, data_len),
-        56 => wire__crate__api__vault__vault_rewrap_impl(port, ptr, rust_vec_len, data_len),
-        57 => wire__crate__api__vault__vault_seal_impl(port, ptr, rust_vec_len, data_len),
-        58 => {
+        58 => wire__crate__api__vault__vault_reseal_impl(port, ptr, rust_vec_len, data_len),
+        59 => wire__crate__api__vault__vault_reseal_label_impl(port, ptr, rust_vec_len, data_len),
+        60 => wire__crate__api__vault__vault_rewrap_impl(port, ptr, rust_vec_len, data_len),
+        61 => wire__crate__api__vault__vault_seal_impl(port, ptr, rust_vec_len, data_len),
+        62 => {
             wire__crate__api__vault__vault_seal_for_recovery_impl(port, ptr, rust_vec_len, data_len)
         }
-        59 => wire__crate__api__vault__vault_seal_label_impl(port, ptr, rust_vec_len, data_len),
-        60 => wire__crate__api__vault__vault_unlock_impl(port, ptr, rust_vec_len, data_len),
-        61 => wire__crate__api__vault__vault_unlock_with_master_impl(
+        63 => wire__crate__api__vault__vault_seal_label_impl(port, ptr, rust_vec_len, data_len),
+        64 => wire__crate__api__vault__vault_unlock_impl(port, ptr, rust_vec_len, data_len),
+        65 => wire__crate__api__vault__vault_unlock_with_master_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        62 => wire__crate__api__vault__vault_use_master_password_impl(
+        66 => wire__crate__api__vault__vault_use_master_password_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        63 => {
+        67 => {
             wire__crate__api__vault__vault_use_own_password_impl(port, ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -3768,12 +4009,15 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        26 => wire__crate__api__files__FileJob_cancel_impl(ptr, rust_vec_len, data_len),
-        27 => wire__crate__api__files__FileJob_pause_impl(ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__files__FileJob_resume_impl(ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__formats__blob_type_of_impl(ptr, rust_vec_len, data_len),
-        45 => wire__crate__api__formats__peek_chat_id_impl(ptr, rust_vec_len, data_len),
-        64 => wire__crate__api__vault__vault_uses_own_password_impl(ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__files__FileJob_cancel_impl(ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__files__FileJob_pause_impl(ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__files__FileJob_resume_impl(ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__formats__blob_type_of_impl(ptr, rust_vec_len, data_len),
+        41 => {
+            wire__crate__api__formats__invitation_carries_pictures_impl(ptr, rust_vec_len, data_len)
+        }
+        49 => wire__crate__api__formats__peek_chat_id_impl(ptr, rust_vec_len, data_len),
+        68 => wire__crate__api__vault__vault_uses_own_password_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -3880,6 +4124,25 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::pairing::ChatStatus>
     for crate::api::pairing::ChatStatus
 {
     fn into_into_dart(self) -> crate::api::pairing::ChatStatus {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::safety::CheckedBy {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Nobody => 0.into_dart(),
+            Self::Pictures => 1.into_dart(),
+            Self::FullNumber => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::safety::CheckedBy {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::safety::CheckedBy>
+    for crate::api::safety::CheckedBy
+{
+    fn into_into_dart(self) -> crate::api::safety::CheckedBy {
         self
     }
 }
@@ -4062,6 +4325,51 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::safety::SafetyNumber>
     for crate::api::safety::SafetyNumber
 {
     fn into_into_dart(self) -> crate::api::safety::SafetyNumber {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::safety::SafetyPictures {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.version.into_into_dart().into_dart(),
+            self.status.into_into_dart().into_dart(),
+            self.indices.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::safety::SafetyPictures
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::safety::SafetyPictures>
+    for crate::api::safety::SafetyPictures
+{
+    fn into_into_dart(self) -> crate::api::safety::SafetyPictures {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::safety::SafetyPicturesStatus {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Ready => 0.into_dart(),
+            Self::WaitingForFirstMessage => 1.into_dart(),
+            Self::OldInvite => 2.into_dart(),
+            Self::CommitMismatch => 3.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::safety::SafetyPicturesStatus
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::safety::SafetyPicturesStatus>
+    for crate::api::safety::SafetyPicturesStatus
+{
+    fn into_into_dart(self) -> crate::api::safety::SafetyPicturesStatus {
         self
     }
 }
@@ -4270,6 +4578,23 @@ impl SseEncode for crate::api::pairing::ChatStatus {
     }
 }
 
+impl SseEncode for crate::api::safety::CheckedBy {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::safety::CheckedBy::Nobody => 0,
+                crate::api::safety::CheckedBy::Pictures => 1,
+                crate::api::safety::CheckedBy::FullNumber => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
 impl SseEncode for crate::error::CoreError {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -4418,6 +4743,33 @@ impl SseEncode for crate::api::safety::SafetyNumber {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <u8>::sse_encode(self.version, serializer);
         <String>::sse_encode(self.digits, serializer);
+    }
+}
+
+impl SseEncode for crate::api::safety::SafetyPictures {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u8>::sse_encode(self.version, serializer);
+        <crate::api::safety::SafetyPicturesStatus>::sse_encode(self.status, serializer);
+        <Vec<u8>>::sse_encode(self.indices, serializer);
+    }
+}
+
+impl SseEncode for crate::api::safety::SafetyPicturesStatus {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::safety::SafetyPicturesStatus::Ready => 0,
+                crate::api::safety::SafetyPicturesStatus::WaitingForFirstMessage => 1,
+                crate::api::safety::SafetyPicturesStatus::OldInvite => 2,
+                crate::api::safety::SafetyPicturesStatus::CommitMismatch => 3,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 

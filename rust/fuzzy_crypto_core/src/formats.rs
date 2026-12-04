@@ -30,6 +30,14 @@ pub const MAX_CHUNK_SIZE: u32 = 1 << 24;
 /// Byte length of the wrapped store key's ciphertext: 32-byte key + 16-byte tag.
 pub const WRAPPED_STORE_KEY_CT_LEN: usize = 48;
 
+/// Type byte of an invitation that carries the safety-pictures commitment
+/// (PROTOCOL.md §5.2, §6.3). It decodes as [`BlobKind::Invitation`]: one kind,
+/// two layouts, told apart by this byte. Being a type byte of its own, it is
+/// its own Ed25519 signing domain (the signature covers the envelope), so a
+/// committed invitation can never be relabelled as a plain `0x01` one without
+/// re-signing, and an older build answers `NewerVersion` for it (§12).
+pub const COMMITTED_INVITATION_TYPE: u8 = 0x06;
+
 /// The type byte of the outer envelope.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -50,7 +58,7 @@ pub enum BlobKind {
 impl BlobKind {
     fn from_byte(byte: u8) -> Result<Self, CoreError> {
         match byte {
-            0x01 => Ok(Self::Invitation),
+            0x01 | COMMITTED_INVITATION_TYPE => Ok(Self::Invitation),
             0x02 => Ok(Self::Acceptance),
             0x03 => Ok(Self::Message),
             0x04 => Ok(Self::FileContainer),
@@ -149,10 +157,15 @@ pub fn decode_text(text: &str) -> Result<Vec<u8>, CoreError> {
 
 /// Writes `FUZZ · 0x01 · kind` and reserves `payload_capacity` more bytes.
 fn begin_blob(kind: BlobKind, payload_capacity: usize) -> Vec<u8> {
+    begin_blob_type(kind as u8, payload_capacity)
+}
+
+/// [`begin_blob`] for a raw type byte (the committed invitation's `0x06`).
+fn begin_blob_type(type_byte: u8, payload_capacity: usize) -> Vec<u8> {
     let mut out = Vec::with_capacity(ENVELOPE_LEN + payload_capacity);
     out.extend_from_slice(&MAGIC);
     out.push(VERSION);
-    out.push(kind as u8);
+    out.push(type_byte);
     out
 }
 
@@ -198,16 +211,21 @@ pub fn decode_pasted(text: &str) -> Result<(BlobKind, Vec<u8>), CoreError> {
 }
 
 // ---------------------------------------------------------------------------
-// Invitation 0x01
+// Invitation 0x01 / 0x06
 // ---------------------------------------------------------------------------
 
-/// `chat_id_len u8 · chat_id · a_curve25519 32 · a_ed25519 32 · a_one_time_key 32 · sig 64`.
+/// `chat_id_len u8 · chat_id · a_curve25519 32 · a_ed25519 32 · a_one_time_key 32 ·
+/// [pictures_commit 32] · sig 64` — type `0x01` without the commitment, type
+/// [`COMMITTED_INVITATION_TYPE`] (`0x06`) with it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Invitation {
     pub chat_id: String,
     pub a_curve25519: [u8; 32],
     pub a_ed25519: [u8; 32],
     pub a_one_time_key: [u8; 32],
+    /// `SHA-256("FUZZZYINK_PICTURES_COMMIT" ‖ 0x00 ‖ r)` of the inviter's
+    /// pictures secret (PROTOCOL.md §5.2); `None` in a plain `0x01` invitation.
+    pub pictures_commit: Option<[u8; 32]>,
     /// Ed25519(A) over [`Invitation::to_be_signed`].
     pub signature: [u8; SIGNATURE_LEN],
 }
@@ -215,14 +233,18 @@ pub struct Invitation {
 impl Invitation {
     /// Everything the signature covers: the envelope and every field before `sig`.
     pub fn to_be_signed(&self) -> Result<Vec<u8>, CoreError> {
-        let mut out = begin_blob(
-            BlobKind::Invitation,
-            1 + self.chat_id.len() + 96 + SIGNATURE_LEN,
-        );
+        let type_byte = match self.pictures_commit {
+            Some(_) => COMMITTED_INVITATION_TYPE,
+            None => BlobKind::Invitation as u8,
+        };
+        let mut out = begin_blob_type(type_byte, 1 + self.chat_id.len() + 128 + SIGNATURE_LEN);
         write_chat_id(&mut out, &self.chat_id)?;
         out.extend_from_slice(&self.a_curve25519);
         out.extend_from_slice(&self.a_ed25519);
         out.extend_from_slice(&self.a_one_time_key);
+        if let Some(commit) = &self.pictures_commit {
+            out.extend_from_slice(commit);
+        }
         Ok(out)
     }
 
@@ -234,11 +256,23 @@ impl Invitation {
 
     pub fn decode(blob: &[u8]) -> Result<Self, CoreError> {
         let mut reader = Reader::new(expect_kind(blob, BlobKind::Invitation)?);
+        // `expect_kind` passed, so the envelope (and its type byte) is there.
+        let committed = blob.get(ENVELOPE_LEN - 1) == Some(&COMMITTED_INVITATION_TYPE);
+        let chat_id = reader.chat_id()?;
+        let a_curve25519 = reader.array()?;
+        let a_ed25519 = reader.array()?;
+        let a_one_time_key = reader.array()?;
+        let pictures_commit = if committed {
+            Some(reader.array()?)
+        } else {
+            None
+        };
         let invitation = Self {
-            chat_id: reader.chat_id()?,
-            a_curve25519: reader.array()?,
-            a_ed25519: reader.array()?,
-            a_one_time_key: reader.array()?,
+            chat_id,
+            a_curve25519,
+            a_ed25519,
+            a_one_time_key,
+            pictures_commit,
             signature: reader.array()?,
         };
         reader.finish()?;
@@ -566,6 +600,11 @@ impl FileHeader {
 
 /// Inner header version.
 pub const INNER_VERSION: u8 = 0x01;
+/// Inner header version of an A→B message that reveals the inviter's pictures
+/// secret: version 1's layout with `pictures_secret 32` after `content_type`
+/// (PROTOCOL.md §5.2, §7.1). Written only when there is a secret to reveal, so
+/// every other Olm plaintext stays byte-identical to version 1.
+pub const INNER_VERSION_REVEAL: u8 = 0x02;
 
 /// `0x00 = A→B` (inviter to accepter), `0x01 = B→A`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -607,7 +646,8 @@ impl ContentType {
 
 /// The Olm plaintext of every message and of the file-key envelope:
 /// `inner_version u8 · chat_id_len u8 · chat_id · sender_ed25519 32 · recipient_ed25519 32 ·
-/// direction u8 · counter u64 · content_type u8 · body_len u32 · body`.
+/// direction u8 · counter u64 · content_type u8 · [pictures_secret 32] · body_len u32 · body`
+/// (the secret only under [`INNER_VERSION_REVEAL`]).
 /// Validation against session state is the caller's job (F2-4).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InnerHeader {
@@ -617,20 +657,29 @@ pub struct InnerHeader {
     pub direction: Direction,
     pub counter: u64,
     pub content_type: ContentType,
+    /// The inviter's pictures secret `r`, revealed on A→B messages of a chat
+    /// paired through a committed invitation; `None` everywhere else.
+    pub pictures_secret: Option<[u8; 32]>,
     pub body: Vec<u8>,
 }
 
 impl InnerHeader {
     pub fn encode(&self) -> Result<Vec<u8>, CoreError> {
         let mut out =
-            Vec::with_capacity(2 + self.chat_id.len() + 64 + 1 + 8 + 1 + 4 + self.body.len());
-        out.push(INNER_VERSION);
+            Vec::with_capacity(2 + self.chat_id.len() + 64 + 1 + 8 + 1 + 32 + 4 + self.body.len());
+        out.push(match self.pictures_secret {
+            Some(_) => INNER_VERSION_REVEAL,
+            None => INNER_VERSION,
+        });
         write_chat_id(&mut out, &self.chat_id)?;
         out.extend_from_slice(&self.sender_ed25519);
         out.extend_from_slice(&self.recipient_ed25519);
         out.push(self.direction as u8);
         out.extend_from_slice(&self.counter.to_be_bytes());
         out.push(self.content_type as u8);
+        if let Some(secret) = &self.pictures_secret {
+            out.extend_from_slice(secret);
+        }
         let body_len = u32::try_from(self.body.len()).map_err(|_| CoreError::Corrupt)?;
         out.extend_from_slice(&body_len.to_be_bytes());
         out.extend_from_slice(&self.body);
@@ -639,16 +688,26 @@ impl InnerHeader {
 
     pub fn decode(plaintext: &[u8]) -> Result<Self, CoreError> {
         let mut reader = Reader::new(plaintext);
-        if reader.u8()? != INNER_VERSION {
-            return Err(CoreError::UnsupportedFormat);
-        }
+        let reveals = match reader.u8()? {
+            INNER_VERSION => false,
+            INNER_VERSION_REVEAL => true,
+            _ => return Err(CoreError::UnsupportedFormat),
+        };
+        let chat_id = reader.chat_id()?;
+        let sender_ed25519 = reader.array()?;
+        let recipient_ed25519 = reader.array()?;
+        let direction = Direction::from_byte(reader.u8()?)?;
+        let counter = reader.u64_be()?;
+        let content_type = ContentType::from_byte(reader.u8()?)?;
+        let pictures_secret = if reveals { Some(reader.array()?) } else { None };
         let header = Self {
-            chat_id: reader.chat_id()?,
-            sender_ed25519: reader.array()?,
-            recipient_ed25519: reader.array()?,
-            direction: Direction::from_byte(reader.u8()?)?,
-            counter: reader.u64_be()?,
-            content_type: ContentType::from_byte(reader.u8()?)?,
+            chat_id,
+            sender_ed25519,
+            recipient_ed25519,
+            direction,
+            counter,
+            content_type,
+            pictures_secret,
             body: reader.u32_prefixed()?,
         };
         reader.finish()?;
@@ -923,6 +982,7 @@ mod tests {
             a_curve25519: arr(A_CURVE_HEX),
             a_ed25519: arr(A_ED_HEX),
             a_one_time_key: arr(A_OTK_HEX),
+            pictures_commit: None,
             signature: arr(SIG_A_HEX),
         }
     }
@@ -999,6 +1059,7 @@ mod tests {
             direction: Direction::BToA,
             counter: 258,
             content_type: ContentType::Text,
+            pictures_secret: None,
             body: b"hi".to_vec(),
         }
     }
@@ -1282,7 +1343,7 @@ mod tests {
             ("version 0xff", hex("46555a5aff0300")),
             ("version 2, unknown type", hex("46555a5a02ff00")),
             ("type 0x00", hex("46555a5a010000")),
-            ("type 0x06", hex("46555a5a010600")),
+            ("type 0x07", hex("46555a5a010700")),
             ("type 0xff", hex("46555a5a01ff00")),
         ] {
             assert_eq!(
@@ -1301,7 +1362,7 @@ mod tests {
             Err(CoreError::NewerVersion)
         );
         assert_eq!(
-            decode_text("Fuzz/RlVaWgEGAA").and_then(|b| decode_envelope(&b).map(|e| e.0)),
+            decode_text("Fuzz/RlVaWgEHAA").and_then(|b| decode_envelope(&b).map(|e| e.0)),
             Err(CoreError::NewerVersion)
         );
     }
@@ -1572,7 +1633,7 @@ mod tests {
         bad_content[direction_at + 1 + 8] = 0x03;
         assert_eq!(InnerHeader::decode(&bad_content), Err(CoreError::Corrupt));
         let mut bad_version = inner;
-        bad_version[0] = 0x02;
+        bad_version[0] = 0x03;
         assert_eq!(
             InnerHeader::decode(&bad_version),
             Err(CoreError::UnsupportedFormat)

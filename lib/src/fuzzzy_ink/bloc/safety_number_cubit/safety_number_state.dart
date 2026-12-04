@@ -6,31 +6,56 @@ class SafetyNumberState {
   /// The digits and the version of the computation that produced them; the
   /// page shows both.
   final SafetyNumber? safetyNumber;
+
+  /// The safety pictures (safety check version 2): their status and, when
+  /// ready, the 4 indices. The picture screen shows them.
+  final SafetyPictures? safetyPictures;
+
+  /// The pictures could not be read; the number still shows.
+  final bool picturesFailed;
   final bool isVerified;
+
+  /// The person tapped "Different pictures" on this visit (not saved).
+  final bool picturesDifferent;
+
+  /// The person said the inviter already sent a message (not saved).
+  final bool saidMessageSent;
   final DefaultFailure? failure;
 
   const SafetyNumberState({
     required this.status,
     this.safetyNumber,
+    this.safetyPictures,
+    this.picturesFailed = false,
     this.isVerified = false,
+    this.picturesDifferent = false,
+    this.saidMessageSent = false,
     this.failure,
   });
 
   SafetyNumberState copyWith({
     StateStatus? status,
     SafetyNumber? safetyNumber,
+    SafetyPictures? safetyPictures,
+    bool? picturesFailed,
     bool? isVerified,
+    bool? picturesDifferent,
+    bool? saidMessageSent,
     DefaultFailure? failure,
   }) {
     return SafetyNumberState(
       status: status ?? this.status,
       safetyNumber: safetyNumber ?? this.safetyNumber,
+      safetyPictures: safetyPictures ?? this.safetyPictures,
+      picturesFailed: picturesFailed ?? this.picturesFailed,
       isVerified: isVerified ?? this.isVerified,
+      picturesDifferent: picturesDifferent ?? this.picturesDifferent,
+      saidMessageSent: saidMessageSent ?? this.saidMessageSent,
       failure: failure ?? this.failure,
     );
   }
 
   @override
   String toString() =>
-      'SafetyNumberState(status: $status, safetyNumber: ${safetyNumber?.version}/${safetyNumber?.digits}, isVerified: $isVerified, failure: $failure)';
+      'SafetyNumberState(status: $status, safetyNumber: ${safetyNumber?.version}/${safetyNumber?.digits}, safetyPictures: ${safetyPictures?.status}/${safetyPictures?.indices}, isVerified: $isVerified, failure: $failure)';
 }

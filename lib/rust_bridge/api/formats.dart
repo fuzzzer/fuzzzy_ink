@@ -24,6 +24,16 @@ BlobType blobTypeOf({required String text}) =>
 String peekChatId({required String text}) =>
     FuzzyCryptoCoreLib.instance.api.crateApiFormatsPeekChatId(text: text);
 
+/// Whether a pasted invitation carries the safety-pictures commitment (type
+/// `0x06`). `false` for a plain `0x01` invitation: made by an older app (or
+/// changed on the way by someone who re-signed it), so that chat will have no
+/// pictures and only the full number can check it (PROTOCOL.md §5.2). Anything
+/// that is not an invitation is `UnsupportedFormat`; a malformed one `Corrupt`.
+/// Nothing is authenticated here: it only lets the accept screen say so early.
+bool invitationCarriesPictures({required String text}) =>
+    FuzzyCryptoCoreLib.instance.api
+        .crateApiFormatsInvitationCarriesPictures(text: text);
+
 /// What a pasted `Fuzz/` string is, judged by its outer envelope alone.
 ///
 /// `unknown` covers everything the paste path must refuse: no `Fuzz/` prefix,
