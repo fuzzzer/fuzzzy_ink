@@ -208,6 +208,16 @@ class CryptoCoreService {
     return chatIdRes;
   }
 
+  /// Whether a pasted invitation carries the safety pictures' commitment.
+  /// `false` means an older Fuzzzy Ink made it (or someone changed it on the
+  /// way): that chat gets no pictures, only the full number can check it.
+  /// Not authenticated; for the accept screen's note only.
+  CryptoCoreResponse<bool> invitationCarriesPictures(String text) {
+    return _guardedSync(
+      () => rust_formats.invitationCarriesPictures(text: text),
+    );
+  }
+
   /// Recognises a pasted [text] for Open without spending anything — no
   /// message key, no one-time key, no state write (`PROTOCOL.md` §7.4). A
   /// message is matched read-only against [chatIds] (the connected people);

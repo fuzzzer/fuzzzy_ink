@@ -38,6 +38,10 @@ enum InvitationCheck {
   /// A good invite from someone new.
   good,
 
+  /// A good invite from someone new, made by an older Fuzzzy Ink: no
+  /// pictures for that chat, only the full number can check it.
+  goodFromOlderApp,
+
   /// Cut off, changed or not an invite.
   damaged,
 

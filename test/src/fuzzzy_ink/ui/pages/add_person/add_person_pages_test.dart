@@ -386,6 +386,33 @@ void main() {
       expect(find.text('Who sent it?'), findsOneWidget);
     });
 
+    testWidgets(
+        'an invite from an older Fuzzzy Ink says only the full number '
+        'can check this person', (tester) async {
+      when(() => cubit.checkInvitation(any()))
+          .thenAnswer((_) async => InvitationCheck.goodFromOlderApp);
+      await pumpGot(tester, prefill: _invite);
+      await tester.pumpAndSettle();
+      expect(find.text('Who sent it?'), findsOneWidget);
+      expect(
+        find.byKey(const Key('notice.gotInvite.olderApp')),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'This invite is from an older Fuzzzy Ink. You can check this '
+          'person only with the full number.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a new invite shows no older-app note', (tester) async {
+      await pumpGot(tester, prefill: _invite);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('notice.gotInvite.olderApp')), findsNothing);
+    });
+
     for (final (check, title) in [
       (InvitationCheck.ownInvitation, "That's your own invite."),
       (InvitationCheck.alreadyConnected, "You're already connected."),

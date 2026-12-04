@@ -1461,6 +1461,7 @@
   "@gotOpenTitle": {},
   "gotInviteGood": "მოწვევა სწორია.",
   "@gotInviteGood": {},
+  "gotInviteOlderApp": "ეს მოწვევა Fuzzzy Ink-ის ძველი ვერსიიდანაა. ამ ადამიანს მხოლოდ სრული ციფრებით შეამოწმებთ.",
   "gotWhoSent": "ვინ გამოგიგზავნათ?",
   "@gotWhoSent": {},
   "gotAccept": "მიღება",

@@ -2603,6 +2603,7 @@
   "@gotInviteGood": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
+  "gotInviteOlderApp": "This invite is from an older Fuzzzy Ink. You can check this person only with the full number.",
   "gotWhoSent": "Who sent it?",
   "@gotWhoSent": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."

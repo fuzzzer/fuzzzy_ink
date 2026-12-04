@@ -2247,6 +2247,10 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
   String get gotInviteGood => 'მოწვევა სწორია.';
 
   @override
+  String get gotInviteOlderApp =>
+      'ეს მოწვევა Fuzzzy Ink-ის ძველი ვერსიიდანაა. ამ ადამიანს მხოლოდ სრული ციფრებით შეამოწმებთ.';
+
+  @override
   String get gotWhoSent => 'ვინ გამოგიგზავნათ?';
 
   @override

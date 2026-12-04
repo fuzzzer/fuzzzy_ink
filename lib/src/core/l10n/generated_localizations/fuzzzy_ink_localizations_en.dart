@@ -2232,6 +2232,10 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
   String get gotInviteGood => 'The invite is good.';
 
   @override
+  String get gotInviteOlderApp =>
+      'This invite is from an older Fuzzzy Ink. You can check this person only with the full number.';
+
+  @override
   String get gotWhoSent => 'Who sent it?';
 
   @override

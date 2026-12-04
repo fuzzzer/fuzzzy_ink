@@ -48,6 +48,9 @@ class _ProvidedInvitationAcceptancePageState
   /// The good invite; null while on step 1.
   String? _invitation;
 
+  /// The invite carries no pictures commitment (an older Fuzzzy Ink).
+  bool _fromOlderApp = false;
+
   /// Why the last invite cannot be used.
   InvitationCheck? _problem;
   String? _nameError;
@@ -88,8 +91,10 @@ class _ProvidedInvitationAcceptancePageState
     if (!mounted) return;
     setState(() {
       _isReading = false;
-      if (check == InvitationCheck.good) {
+      if (check == InvitationCheck.good ||
+          check == InvitationCheck.goodFromOlderApp) {
         _invitation = invitation;
+        _fromOlderApp = check == InvitationCheck.goodFromOlderApp;
         _problem = null;
       } else {
         _problem = check;
@@ -277,6 +282,14 @@ class _ProvidedInvitationAcceptancePageState
           text: localizations.gotInviteGood,
           qaId: 'gotInvite.good',
         ),
+        if (_fromOlderApp) ...[
+          SizedBox(height: space.s),
+          InkNotice(
+            kind: InkNoticeKind.warning,
+            text: localizations.gotInviteOlderApp,
+            qaId: 'gotInvite.olderApp',
+          ),
+        ],
         SizedBox(height: space.l),
         Semantics(
           header: true,
@@ -325,7 +338,10 @@ class _ProblemNotice extends StatelessWidget {
           localizations.openErrorNewerTitle,
           localizations.openErrorNewerLine,
         ),
-      InvitationCheck.damaged || InvitationCheck.good => (
+      InvitationCheck.damaged ||
+      InvitationCheck.good ||
+      InvitationCheck.goodFromOlderApp =>
+        (
           localizations.gotDamagedTitle,
           localizations.gotDamagedLine,
         ),

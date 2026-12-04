@@ -240,6 +240,8 @@ void main() {
     setUp(() {
       when(() => mockService.peekChatId('Fuzz/inv'))
           .thenReturn(const CryptoCoreSuccess(_chatId));
+      when(() => mockService.invitationCarriesPictures(any()))
+          .thenReturn(const CryptoCoreSuccess(true));
       when(() => mockService.deleteChat(_chatId))
           .thenAnswer((_) async => const CryptoCoreSuccess(null));
     });
@@ -254,6 +256,15 @@ void main() {
           ),
         );
         verifyNever(() => mockChatRepo.addChat(any()));
+      });
+
+      test('a good invite from an older Fuzzzy Ink says so', () async {
+        when(() => mockService.invitationCarriesPictures('Fuzz/inv'))
+            .thenReturn(const CryptoCoreSuccess(false));
+        expect(
+          await build().checkInvitation('Fuzz/inv'),
+          InvitationCheck.goodFromOlderApp,
+        );
       });
 
       test('an invite this phone made is its own', () async {

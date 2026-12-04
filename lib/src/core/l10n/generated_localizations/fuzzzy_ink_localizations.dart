@@ -3946,6 +3946,12 @@ abstract class FuzzzyInkLocalizations {
   /// **'The invite is good.'**
   String get gotInviteGood;
 
+  /// No description provided for @gotInviteOlderApp.
+  ///
+  /// In en, this message translates to:
+  /// **'This invite is from an older Fuzzzy Ink. You can check this person only with the full number.'**
+  String get gotInviteOlderApp;
+
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
