@@ -207,16 +207,57 @@ pub fn safety_number(state: &ChatState) -> Result<String, CoreError> {
     ))
 }
 
-/// Records whether the user compared the digits. Refused (`UnknownChat`) while
-/// there is no peer key: a flag set before the pairing would otherwise survive
-/// `complete_handshake`, which fills the peer key into the same state in place,
-/// and vouch for a peer nobody has seen yet.
+/// Records whether the user compared the full number (the digits). Refused
+/// (`UnknownChat`) while there is no peer key: a flag set before the pairing
+/// would otherwise survive `complete_handshake`, which fills the peer key into
+/// the same state in place, and vouch for a peer nobody has seen yet. Always
+/// allowed once there is a peer: the number is the deeper check. Either way
+/// the check no longer counts as a pictures check.
 pub fn mark_verified(state: &mut ChatState, verified: bool) -> Result<(), CoreError> {
     if state.peer_ed25519.is_none() {
         return Err(CoreError::UnknownChat);
     }
     state.verified = verified;
+    state.verified_by_pictures = false;
     Ok(())
+}
+
+/// Which check set the verified flag.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckedBy {
+    /// Not checked.
+    Nobody,
+    /// Same pictures (version 2): one guess at 2⁻³² for an attacker.
+    Pictures,
+    /// The full 60-digit number (version 1), or a check from before the
+    /// pictures existed.
+    FullNumber,
+}
+
+/// Records "Same pictures". Refused (`Internal`, a call the app must not make)
+/// unless this phone's pictures are [`PicturesState::Ready`]: waiting for the
+/// first message, an old invite or a mismatch can never mark a chat checked
+/// this way (PROTOCOL.md §5.2), and `UnknownChat` without a peer key.
+pub fn mark_verified_by_pictures(state: &mut ChatState) -> Result<(), CoreError> {
+    match safety_pictures(state)? {
+        PicturesState::Ready(_) => {
+            state.verified = true;
+            state.verified_by_pictures = true;
+            Ok(())
+        }
+        PicturesState::WaitingForFirstMessage
+        | PicturesState::OldInvite
+        | PicturesState::CommitMismatch => Err(CoreError::Internal),
+    }
+}
+
+/// Which check, if any, marked this chat checked.
+pub fn checked_by(state: &ChatState) -> CheckedBy {
+    match (state.verified, state.verified_by_pictures) {
+        (false, _) => CheckedBy::Nobody,
+        (true, true) => CheckedBy::Pictures,
+        (true, false) => CheckedBy::FullNumber,
+    }
 }
 
 #[cfg(test)]
@@ -428,7 +469,10 @@ mod tests {
             accept_invitation, complete_handshake, create_invitation, create_invitation_with,
             create_plain_invitation, verify_acceptance, verify_invitation,
         };
-        use crate::safety::{safety_number, safety_pictures, safety_pictures_for, PicturesState};
+        use crate::safety::{
+            checked_by, mark_verified, mark_verified_by_pictures, safety_number, safety_pictures,
+            safety_pictures_for, CheckedBy, PicturesState,
+        };
         use crate::state::ChatState;
 
         const CHAT_X: &str = "6f1e9b2c-3d4a-4f5b-8c6d-7e8f9a0b1c2d";
@@ -564,6 +608,86 @@ mod tests {
                 decrypt_text(&mut b, &decode_text(&blob).unwrap()),
                 Err(CoreError::Corrupt)
             );
+        }
+
+        #[test]
+        fn pictures_mark_checked_only_when_ready() {
+            // No peer yet.
+            let (mut a, invitation_text) = create_invitation(CHAT_X).unwrap();
+            assert_eq!(
+                mark_verified_by_pictures(&mut a),
+                Err(CoreError::UnknownChat)
+            );
+
+            // Waiting for the first message: refused, nothing set.
+            let mut b = connect(&mut a, &invitation_text);
+            assert_eq!(mark_verified_by_pictures(&mut b), Err(CoreError::Internal));
+            assert_eq!(checked_by(&b), CheckedBy::Nobody);
+
+            // Ready on both: allowed, and recorded as a pictures check.
+            send(&mut a, &mut b, "first").unwrap();
+            mark_verified_by_pictures(&mut a).unwrap();
+            mark_verified_by_pictures(&mut b).unwrap();
+            assert!(a.verified && b.verified);
+            assert_eq!(checked_by(&a), CheckedBy::Pictures);
+            // The full number may always check, and then it is a number check.
+            mark_verified(&mut a, true).unwrap();
+            assert_eq!(checked_by(&a), CheckedBy::FullNumber);
+            mark_verified(&mut a, false).unwrap();
+            assert_eq!(checked_by(&a), CheckedBy::Nobody);
+
+            // An old invite: never by pictures, always by the number.
+            let (mut old_a, old_text) = create_plain_invitation(CHAT_X).unwrap();
+            let mut old_b = connect(&mut old_a, &old_text);
+            for state in [&mut old_a, &mut old_b] {
+                assert_eq!(mark_verified_by_pictures(state), Err(CoreError::Internal));
+                assert!(!state.verified);
+                mark_verified(state, true).unwrap();
+                assert_eq!(checked_by(state), CheckedBy::FullNumber);
+            }
+
+            // A mismatch: never by pictures.
+            let (mut m_a, m_text) = create_invitation(CHAT_X).unwrap();
+            let mut m_b = connect(&mut m_a, &m_text);
+            m_a.pictures_secret = Some([0; 32]);
+            send(&mut m_a, &mut m_b, "x").unwrap();
+            assert_eq!(
+                mark_verified_by_pictures(&mut m_b),
+                Err(CoreError::Internal)
+            );
+            assert!(!m_b.verified);
+        }
+
+        #[test]
+        fn a_late_wrong_secret_withdraws_a_pictures_check_only() {
+            for by_number in [false, true] {
+                let (mut a, invitation_text) = create_invitation(CHAT_X).unwrap();
+                let mut b = connect(&mut a, &invitation_text);
+                send(&mut a, &mut b, "first").unwrap();
+                ready(&b);
+                if by_number {
+                    mark_verified(&mut b, true).unwrap();
+                } else {
+                    mark_verified_by_pictures(&mut b).unwrap();
+                }
+
+                // After the pictures were shown and compared, a wrong r arrives.
+                let mut wrong = a.pictures_secret.unwrap();
+                wrong[0] ^= 0x01;
+                a.pictures_secret = Some(wrong);
+                send(&mut a, &mut b, "later").unwrap();
+
+                assert_eq!(safety_pictures(&b).unwrap(), PicturesState::CommitMismatch);
+                if by_number {
+                    assert_eq!(
+                        checked_by(&b),
+                        CheckedBy::FullNumber,
+                        "a number check stays"
+                    );
+                } else {
+                    assert_eq!(checked_by(&b), CheckedBy::Nobody, "a pictures check goes");
+                }
+            }
         }
 
         /// A man in the middle replaces both pairing blobs: towards B it is an

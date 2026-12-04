@@ -43,6 +43,16 @@ pub struct SafetyPictures {
     pub indices: Vec<u8>,
 }
 
+/// Which check marked a chat checked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckedBy {
+    Nobody,
+    /// Same pictures.
+    Pictures,
+    /// The full 60-digit number (or a check from before the pictures).
+    FullNumber,
+}
+
 impl CryptoCore {
     /// The chat's 60-digit safety number (`"12345 67890 …"`, 12 groups) with
     /// the version of its computation, derived from both Ed25519 identity keys
@@ -93,6 +103,27 @@ impl CryptoCore {
             .with_state_mut(&chat_id, |state| safety::mark_verified(state, verified))
     }
 
+    /// "Same pictures": marks the chat checked by the pictures, which only
+    /// works while this phone's pictures are `Ready` (`Internal` otherwise —
+    /// the app offers Same pictures only then); `UnknownChat` without a peer.
+    /// On disk before this returns.
+    pub fn mark_verified_by_pictures(&mut self, chat_id: String) -> Result<(), CoreError> {
+        validate_chat_id(&chat_id)?;
+        self.opened_mut()?
+            .with_state_mut(&chat_id, safety::mark_verified_by_pictures)
+    }
+
+    /// Which check marked the chat checked: nobody, the pictures or the full
+    /// number.
+    pub fn checked_by(&self, chat_id: String) -> Result<CheckedBy, CoreError> {
+        let state = self.opened()?.load_state(&chat_id)?;
+        Ok(match safety::checked_by(&state) {
+            safety::CheckedBy::Nobody => CheckedBy::Nobody,
+            safety::CheckedBy::Pictures => CheckedBy::Pictures,
+            safety::CheckedBy::FullNumber => CheckedBy::FullNumber,
+        })
+    }
+
     /// The persisted flag; `false` for every chat until [`CryptoCore::mark_verified`].
     pub fn is_verified(&self, chat_id: String) -> Result<bool, CoreError> {
         let state = self.opened()?.load_state(&chat_id)?;
@@ -107,7 +138,7 @@ mod tests {
         use std::path::PathBuf;
 
         use crate::api::core::CryptoCore;
-        use crate::api::safety::SafetyPicturesStatus;
+        use crate::api::safety::{CheckedBy, SafetyPicturesStatus};
         use crate::error::CoreError;
         use crate::safety::{safety_number_for, SAFETY_NUMBER_VERSION, SAFETY_PICTURES_VERSION};
         use crate::store::test_support::temp_dir;
@@ -196,10 +227,29 @@ mod tests {
             let waiting = b.core.safety_pictures(CHAT_X.into()).unwrap();
             assert_eq!(waiting.status, SafetyPicturesStatus::WaitingForFirstMessage);
             assert!(waiting.indices.is_empty());
+            // Waiting can never mark the chat checked by pictures.
+            assert_eq!(
+                b.core.mark_verified_by_pictures(CHAT_X.into()).unwrap_err(),
+                CoreError::Internal
+            );
+            assert_eq!(b.core.checked_by(CHAT_X.into()).unwrap(), CheckedBy::Nobody);
             let blob = a.core.encrypt_text(CHAT_X.into(), "hi".into()).unwrap();
             assert_eq!(b.core.decrypt_text(CHAT_X.into(), blob).unwrap(), "hi");
             b.reopen();
             assert_eq!(b.core.safety_pictures(CHAT_X.into()).unwrap(), pictures_a);
+            // Ready: Same pictures sticks, as a pictures check, across a reload.
+            b.core.mark_verified_by_pictures(CHAT_X.into()).unwrap();
+            b.reopen();
+            assert!(b.core.is_verified(CHAT_X.into()).unwrap());
+            assert_eq!(
+                b.core.checked_by(CHAT_X.into()).unwrap(),
+                CheckedBy::Pictures
+            );
+            b.core.mark_verified(CHAT_X.into(), true).unwrap();
+            assert_eq!(
+                b.core.checked_by(CHAT_X.into()).unwrap(),
+                CheckedBy::FullNumber
+            );
 
             // Another pairing of the same chat id has other keys, so other digits.
             let mut a2 = Device::new();

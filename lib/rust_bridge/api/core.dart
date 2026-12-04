@@ -117,6 +117,10 @@ abstract class CryptoCore implements RustOpaqueInterface {
   Future<void> checkAcceptance(
       {required String chatId, required String acceptance});
 
+  /// Which check marked the chat checked: nobody, the pictures or the full
+  /// number.
+  Future<CheckedBy> checkedBy({required String chatId});
+
   /// Drops the store key and every cached state (all zeroised on drop).
   Future<void> close();
 
@@ -176,6 +180,12 @@ abstract class CryptoCore implements RustOpaqueInterface {
   /// flag is on disk before this returns; a chat that is not paired yet is
   /// `UnknownChat`.
   Future<void> markVerified({required String chatId, required bool verified});
+
+  /// "Same pictures": marks the chat checked by the pictures, which only
+  /// works while this phone's pictures are `Ready` (`Internal` otherwise —
+  /// the app offers Same pictures only then); `UnknownChat` without a peer.
+  /// On disk before this returns.
+  Future<void> markVerifiedByPictures({required String chatId});
 
   /// Inverse of [`CryptoCore::seal_local`] for the same chat and row; a
   /// tampered blob, another chat's or another row's is `Corrupt`, a deleted

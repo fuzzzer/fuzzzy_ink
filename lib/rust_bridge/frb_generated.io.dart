@@ -134,6 +134,9 @@ abstract class FuzzyCryptoCoreLibApiImplPlatform
   ChatStatus dco_decode_chat_status(dynamic raw);
 
   @protected
+  CheckedBy dco_decode_checked_by(dynamic raw);
+
+  @protected
   CoreError dco_decode_core_error(dynamic raw);
 
   @protected
@@ -295,6 +298,9 @@ abstract class FuzzyCryptoCoreLibApiImplPlatform
 
   @protected
   ChatStatus sse_decode_chat_status(SseDeserializer deserializer);
+
+  @protected
+  CheckedBy sse_decode_checked_by(SseDeserializer deserializer);
 
   @protected
   CoreError sse_decode_core_error(SseDeserializer deserializer);
@@ -460,6 +466,9 @@ abstract class FuzzyCryptoCoreLibApiImplPlatform
 
   @protected
   void sse_encode_chat_status(ChatStatus self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_checked_by(CheckedBy self, SseSerializer serializer);
 
   @protected
   void sse_encode_core_error(CoreError self, SseSerializer serializer);

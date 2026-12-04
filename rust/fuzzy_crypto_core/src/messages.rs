@@ -249,7 +249,16 @@ pub(crate) fn decrypt_payload<T>(
         Some(Some(secret)) if state.pictures_secret.is_none() => {
             state.pictures_secret = Some(secret);
         }
-        Some(None) => state.pictures_mismatch = true,
+        // A wrong r, even after the pictures were shown and compared: the
+        // warning wins, and a check that rested on those pictures is
+        // withdrawn. A check made with the full number stays.
+        Some(None) => {
+            state.pictures_mismatch = true;
+            if state.verified_by_pictures {
+                state.verified = false;
+                state.verified_by_pictures = false;
+            }
+        }
         _ => {}
     }
     Ok(value)

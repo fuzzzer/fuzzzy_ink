@@ -91,6 +91,13 @@ pub struct ChatState {
     /// The pictures are never shown again for this chat; the app warns instead.
     #[serde(default, skip_serializing_if = "is_false")]
     pub pictures_mismatch: bool,
+    /// Whether `verified` was set by the safety pictures (a one-guess, 32-bit
+    /// check) rather than by the full 60-digit number. Only meaningful while
+    /// `verified` is true; a later pictures mismatch clears a pictures-based
+    /// check but never a number-based one. Absent (false) in older files: a
+    /// check from before the pictures came from the number.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub verified_by_pictures: bool,
 }
 
 /// `skip_serializing_if` helper: keep `false` out of the file body.
@@ -126,6 +133,7 @@ impl ChatState {
             pictures_secret: None,
             pictures_commit: None,
             pictures_mismatch: false,
+            verified_by_pictures: false,
         }
     }
 
