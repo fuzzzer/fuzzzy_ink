@@ -8,6 +8,7 @@ import 'package:fuzzzy_ink/rust_bridge/api/formats.dart';
 import 'package:fuzzzy_ink/rust_bridge/api/health.dart';
 import 'package:fuzzzy_ink/rust_bridge/api/pairing.dart';
 import 'package:fuzzzy_ink/rust_bridge/api/passwords.dart';
+import 'package:fuzzzy_ink/rust_bridge/api/safety.dart';
 import 'package:fuzzzy_ink/rust_bridge/api/vault.dart';
 import 'package:fuzzzy_ink/rust_bridge/error.dart';
 
@@ -384,6 +385,22 @@ void main() {
       expect(onA.version, 1);
       expect(onA.digits, matches(RegExp(r'^\d{5}( \d{5}){11}$')));
       expect(onA.digits.replaceAll(' ', ''), hasLength(60));
+
+      // The pictures (version 2): the inviter has them at once, the
+      // accepter after the inviter's first message; then the same 4.
+      final picturesA = await a.safetyPictures(chatId: _chatId);
+      expect(picturesA.version, 2);
+      expect(picturesA.status, SafetyPicturesStatus.ready);
+      expect(picturesA.indices, hasLength(4));
+      final waiting = await b.safetyPictures(chatId: _chatId);
+      expect(waiting.status, SafetyPicturesStatus.waitingForFirstMessage);
+      expect(waiting.indices, isEmpty);
+      final first = await a.encryptText(chatId: _chatId, text: 'first');
+      expect(await b.decryptText(chatId: _chatId, blob: first), 'first');
+      final picturesB = await b.safetyPictures(chatId: _chatId);
+      expect(picturesB.status, SafetyPicturesStatus.ready);
+      // The generated `==` compares the byte list by identity.
+      expect(picturesB.indices, picturesA.indices);
 
       expect(await a.isVerified(chatId: _chatId), isFalse);
       await a.markVerified(chatId: _chatId, verified: true);

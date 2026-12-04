@@ -15,6 +15,34 @@ pub struct SafetyNumber {
     pub digits: String,
 }
 
+/// Where a chat's safety pictures stand (PROTOCOL.md §5.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SafetyPicturesStatus {
+    /// `indices` holds the 4 pictures to say aloud.
+    Ready,
+    /// This phone accepted the invite; the pictures appear once the first
+    /// message from the inviter has been opened.
+    WaitingForFirstMessage,
+    /// The chat was paired with an older invite that carries no commitment:
+    /// no pictures, only the 60-digit number can be checked.
+    OldInvite,
+    /// The inviter's revealed secret did not match its invite. Someone may be
+    /// in the middle: never show pictures for this chat, warn instead.
+    CommitMismatch,
+}
+
+/// The safety pictures as the app gets them: the version of the computation,
+/// the status, and — only when the status is `Ready` — the 4 indices (each
+/// 0..=255 into the set of 256 drawings) in the order they are shown and said.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SafetyPictures {
+    /// [`safety::SAFETY_PICTURES_VERSION`] of the build that computed them.
+    pub version: u8,
+    pub status: SafetyPicturesStatus,
+    /// 4 indices when `status` is `Ready`, empty otherwise.
+    pub indices: Vec<u8>,
+}
+
 impl CryptoCore {
     /// The chat's 60-digit safety number (`"12345 67890 …"`, 12 groups) with
     /// the version of its computation, derived from both Ed25519 identity keys
@@ -27,6 +55,32 @@ impl CryptoCore {
         Ok(SafetyNumber {
             version: safety::SAFETY_NUMBER_VERSION,
             digits: safety::safety_number(&state)?,
+        })
+    }
+
+    /// The chat's safety pictures (safety check version 2) — the same 4
+    /// indices on both sides of an honest pairing. The inviter has them as soon
+    /// as the acceptance is completed; the accepter once it has opened the
+    /// inviter's first message. One SHA-512, no slow step. `UnknownChat` for a
+    /// chat the store does not know or that has no peer key yet.
+    pub fn safety_pictures(&self, chat_id: String) -> Result<SafetyPictures, CoreError> {
+        let state = self.opened()?.load_state(&chat_id)?;
+        let (status, indices) = match safety::safety_pictures(&state)? {
+            safety::PicturesState::Ready(indices) => {
+                (SafetyPicturesStatus::Ready, indices.to_vec())
+            }
+            safety::PicturesState::WaitingForFirstMessage => {
+                (SafetyPicturesStatus::WaitingForFirstMessage, Vec::new())
+            }
+            safety::PicturesState::OldInvite => (SafetyPicturesStatus::OldInvite, Vec::new()),
+            safety::PicturesState::CommitMismatch => {
+                (SafetyPicturesStatus::CommitMismatch, Vec::new())
+            }
+        };
+        Ok(SafetyPictures {
+            version: safety::SAFETY_PICTURES_VERSION,
+            status,
+            indices,
         })
     }
 
@@ -53,8 +107,9 @@ mod tests {
         use std::path::PathBuf;
 
         use crate::api::core::CryptoCore;
+        use crate::api::safety::SafetyPicturesStatus;
         use crate::error::CoreError;
-        use crate::safety::{safety_number_for, SAFETY_NUMBER_VERSION};
+        use crate::safety::{safety_number_for, SAFETY_NUMBER_VERSION, SAFETY_PICTURES_VERSION};
         use crate::store::test_support::temp_dir;
         use crate::store::STORE_SUBDIR;
 
@@ -132,6 +187,20 @@ mod tests {
                 safety_number_for(CHAT_X, &a_state.our_ed25519, &b_state.our_ed25519)
             );
 
+            // The pictures: A has them at once, B after A's first message,
+            // and then they are the same 4 indices, surviving a reload.
+            let pictures_a = a.core.safety_pictures(CHAT_X.into()).unwrap();
+            assert_eq!(pictures_a.version, SAFETY_PICTURES_VERSION);
+            assert_eq!(pictures_a.status, SafetyPicturesStatus::Ready);
+            assert_eq!(pictures_a.indices.len(), 4);
+            let waiting = b.core.safety_pictures(CHAT_X.into()).unwrap();
+            assert_eq!(waiting.status, SafetyPicturesStatus::WaitingForFirstMessage);
+            assert!(waiting.indices.is_empty());
+            let blob = a.core.encrypt_text(CHAT_X.into(), "hi".into()).unwrap();
+            assert_eq!(b.core.decrypt_text(CHAT_X.into(), blob).unwrap(), "hi");
+            b.reopen();
+            assert_eq!(b.core.safety_pictures(CHAT_X.into()).unwrap(), pictures_a);
+
             // Another pairing of the same chat id has other keys, so other digits.
             let mut a2 = Device::new();
             let mut b2 = Device::new();
@@ -166,6 +235,10 @@ mod tests {
             );
             assert_eq!(
                 a.core.mark_verified(CHAT_X.into(), true).unwrap_err(),
+                CoreError::UnknownChat
+            );
+            assert_eq!(
+                a.core.safety_pictures(CHAT_X.into()).unwrap_err(),
                 CoreError::UnknownChat
             );
             assert_eq!(
@@ -248,9 +321,18 @@ mod tests {
                 );
             }
 
+            assert_eq!(
+                a.core.safety_pictures("../../x".into()).unwrap_err(),
+                CoreError::Corrupt
+            );
+
             a.core.close();
             assert_eq!(
                 a.core.safety_number(CHAT_X.into()).unwrap_err(),
+                CoreError::StoreLocked
+            );
+            assert_eq!(
+                a.core.safety_pictures(CHAT_X.into()).unwrap_err(),
                 CoreError::StoreLocked
             );
             assert_eq!(

@@ -6,7 +6,7 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `eq`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`
 
 /// A safety number as the app shows it: the digits never travel without the
 /// version of the computation that produced them, so two builds that compute
@@ -34,4 +34,53 @@ class SafetyNumber {
           runtimeType == other.runtimeType &&
           version == other.version &&
           digits == other.digits;
+}
+
+/// The safety pictures as the app gets them: the version of the computation,
+/// the status, and — only when the status is `Ready` — the 4 indices (each
+/// 0..=255 into the set of 256 drawings) in the order they are shown and said.
+class SafetyPictures {
+  /// [`safety::SAFETY_PICTURES_VERSION`] of the build that computed them.
+  final int version;
+  final SafetyPicturesStatus status;
+
+  /// 4 indices when `status` is `Ready`, empty otherwise.
+  final Uint8List indices;
+
+  const SafetyPictures({
+    required this.version,
+    required this.status,
+    required this.indices,
+  });
+
+  @override
+  int get hashCode => version.hashCode ^ status.hashCode ^ indices.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SafetyPictures &&
+          runtimeType == other.runtimeType &&
+          version == other.version &&
+          status == other.status &&
+          indices == other.indices;
+}
+
+/// Where a chat's safety pictures stand (PROTOCOL.md §5.2).
+enum SafetyPicturesStatus {
+  /// `indices` holds the 4 pictures to say aloud.
+  ready,
+
+  /// This phone accepted the invite; the pictures appear once the first
+  /// message from the inviter has been opened.
+  waitingForFirstMessage,
+
+  /// The chat was paired with an older invite that carries no commitment:
+  /// no pictures, only the 60-digit number can be checked.
+  oldInvite,
+
+  /// The inviter's revealed secret did not match its invite. Someone may be
+  /// in the middle: never show pictures for this chat, warn instead.
+  commitMismatch,
+  ;
 }

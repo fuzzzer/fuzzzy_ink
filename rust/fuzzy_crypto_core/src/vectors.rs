@@ -72,6 +72,8 @@ const B_SEEDS: (u8, u8) = (0x04, 0x05);
 const PREKEY_PLACEHOLDER: [u8; 5] = [0xa1, 0xa2, 0xa3, 0xa4, 0xa5];
 const OLM_BODY_PLACEHOLDER: [u8; 4] = [0xde, 0xad, 0xbe, 0xef];
 const FILE_OLM_BODY_PLACEHOLDER: [u8; 3] = [0xf1, 0xf2, 0xf3];
+/// The inviter's safety-pictures secret `r` — random in production, fixed here.
+const PICTURES_SECRET_77: [u8; 32] = [0x77; 32];
 const SAFETY_KEY_A: [u8; 32] = {
     let mut key = [0u8; 32];
     let mut i = 0;
@@ -207,7 +209,8 @@ fn all_vectors() -> Vec<Vector> {
 
     // --- pairing blobs ------------------------------------------------------
 
-    let invitation = pairing::invitation_blob(&a, CHAT_ID, a_one_time_key).expect("invitation");
+    let invitation =
+        pairing::invitation_blob(&a, CHAT_ID, a_one_time_key, None).expect("invitation");
     vectors.push(Vector::blob(
         "invitation",
         invitation.clone(),
@@ -221,6 +224,24 @@ fn all_vectors() -> Vec<Vector> {
                 "a_ed25519": hex(&a_ed),
                 "a_one_time_key": hex(&a_one_time_key.to_bytes()),
             },
+            "signature": "Ed25519(a_ed25519_seed) over bytes[0 .. len-64], envelope included",
+        }),
+    ));
+
+    let pictures_commit = safety::pictures_commit(&PICTURES_SECRET_77);
+    vectors.push(Vector::blob(
+        "invitation_committed",
+        pairing::invitation_blob(&a, CHAT_ID, a_one_time_key, Some(pictures_commit))
+            .expect("committed invitation"),
+        json!({
+            "chat_id": CHAT_ID,
+            "a_ed25519_seed": hex(&[A_SEEDS.0; 32]),
+            "a_curve25519_secret": hex(&[A_SEEDS.1; 32]),
+            "a_one_time_key_secret": hex(&[A_SEEDS.2; 32]),
+            "type": "0x06 (invitation with the safety-pictures commitment)",
+            "pictures_secret": hex(&PICTURES_SECRET_77),
+            "pictures_commit": hex(&pictures_commit),
+            "commit": "SHA-256(\"FUZZZYINK_PICTURES_COMMIT\" | 0x00 | pictures_secret)",
             "signature": "Ed25519(a_ed25519_seed) over bytes[0 .. len-64], envelope included",
         }),
     ));
@@ -277,6 +298,7 @@ fn all_vectors() -> Vec<Vector> {
         direction: Direction::BToA,
         counter: 0,
         content_type: ContentType::Handshake,
+        pictures_secret: None,
         body: Vec::new(),
     };
     vectors.push(Vector::bytes(
@@ -300,6 +322,7 @@ fn all_vectors() -> Vec<Vector> {
         direction: Direction::AToB,
         counter: 7,
         content_type: ContentType::Text,
+        pictures_secret: None,
         body: b"hello".to_vec(),
     };
     vectors.push(Vector::bytes(
@@ -312,6 +335,26 @@ fn all_vectors() -> Vec<Vector> {
             "direction": "0x00 A->B",
             "counter": 7,
             "content_type": "0x01 text",
+            "body": "hello",
+        }),
+    ));
+
+    let text_reveal = InnerHeader {
+        pictures_secret: Some(PICTURES_SECRET_77),
+        ..text.clone()
+    };
+    vectors.push(Vector::bytes(
+        "inner_header_text_reveal",
+        text_reveal.encode().expect("reveal header"),
+        json!({
+            "inner_version": "0x02 (reveals the pictures secret)",
+            "chat_id": CHAT_ID,
+            "sender_ed25519": hex(&a_ed),
+            "recipient_ed25519": hex(&b_ed),
+            "direction": "0x00 A->B",
+            "counter": 7,
+            "content_type": "0x01 text",
+            "pictures_secret": hex(&PICTURES_SECRET_77),
             "body": "hello",
         }),
     ));
@@ -338,6 +381,7 @@ fn all_vectors() -> Vec<Vector> {
         direction: Direction::AToB,
         counter: 8,
         content_type: ContentType::FileKeyEnvelope,
+        pictures_secret: None,
         body: file_key_body.to_vec(),
     };
     vectors.push(Vector::bytes(
@@ -692,6 +736,31 @@ fn all_vectors() -> Vec<Vector> {
             "key_2": hex(&SAFETY_KEY_B),
             "digest": "SHA-512(\"FUZZZYINK_SAFETY_NUMBER_V1\" | 0x00 | chat_id | 0x00 | min(key_1, key_2) | max(key_1, key_2))",
             "encoding": "12 groups: big-endian u40 of digest[5i .. 5i+5] mod 100000, zero-padded to 5 digits, space-joined",
+        }),
+        extra: None,
+    });
+
+    // --- safety pictures (safety check version 2) ----------------------------
+
+    vectors.push(Vector {
+        name: "safety_pictures",
+        bytes: None,
+        text: Some(
+            safety::safety_pictures_for(CHAT_ID, &SAFETY_KEY_A, &SAFETY_KEY_B, &PICTURES_SECRET_77)
+                .iter()
+                .map(|index| index.to_string())
+                .collect::<Vec<_>>()
+                .join(" "),
+        ),
+        inputs: json!({
+            "version": safety::SAFETY_PICTURES_VERSION,
+            "chat_id": CHAT_ID,
+            "key_1": hex(&SAFETY_KEY_A),
+            "key_2": hex(&SAFETY_KEY_B),
+            "pictures_secret": hex(&PICTURES_SECRET_77),
+            "pictures_commit": hex(&safety::pictures_commit(&PICTURES_SECRET_77)),
+            "digest": "SHA-512(\"FUZZZYINK_SAFETY_PICTURES_V2\" | 0x00 | chat_id | 0x00 | min(key_1, key_2) | max(key_1, key_2) | pictures_secret)",
+            "encoding": "the first 4 digest bytes, each an index 0..255 into the picture set, space-joined in decimal",
         }),
         extra: None,
     });

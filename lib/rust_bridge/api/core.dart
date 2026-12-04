@@ -256,6 +256,13 @@ abstract class CryptoCore implements RustOpaqueInterface {
   /// the handle.
   Future<SafetyNumber> safetyNumber({required String chatId});
 
+  /// The chat's safety pictures (safety check version 2) — the same 4
+  /// indices on both sides of an honest pairing. The inviter has them as soon
+  /// as the acceptance is completed; the accepter once it has opened the
+  /// inviter's first message. One SHA-512, no slow step. `UnknownChat` for a
+  /// chat the store does not know or that has no peer key yet.
+  Future<SafetyPictures> safetyPictures({required String chatId});
+
   /// Seals `bytes` of one row of `chat_id`'s message history (F2-8) under
   /// that chat's own history key (owner decision D-1, F2-12): a 0x20 blob
   /// with a fresh random nonce and AAD `local-seal` ‖ chat id ‖ `row`. The

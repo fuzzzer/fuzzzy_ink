@@ -462,7 +462,7 @@ mod tests {
         let mut newer_version = decode_text(&blob).unwrap();
         newer_version[4] = 0x02;
         let mut unknown_type = decode_text(&blob).unwrap();
-        unknown_type[5] = 0x06;
+        unknown_type[5] = 0x07;
         for newer in [newer_version, unknown_type] {
             assert_eq!(
                 b.core
@@ -496,6 +496,7 @@ mod tests {
             direction: Direction::AToB,
             counter: a_state.send_counter,
             content_type: ContentType::Text,
+            pictures_secret: a_state.pictures_secret,
             body: b"honest".to_vec(),
         };
         // Encrypt `plaintext` on a clone of A's real session (nothing persisted
@@ -569,12 +570,20 @@ mod tests {
                 }),
             ),
             (
-                "inner version 2",
+                "inner version 3",
                 CoreError::Corrupt,
                 Box::new(|h: InnerHeader| {
                     let mut bytes = h.encode().unwrap();
-                    bytes[0] = 2;
+                    bytes[0] = 3;
                     bytes
+                }),
+            ),
+            (
+                "no pictures reveal from the inviter of a committed chat",
+                CoreError::Corrupt,
+                Box::new(|mut h: InnerHeader| {
+                    h.pictures_secret = None;
+                    h.encode().unwrap()
                 }),
             ),
             (

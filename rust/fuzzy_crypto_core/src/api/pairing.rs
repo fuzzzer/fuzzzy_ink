@@ -435,8 +435,10 @@ mod tests {
         let b_file = b.state_file(CHAT_X);
 
         // One byte in each field: chat_id (7..43), curve (43..75), ed (75..107),
-        // otk (107..139), sig (139..203).
-        for offset in [7, 20, 42, 43, 74, 75, 106, 107, 138, 139, 170, 202] {
+        // otk (107..139), pictures commitment (139..171), sig (171..235).
+        for offset in [
+            7, 20, 42, 43, 74, 75, 106, 107, 138, 139, 170, 171, 202, 234,
+        ] {
             assert_eq!(
                 b.core
                     .accept_invitation(CHAT_X.into(), flipped(&invitation, offset))
@@ -457,7 +459,7 @@ mod tests {
             );
             assert_no_state(&b_file);
         }
-        // A type byte this build does not know (0x01 → 0x00), or a newer
+        // A type byte this build does not know (0x06 → 0x07), or a newer
         // version: made by a newer app, never read as damaged.
         let mut newer = decode_text(&invitation).unwrap();
         newer[4] = 0x02;
@@ -630,6 +632,7 @@ mod tests {
                 direction: Direction::BToA,
                 counter: 0,
                 content_type: ContentType::Handshake,
+                pictures_secret: None,
                 body: Vec::new(),
             };
             let plaintext = corrupt(honest);

@@ -18,6 +18,7 @@ use crate::error::CoreError;
 use crate::formats::{
     encode_text, Acceptance, ContentType, Direction, InnerHeader, Invitation, SIGNATURE_LEN,
 };
+use crate::safety;
 use crate::state::{ChatState, Role};
 use crate::store;
 
@@ -52,29 +53,63 @@ fn account_with_one_time_key() -> Result<(Account, Curve25519PublicKey), CoreErr
     Ok((account, one_time_key))
 }
 
-/// The signed 0x01 blob for `account`'s keys and `one_time_key`.
+/// The signed invitation for `account`'s keys and `one_time_key`: type `0x06`
+/// carrying `pictures_commit` when there is one, the plain `0x01` otherwise
+/// (kept for the vectors and the compatibility tests; the app always commits).
 pub(crate) fn invitation_blob(
     account: &Account,
     chat_id: &str,
     one_time_key: Curve25519PublicKey,
+    pictures_commit: Option<[u8; 32]>,
 ) -> Result<Vec<u8>, CoreError> {
     let mut invitation = Invitation {
         chat_id: chat_id.to_string(),
         a_curve25519: account.curve25519_key().to_bytes(),
         a_ed25519: *account.ed25519_key().as_bytes(),
         a_one_time_key: one_time_key.to_bytes(),
+        pictures_commit,
         signature: [0; SIGNATURE_LEN],
     };
     invitation.signature = account.sign(invitation.to_be_signed()?).to_bytes();
     invitation.encode()
 }
 
-/// A (inviter): a brand-new account, one published one-time key, the signed
-/// invitation, and the chat's history key drawn alongside (owner decision D-1).
-/// Returns the pending state and the `Fuzz/` text.
+/// A (inviter): a brand-new account, one published one-time key, a fresh
+/// safety-pictures secret `r` whose commitment goes into the signed `0x06`
+/// invitation (PROTOCOL.md §5.2), and the chat's history key drawn alongside
+/// (owner decision D-1). Returns the pending state and the `Fuzz/` text.
 pub fn create_invitation(chat_id: &str) -> Result<(ChatState, String), CoreError> {
+    create_invitation_with(chat_id, store::random_array()?)
+}
+
+/// [`create_invitation`] with the pictures secret supplied — production draws
+/// it from the CSPRNG; tests pass a fixed one.
+pub(crate) fn create_invitation_with(
+    chat_id: &str,
+    pictures_secret: [u8; 32],
+) -> Result<(ChatState, String), CoreError> {
     let (account, one_time_key) = account_with_one_time_key()?;
-    let blob = invitation_blob(&account, chat_id, one_time_key)?;
+    let commit = safety::pictures_commit(&pictures_secret);
+    let blob = invitation_blob(&account, chat_id, one_time_key, Some(commit))?;
+    let text = encode_text(&blob);
+    let mut state = ChatState::new(
+        Role::Inviter,
+        chat_id.to_string(),
+        account.pickle(),
+        *account.ed25519_key().as_bytes(),
+        store::random_array()?,
+    );
+    state.last_invitation = Some(blob);
+    state.pictures_secret = Some(pictures_secret);
+    Ok((state, text))
+}
+
+/// A plain `0x01` invitation with no pictures commitment, as builds before
+/// the pictures made them — for the compatibility tests only.
+#[cfg(test)]
+pub(crate) fn create_plain_invitation(chat_id: &str) -> Result<(ChatState, String), CoreError> {
+    let (account, one_time_key) = account_with_one_time_key()?;
+    let blob = invitation_blob(&account, chat_id, one_time_key, None)?;
     let text = encode_text(&blob);
     let mut state = ChatState::new(
         Role::Inviter,
@@ -125,6 +160,7 @@ pub fn accept_invitation(
         direction: Direction::BToA,
         counter: 0,
         content_type: ContentType::Handshake,
+        pictures_secret: None,
         body: Vec::new(),
     }
     .encode()?;
@@ -155,6 +191,9 @@ pub fn accept_invitation(
     state.peer_ed25519 = Some(invitation.a_ed25519);
     state.send_counter = 1;
     state.last_acceptance = Some(blob);
+    // The pictures wait for the inviter's first message to reveal `r`; a plain
+    // 0x01 invitation has no commitment, so that chat gets no pictures.
+    state.pictures_commit = invitation.pictures_commit;
     Ok((state, text))
 }
 
@@ -258,6 +297,8 @@ mod tests {
     const CHAT_ID: &str = "6f1e9b2c-3d4a-4f5b-8c6d-7e8f9a0b1c2d";
     // Invitation layout: envelope 6 · len 1 · chat_id 36 · curve 32 · ed 32 · otk 32 · sig 64.
     const INVITATION_LEN: usize = 203;
+    // The app's invitation (type 0x06) adds the 32-byte pictures commitment before `sig`.
+    const COMMITTED_INVITATION_LEN: usize = 235;
     // Acceptance layout: envelope 6 · len 1 · chat_id 36 · curve 32 · ed 32 · prekey_len 2 · prekey · sig 64.
     const ACCEPTANCE_FIXED_LEN: usize = 173;
     // Olm plaintext of the handshake: the 116-byte inner header with an empty body.
@@ -303,7 +344,7 @@ mod tests {
             "23c9c0396df09a792ffe3f19aba38406e3053e41c76f8496c4cc0cbef4fe660a", // sig[32..]
         );
         let (account, one_time_key) = fixed_account();
-        let blob = invitation_blob(&account, CHAT_ID, one_time_key).unwrap();
+        let blob = invitation_blob(&account, CHAT_ID, one_time_key, None).unwrap();
 
         assert_eq!(blob.len(), INVITATION_LEN);
         assert_eq!(hex(&blob), expected);
@@ -314,13 +355,25 @@ mod tests {
         let (state, text) = create_invitation(CHAT_ID).unwrap();
         let blob = decode_text(&text).unwrap();
 
-        assert_eq!(blob.len(), INVITATION_LEN);
-        assert_eq!(&blob[..6], &[0x46, 0x55, 0x5A, 0x5A, 0x01, 0x01]);
+        assert_eq!(blob.len(), COMMITTED_INVITATION_LEN);
+        assert_eq!(&blob[..6], &[0x46, 0x55, 0x5A, 0x5A, 0x01, 0x06]);
         assert_eq!(state.last_invitation.as_deref(), Some(blob.as_slice()));
         assert_eq!(state.role, Role::Inviter);
         assert!(state.session.is_none());
         let invitation = verify_invitation(CHAT_ID, &blob).unwrap();
         assert_eq!(invitation.a_ed25519, state.our_ed25519);
+        // The invitation commits to the secret the state keeps, and only commits.
+        let secret = state.pictures_secret.expect("a fresh pictures secret");
+        assert_eq!(
+            invitation.pictures_commit,
+            Some(crate::safety::pictures_commit(&secret))
+        );
+        assert!(!blob.windows(32).any(|window| window == secret));
+        // Relabelled as a plain 0x01 invitation it no longer parses (32 bytes
+        // left over) — and it would need a new signature anyway.
+        let mut plain = blob.clone();
+        plain[5] = 0x01;
+        assert_eq!(Invitation::decode(&plain).unwrap_err(), CoreError::Corrupt);
         // Exactly one one-time key, held privately and already marked published.
         let account = state.account().unwrap();
         assert_eq!(account.stored_one_time_key_count(), 1);
@@ -366,7 +419,7 @@ mod tests {
         let blob = decode_text(&text).unwrap();
         assert_eq!(
             signed_part(&blob).unwrap(),
-            &blob[..INVITATION_LEN - SIGNATURE_LEN]
+            &blob[..COMMITTED_INVITATION_LEN - SIGNATURE_LEN]
         );
         assert_eq!(&signed_part(&blob).unwrap()[..6], &blob[..6]);
         assert_eq!(signed_part(&[0; 63]).unwrap_err(), CoreError::Corrupt);

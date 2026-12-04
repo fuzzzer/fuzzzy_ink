@@ -176,6 +176,12 @@ abstract class FuzzyCryptoCoreLibApiImplPlatform
   SafetyNumber dco_decode_safety_number(dynamic raw);
 
   @protected
+  SafetyPictures dco_decode_safety_pictures(dynamic raw);
+
+  @protected
+  SafetyPicturesStatus dco_decode_safety_pictures_status(dynamic raw);
+
+  @protected
   int dco_decode_u_32(dynamic raw);
 
   @protected
@@ -331,6 +337,13 @@ abstract class FuzzyCryptoCoreLibApiImplPlatform
 
   @protected
   SafetyNumber sse_decode_safety_number(SseDeserializer deserializer);
+
+  @protected
+  SafetyPictures sse_decode_safety_pictures(SseDeserializer deserializer);
+
+  @protected
+  SafetyPicturesStatus sse_decode_safety_pictures_status(
+      SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -493,6 +506,14 @@ abstract class FuzzyCryptoCoreLibApiImplPlatform
 
   @protected
   void sse_encode_safety_number(SafetyNumber self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_safety_pictures(
+      SafetyPictures self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_safety_pictures_status(
+      SafetyPicturesStatus self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);
