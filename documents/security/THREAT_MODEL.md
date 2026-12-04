@@ -436,19 +436,30 @@ An adversary who controls the victim's OS is not on this list (§7.1).
   (no flag before keys exist), `api::safety::tests::verified_flag_survives_reload` (the flag dies with the keys).
 - **The safety pictures (version 2 of the check, 2026-12-04) → one guess for the attacker.** The everyday
   check is **4 pictures out of 256** that the two people say aloud on a call (`PROTOCOL.md` §5.2). 32 bits are
-  safe here only because of a commitment: the invitation carries `SHA-256(r)` of a random secret `r` of the
-  inviter, and `r` itself travels only inside A's messages, after A has completed the handshake with exactly
+  safe here only because of a commitment: the invitation carries a hash of a random secret `r` of the
+  inviter (bound to the chat id and the inviter's key), and `r` itself travels only inside A's messages, after
+  A has completed the handshake with exactly
   one acceptance. The attacker above therefore has to fix the key it sends A before `r` is known; A's pictures
   are then uniformly random to it, and the attack survives the call with probability **2⁻³² per pairing,
-  regardless of computing power** — no grinding, no offline work. A failed try shows as "Different", and a new
-  try needs a new pairing. What it costs: the accepter sees the pictures only after it has opened the
-  inviter's first message (the number works before that). What it needs from the app: the check passes only
-  when **both** phones show four pictures and they match — the attacker can strip the commitment by handing
-  B a plain `0x01` invitation, and B then shows "no pictures" (`OldInvite`), which must never count as Same.
-  A revealed `r` that does not open the commitment marks the chat for good (`CommitMismatch`): no pictures,
-  a warning instead. The 60 digits stay available for anyone who wants the deeper check. Tests:
-  `safety::tests::commitment::*` (honest round trip, wrong `r`, missing or stray reveal, old invitation, a man
-  in the middle with both commitment strategies), `safety::tests::safety_pictures::golden`.
+  regardless of computing power** — no grinding, no offline work, and a new try needs a new pairing. **A
+  failed try does not always show as "Different"** (corrected after the independent review of 2026-12-04):
+  having seen A's first message, the attacker knows both sides' pictures before the call and can withhold `r`
+  towards B (B stays "waiting" and cannot open any of those messages) or send a wrong one (`CommitMismatch`).
+  His chance stays one guess, but the failure can look like a delivery problem, so the app treats both as
+  warnings that point to the full number: the mismatch is a danger screen, and on the waiting screen the
+  person's tap on "Tamar already sent a message?" turns into "Then the pictures should be here. Someone may be
+  in between. Compare the full number." What it costs: the accepter sees the pictures only after it has opened
+  the inviter's first message (the number works before that). What the core enforces: "Same pictures" can mark
+  a chat checked only while this phone's pictures are ready (never while waiting, from an old invite or after a
+  mismatch), and it records whether a check came from the pictures or the full number; a wrong `r` after the
+  pictures were compared withdraws a pictures-based check and leaves a number-based one. The attacker can still
+  strip the commitment by handing B a plain `0x01` invitation: B's accept screen then says the invite is from an
+  older app and only the full number can check this person, and B never gets a pictures check. A failure to
+  read the pictures never hides the 60 digits, which stay available for anyone who wants the deeper check.
+  Tests: `safety::tests::commitment::*` (honest round trip, a later message first, a file key's reveal, wrong
+  `r` flagged, a withheld `r`, missing or stray reveal, old invitation, pictures check only when ready, late
+  mismatch, a man in the middle with both commitment strategies), `safety::tests::safety_pictures::golden`,
+  and the picture screen's tests (each status; waiting, old invite and mismatch never mark checked).
   Low-order Curve25519 points in either pairing blob are refused by vodozemac and reported `Corrupt` with
   no state written (`PROTOCOL.md` §4.3 step 1, §4.4 step 3; F2-3 review, 22/22 degenerate points).
 - **A version-2 or unknown-format blob → refused, never guessed** (`PROTOCOL.md` §6.2, §12). Since 2026-10-26
@@ -1077,7 +1088,7 @@ studio's flow directory; the review ids below are those records).
 | # | Residual risk / open question | Source | Owner |
 |---|---|---|---|
 | R1 | **MITM until the safety check is compared.** Pairing authenticates blobs to keys, not to people; detection needs the users to compare 4 pictures (or 60 digits) out of band. | `PROTOCOL.md` §17.1; F2-3 review row 4; F2-5 review §2 | product (UX must keep pushing verification) |
-| R1a | **Safety pictures: 2⁻³² per pairing, later for the accepter, and a downgrade the screen must handle.** One guess per pairing (no grinding), but the accepter sees pictures only after the inviter's first message, and an attacker can hand the accepter a plain `0x01` invitation so it shows "no pictures"; the picture screen must treat anything but four matching pictures on both phones as not checked, and show `CommitMismatch` as a warning. | `PROTOCOL.md` §5.2; owner 2026-12-04 | product (picture screen, not built yet) |
+| R1a | **Safety pictures: 2⁻³² per pairing, later for the accepter, quiet failures, and old invites.** One guess per pairing (no grinding), but the accepter sees pictures only after the inviter's first message; a man in the middle who lost can make it look like a delivery problem (withheld secret) instead of "Different"; and plain `0x01` invitations are still accepted. Handled: the core allows a pictures check only when ready and records its source; the screen warns on a mismatch and, on the person's "already sent a message?", on a held-back secret; the accept screen flags old invites. Open: a date to refuse new `0x01` pairings (owner); the waiting warning relies on the person's tap, the app cannot see refused messages; the 256 names must be checked for sound-alikes in every language before release. | `PROTOCOL.md` §5.2; independent review 2026-12-04; owner 2026-12-04 | owner (cut-off date), design and language room (names) |
 | R2 | **Counter window stricter than Olm** — a blob > 63 behind the newest accepted in its direction is refused although Olm could decrypt it; also the older-chain case. Widen, or make per-chain? | `PROTOCOL.md` §8.2, §17.2; F2-4 review N1 | planner |
 | R3 | **D-1 answered (2026-09-13): design (a) with a per-chat history key** — implemented (F2-12). Residual: the key is random-with-the-account rather than HKDF-derived from the identity secret (vodozemac exposes none); equivalent in effect, stated in §8 and `PROTOCOL.md` §3. | §8; `PROTOCOL.md` §3, §10.4, §17.3 | closed |
 | R4 | **The empty-string wrap — closed 2026-10-26.** The master password is set at the first run and cannot be switched off; the crate refuses an empty password; an install from before starts fresh (`PROTOCOL.md` §10.1, §10.2). | `PROTOCOL.md` §10.2 | closed |

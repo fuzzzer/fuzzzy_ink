@@ -256,7 +256,7 @@ Both share the inputs, the key sort and the verified flag below.
 
 ### 5.1 Version 1: the safety number
 
-Computed by `safety_number_for` ([`safety.rs#L162`](../../rust/fuzzy_crypto_core/src/safety.rs#L162)):
+Computed by `safety_number_for` ([`safety.rs#L174`](../../rust/fuzzy_crypto_core/src/safety.rs#L174)):
 
 ```
 low, high = sort_lexicographic(key_1, key_2)                     // byte-wise on the two [u8; 32]
@@ -288,7 +288,7 @@ digest instead of two per-side ones. Vector: `safety_number` (chat id `6f1e9b2c-
   cannot be reused as another's.
 - **Availability.** B has A's identity key from the moment it accepts; A has B's once the handshake completes.
   Before that `safety_number` (and `safety_pictures`, §5.2) is `UnknownChat`.
-- **The verified flag** (`mark_verified`, [`safety.rs#L202`](../../rust/fuzzy_crypto_core/src/safety.rs#L202)) is a
+- **The verified flag** (`mark_verified`, [`safety.rs#L216`](../../rust/fuzzy_crypto_core/src/safety.rs#L216)) is a
   per-device boolean in the sealed state, persisted before the call returns. It is refused (`UnknownChat`)
   while no peer key exists, so a flag can never pre-date the keys it vouches for. The only ways an identity
   key of an existing chat can change — regenerating a pending invitation, or deleting and re-pairing — replace
@@ -321,23 +321,30 @@ over the app's two pairing blobs and the first message.
 
 ```
 A, at create_invitation:  r = 32 CSPRNG bytes                                     (state: pictures_secret)
-                          c = SHA-256("FUZZZYINK_PICTURES_COMMIT" ‖ 0x00 ‖ r)     (in the 0x06 invitation, signed)
+                          c = SHA-256("FUZZZYINK_PICTURES_COMMIT_V2" ‖ 0x00 ‖ chat_id_utf8 ‖ 0x00 ‖ A_ed25519 ‖ r)
+                                                                                  (in the 0x06 invitation, signed)
 B, at accept_invitation:  keeps c                                                 (state: pictures_commit)
 A, every A→B message:     inner header version 0x02 carries r                     (§7.1)
-B, on each such message:  SHA-256(… ‖ r) == c ?  keep r  :  mark the chat          (§7.2 step 9a)
+B, on each such message:  c(chat_id, A_ed25519, r) == c ?  keep r  :  mark the chat (§7.2 step 9a)
 both:   low, high = sort_lexicographic(A_ed25519, B_ed25519)                      // as in §5.1
         digest    = SHA-512("FUZZZYINK_SAFETY_PICTURES_V2" ‖ 0x00 ‖ chat_id_utf8 ‖ 0x00 ‖ low ‖ high ‖ r)
         picture[i] = digest[i]                                     for i in 0..4   // each an index 0..255
 ```
 
-Code: `pictures_commit` ([`safety.rs#L68`](../../rust/fuzzy_crypto_core/src/safety.rs#L68)), `safety_pictures_for`
-([`#L89`](../../rust/fuzzy_crypto_core/src/safety.rs#L89)), `safety_pictures` ([`#L128`](../../rust/fuzzy_crypto_core/src/safety.rs#L128)), the reveal check in
+Code: `pictures_commit` ([`safety.rs#L71`](../../rust/fuzzy_crypto_core/src/safety.rs#L71)), `safety_pictures_for`
+([`#L101`](../../rust/fuzzy_crypto_core/src/safety.rs#L101)), `safety_pictures` ([`#L140`](../../rust/fuzzy_crypto_core/src/safety.rs#L140)), the reveal check in
 `decrypt_payload` ([`messages.rs#L230`](../../rust/fuzzy_crypto_core/src/messages.rs#L230)). Constants: version 2
 (`SAFETY_PICTURES_VERSION`, [`safety.rs#L49`](../../rust/fuzzy_crypto_core/src/safety.rs#L49)), domains `FUZZZYINK_SAFETY_PICTURES_V2`
-([`#L51`](../../rust/fuzzy_crypto_core/src/safety.rs#L51)) and `FUZZZYINK_PICTURES_COMMIT` ([`#L53`](../../rust/fuzzy_crypto_core/src/safety.rs#L53)), 4 pictures
-([`#L55`](../../rust/fuzzy_crypto_core/src/safety.rs#L55)); the last 60 digest bytes are unused. No slow step: one SHA-256 and one SHA-512.
+([`#L51`](../../rust/fuzzy_crypto_core/src/safety.rs#L51)) and `FUZZZYINK_PICTURES_COMMIT_V2` ([`#L54`](../../rust/fuzzy_crypto_core/src/safety.rs#L54)), 4 pictures
+([`#L56`](../../rust/fuzzy_crypto_core/src/safety.rs#L56)); the last 60 digest bytes are unused. No slow step: one SHA-256 and one SHA-512.
+Both domains end in the version, and tests pin both to `SAFETY_PICTURES_VERSION`.
 
-**What the app gets** (`safety_pictures`, [`api/safety.rs#L66`](../../rust/fuzzy_crypto_core/src/api/safety.rs#L66)):
+**Why the commitment covers the chat id and A's key** (since 2026-12-04, before any release): so a commitment
+means nothing outside the invitation it was made for. A man in the middle who copies A's `c` into his own
+invitation towards B gains nothing even in principle: B checks the reveal against the key in the invitation it
+accepted (his `M_A`), so A's `r` can never open the copy, and B lands on `CommitMismatch`.
+
+**What the app gets** (`safety_pictures`, [`api/safety.rs#L76`](../../rust/fuzzy_crypto_core/src/api/safety.rs#L76)):
 `SafetyPictures { version: 2, status, indices }`, with `indices` (4 bytes, in the order shown and said) only when
 `status` is `Ready`:
 
@@ -350,10 +357,19 @@ Code: `pictures_commit` ([`safety.rs#L68`](../../rust/fuzzy_crypto_core/src/safe
 
 A chat without a peer key is `UnknownChat`, as in §5.1.
 
+**Marking a chat checked** (`mark_verified_by_pictures`, [`safety.rs#L241`](../../rust/fuzzy_crypto_core/src/safety.rs#L241)). "Same
+pictures" goes through its own call, which the core refuses (`Internal`) unless this phone's status is `Ready`:
+`WaitingForFirstMessage`, `OldInvite` and `CommitMismatch` can never mark a chat checked through the pictures,
+whatever the screen does. The full number keeps `mark_verified` and is allowed whenever there is a peer key.
+The state records which check set the flag (`verified_by_pictures`, §10.3; `checked_by`, Nobody / Pictures /
+FullNumber, [`safety.rs#L255`](../../rust/fuzzy_crypto_core/src/safety.rs#L255)). A wrong `r` arriving after the pictures were compared
+(below) withdraws a pictures-based check (`verified` becomes false) and leaves a number-based one.
+
 **Mismatch behaviour, exactly.** A reveal that does not open the commitment is not a refusal: the message
 authenticated under the Olm session, so its text (or file key) is returned as usual, but the chat's state gets
 `pictures_mismatch = true` in the same atomic write, and that flag is **sticky** — no later reveal, right or
-wrong, clears it, and `safety_pictures` answers `CommitMismatch` from then on. Refusing the message instead would
+wrong, clears it, and `safety_pictures` answers `CommitMismatch` from then on. If the chat was checked by the
+pictures, that check is withdrawn in the same write; a check made with the full number stays. Refusing the message instead would
 not protect anyone (the sender is whoever holds the session either way) and would make the chat unreadable. An
 honest pair can never reach this state; only an attacker who committed to one secret and revealed another, or a
 bug, can. A *missing* reveal on an A→B message of a committed chat, or a reveal on any message that should not
@@ -375,15 +391,30 @@ pairing fixes everything the attacker chooses before it can know `r`:
    completed the handshake with *one* acceptance (§4.4: one one-time key, consumed once). So `M_B` — the only
    input to A's pictures that the attacker controls — is fixed before `r` is revealed. To the attacker, A's 4
    pictures are then a uniformly random 32-bit value it cannot influence.
-2. B's side is fixed by `M_A`, `B_ed` (fresh per chat, chosen by B) and `r'`, which must open `c'`. If the
-   attacker made `c'` itself, it knows `r'` in advance — but that does not help it predict A's pictures. If it
-   copied A's `c`, then `r' = r` and both sides use the same unknown secret, still over different key pairs.
-3. Either way the attack is undetected only if two values agree of which one is uniformly random and unknown
-   to the attacker when it commits. **One try per pairing, success 2⁻³², whatever its computing power.** A failed
-   try is a visible "Different" on the call. The attacker cannot retry within the chat: every new try means a new
-   invitation from A (a new `r`) and a new acceptance, i.e. the users pairing again.
+2. B's side is fixed by `M_A`, `B_ed` (fresh per chat, chosen by B) and `r'`, which must open `c'`. The attacker
+   must make `c'` itself (a copy of A's `c` is bound to A's key and never opens for B, above), so it knows `r'`
+   in advance — but that does not help it predict A's pictures.
+3. The attack is undetected only if two values agree of which one is uniformly random and unknown to the
+   attacker when it commits. **One try per pairing, success 2⁻³², whatever its computing power.** The attacker
+   cannot retry within the chat: every new try means a new invitation from A (a new `r`) and a new acceptance,
+   i.e. the users pairing again.
 
-Assumptions: SHA-256 hides `r` (preimage) and binds it (no second `r` for the same `c`); A never sends `r`
+**How a failed try shows** (corrected 2026-12-04 after the independent review). Not only as "Different" on the
+call: once A's first message has passed through him, the attacker knows both sides' pictures before the call and
+can choose how his loss looks. He can withhold `r` towards B — every A→B message he relays then lacks the
+reveal, B refuses each one (`Corrupt`, nothing written) and stays at `WaitingForFirstMessage`, so it looks like a
+delivery problem — or send a wrong `r`, so B shows `CommitMismatch`. Neither raises his chance (still one guess),
+but either lets him probe pairings without a clear "Different". So the app treats both as warnings that point to
+the full number:
+
+- `CommitMismatch` is a danger screen ("Someone may be in between"), never a neutral error, with "Compare the full
+  number" as its main button and Remove beside it.
+- On `WaitingForFirstMessage` the screen offers "Tamar already sent a message?". That one tap is the trigger: it
+  turns into a warning ("Then the pictures should be here. Someone may be in between. Compare the full number.")
+  and makes the full number the main button. The app cannot tell by itself that A sent something B could not
+  open (refused messages write nothing, by design, §7.2), so it asks the person, who knows from the call.
+
+Assumptions: SHA-256 hides `r` (preimage) and binds it (no second `r`, chat or key for the same `c`); A never sends `r`
 before completing the handshake; one one-time key per invitation (§4.4). Remaining limits, stated plainly:
 
 - **B sees the pictures only after A's first message.** Until then B can compare only the number. A has them
@@ -392,18 +423,25 @@ before completing the handshake; one one-time key per invitation (§4.4). Remain
   B then shows "no pictures, only the number" while A shows pictures. The check must therefore count as passed
   only when **both** phones show four pictures and they agree; "my phone shows no pictures" is not Same. Any
   build that knows the pictures sends `0x06` invitations, so an `OldInvite` chat is either with an old build or
-  under attack, and the number is the way to check it.
+  under attack, and the number is the way to check it. The core enforces the first half (above: no pictures
+  check unless `Ready`). When B accepts a plain `0x01` invitation the accept screen says so at once ("This invite
+  is from an older Fuzzzy Ink. You can check this person only with the full number.";
+  `invitation_carries_pictures`, [`api/formats.rs#L69`](../../rust/fuzzy_crypto_core/src/api/formats.rs#L69)). New pairings from `0x01`
+  invitations are still accepted; a date after which they are refused is an open owner decision.
 - **32 bits remain 32 bits.** 2⁻³² per pairing is far below the number's 2⁻¹⁰⁰-level bound (§5.1), but an
   attacker gets no offline work to improve on it; the number stays available for people who want more.
 
 Vectors: `safety_pictures` — the §5.1 inputs (chat id `6f1e9b2c-…`, keys `00 01 … 1f` and `ff fe … e0`) with
-`r = 77×32` → `234 131 133 2`; `c = c1b97d49…e2ae3ebc`. Also `invitation_committed` (§6.3) and
+`r = 77×32` → `234 131 133 2`; with `00 01 … 1f` as A's key, `c = 2b3860f2…c3b149ec`. Also `invitation_committed` (§6.3) and
 `inner_header_text_reveal` (§7.1). Pinned in `safety::tests::safety_pictures::golden` and re-derived from this
 text with Python `hashlib` and `cryptography` (scratchpad `golden_pictures_commit.py`,
 `golden_committed_invitation.py`). Tests of the flow: `safety::tests::commitment::*` (both sides agree after
-the first message, a wrong `r` is refused and the mismatch sticks, a missing or stray reveal is `Corrupt`, an old
-invitation pairs without pictures, a man in the middle with either commitment strategy ends with different
-pictures), `api::safety::tests::safety_number::symmetric` (through the store, across a reload).
+the first message, a later message opened first, a file key's reveal, a wrong `r` is flagged and the mismatch
+sticks, a missing or stray reveal is `Corrupt`, a withheld `r` keeps B waiting with every message refused, an old
+invitation pairs without pictures, pictures mark a chat checked only when `Ready`, a late wrong `r` withdraws only
+a pictures-based check, a man in the middle with his own commitment ends with different pictures and with a
+copied one on `CommitMismatch`), `api::safety::tests::safety_number::symmetric` (through the store, across a
+reload).
 
 - **Version.** `SAFETY_PICTURES_VERSION` is hashed as the domain's `V2` and pinned by
   `safety::tests::safety_pictures::domain_carries_the_version`; any change to the commitment, the reveal, the
@@ -475,7 +513,7 @@ The same fields, plus the safety-pictures commitment (§5.2) before the signatur
 |---|---|---|---|
 | 0..6 | 6 | envelope | `FUZZ 01 06` |
 | 6..139 | 133 | as `0x01` | `chat_id_len`, `chat_id`, `a_curve25519`, `a_ed25519`, `a_one_time_key` |
-| 139..171 | 32 | `pictures_commit` | `SHA-256("FUZZZYINK_PICTURES_COMMIT" ‖ 0x00 ‖ r)` |
+| 139..171 | 32 | `pictures_commit` | `SHA-256("FUZZZYINK_PICTURES_COMMIT_V2" ‖ 0x00 ‖ chat_id ‖ 0x00 ‖ a_ed25519 ‖ r)` |
 | 171..235 | 64 | `sig` | Ed25519(`a_ed25519`) over bytes `0..171` (§4.1) |
 
 235 bytes → 314 base64url characters. It decodes as the same kind (an invitation) with the commitment present;
@@ -1154,8 +1192,9 @@ fields in the table order below, no whitespace, no trailing newline; JSON is use
 | `pictures_secret` | 32 bytes, **omitted when absent** | A: its `r`, from creation. B: `r` once a revealed value opened the commitment (§5.2) |
 | `pictures_commit` | 32 bytes, **omitted when absent** | B: the commitment of the `0x06` invitation it accepted |
 | `pictures_mismatch` | bool, **omitted when false** | B: sticky — a revealed `r` did not open the commitment (§5.2) |
+| `verified_by_pictures` | bool, **omitted when false** | `verified` was set by "Same pictures" rather than the full number (§5.2); cleared by a later mismatch together with `verified` |
 
-The three pictures fields are optional in both directions: a state file written before them has none and loads
+The four pictures fields are optional in both directions: a state file written before them has none and loads
 with "absent / false" (such a chat answers `OldInvite`), and a chat that never uses them writes exactly the bytes
 it wrote before — so the `state_file` vector (a `0x01` chat) is unchanged and `format_version` stays `1`.
 
@@ -1739,7 +1778,7 @@ a file job's terminal event carries.
 | state body version | 1 | [`state.rs#L16`](../../rust/fuzzy_crypto_core/src/state.rs#L16) |
 | counter window | 64 | [`counters.rs#L22`](../../rust/fuzzy_crypto_core/src/counters.rs#L22) |
 | safety-number version / domain / groups / bytes / modulus | 1 / `FUZZZYINK_SAFETY_NUMBER_V1` / 12 / 5 / 100 000 | [`safety.rs#L35`](../../rust/fuzzy_crypto_core/src/safety.rs#L35) |
-| safety-pictures version / digest domain / commit domain / pictures | 2 / `FUZZZYINK_SAFETY_PICTURES_V2` / `FUZZZYINK_PICTURES_COMMIT` (SHA-256) / 4 of 256 | [`safety.rs#L49`](../../rust/fuzzy_crypto_core/src/safety.rs#L49) |
+| safety-pictures version / digest domain / commit domain / pictures | 2 / `FUZZZYINK_SAFETY_PICTURES_V2` / `FUZZZYINK_PICTURES_COMMIT_V2` (SHA-256 over chat id, A's key and `r`) / 4 of 256 | [`safety.rs#L49`](../../rust/fuzzy_crypto_core/src/safety.rs#L49) |
 | committed invitation type / length | `0x06` / 235 | [`formats.rs#L39`](../../rust/fuzzy_crypto_core/src/formats.rs#L39) |
 | original name limit (after cleaning) | 120 bytes, extension kept up to 16 | [`files.rs#L277`](../../rust/fuzzy_crypto_core/src/files.rs#L277) |
 | longest header read | 65 568 | [`files.rs#L53`](../../rust/fuzzy_crypto_core/src/files.rs#L53) |
