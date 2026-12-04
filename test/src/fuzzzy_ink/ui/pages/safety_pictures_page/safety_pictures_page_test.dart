@@ -236,8 +236,8 @@ void main() {
     });
 
     testWidgets(
-        'Georgian: names fall back to English until the language room '
-        'gives them, nothing clips at 200% text', (tester) async {
+        'Georgian: the Georgian names exactly as written, never in capitals, '
+        'nothing clips at 200% text', (tester) async {
       await pumpPictures(
         tester,
         locale: const Locale('ka'),
@@ -245,7 +245,14 @@ void main() {
       );
       expect(find.text('სურათები ერთნაირია'), findsOneWidget);
       for (final index in _indices) {
-        expect(find.text(nameOf(index)), findsOneWidget);
+        final ka = safetyPictureNamesKa[index]!;
+        expect(find.text(ka), findsOneWidget);
+        expect(find.text(nameOf(index)), findsNothing);
+        // Dart's toUpperCase turns Mkhedruli into Mtavruli capitals; the
+        // name must reach the screen untouched, in a style that keeps it so.
+        final text = tester.widget<Text>(find.text(ka));
+        expect(text.data, ka);
+        expect(RegExp('[\u1C90-\u1CBF]').hasMatch(text.data!), isFalse);
       }
       expect(tester.takeException(), isNull);
     });

@@ -26,6 +26,24 @@ void main() {
     expect(names, hasLength(SafetyPictureSet.count));
   });
 
+  test('the Georgian list has 256 distinct, non-empty Georgian names', () {
+    expect(safetyPictureNamesKa.keys.toSet(), {
+      for (var i = 0; i < SafetyPictureSet.count; i++) i,
+    });
+    final names = safetyPictureNamesKa.values.toList();
+    expect(names.toSet(), hasLength(SafetyPictureSet.count));
+    // Mkhedruli letters (no capitals exist), spaces and hyphens only.
+    final georgian = RegExp(r'^[\u10D0-\u10FF][\u10D0-\u10FF \-]*$');
+    for (final name in names) {
+      expect(name.trim(), isNotEmpty);
+      expect(georgian.hasMatch(name), isTrue, reason: name);
+    }
+    const ka = Locale('ka');
+    const en = Locale('en');
+    expect(SafetyPictureSet.name(0, ka), safetyPictureNamesKa[0]);
+    expect(SafetyPictureSet.name(0, en), safetyPictureSet[0].name);
+  });
+
   test('every drawing in the set is bundled and painted only in currentColor',
       () async {
     for (final entry in safetyPictureSet.where((e) => e.asset != null)) {
@@ -51,7 +69,8 @@ void main() {
   });
 
   for (final skin in redesignSkins) {
-    testWidgets('every drawing renders in full ink, never the placeholder '
+    testWidgets(
+        'every drawing renders in full ink, never the placeholder '
         '($skin)', (tester) async {
       final drawn = [
         for (var i = 0; i < SafetyPictureSet.count; i++)

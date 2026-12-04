@@ -12,10 +12,6 @@ class SafetyPictureEntry {
   final String? asset;
 }
 
-/// Georgian names by index. They come through the language room only; until
-/// then every index falls back to the English name.
-const safetyPictureNamesKa = <int, String>{};
-
 /// Looks pictures up by the index the core answers (0..255).
 abstract final class SafetyPictureSet {
   static const count = 256;
