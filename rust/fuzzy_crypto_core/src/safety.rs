@@ -464,7 +464,8 @@ mod tests {
     mod commitment {
         use crate::error::CoreError;
         use crate::formats::{decode_text, BlobKind, COMMITTED_INVITATION_TYPE};
-        use crate::messages::{decrypt_text, encrypt_text};
+        use crate::formats::{ContentType, FileKeyBody};
+        use crate::messages::{decrypt_payload, decrypt_text, encrypt_payload, encrypt_text};
         use crate::pairing::{
             accept_invitation, complete_handshake, create_invitation, create_invitation_with,
             create_plain_invitation, verify_acceptance, verify_invitation,
@@ -474,6 +475,7 @@ mod tests {
             safety_pictures_for, CheckedBy, PicturesState,
         };
         use crate::state::ChatState;
+        use zeroize::Zeroizing;
 
         const CHAT_X: &str = "6f1e9b2c-3d4a-4f5b-8c6d-7e8f9a0b1c2d";
 
@@ -546,7 +548,7 @@ mod tests {
         }
 
         #[test]
-        fn wrong_secret_is_rejected_and_the_mismatch_sticks() {
+        fn wrong_secret_is_flagged_and_the_mismatch_sticks() {
             let (mut a, invitation_text) = create_invitation(CHAT_X).unwrap();
             let mut b = connect(&mut a, &invitation_text);
 
@@ -688,6 +690,77 @@ mod tests {
                     assert_eq!(checked_by(&b), CheckedBy::Nobody, "a pictures check goes");
                 }
             }
+        }
+
+        /// B may open A's messages in any order: a later one first gives the
+        /// pictures, and the earlier one still opens afterwards.
+        #[test]
+        fn a_later_message_first_still_reveals() {
+            let (mut a, invitation_text) = create_invitation(CHAT_X).unwrap();
+            let mut b = connect(&mut a, &invitation_text);
+            let first = encrypt_text(&mut a, "first").unwrap();
+            let second = encrypt_text(&mut a, "second").unwrap();
+
+            assert_eq!(
+                decrypt_text(&mut b, &decode_text(&second).unwrap()).unwrap(),
+                "second"
+            );
+            let on_b = ready(&b);
+            assert_eq!(on_b, ready(&a));
+            assert_eq!(
+                decrypt_text(&mut b, &decode_text(&first).unwrap()).unwrap(),
+                "first"
+            );
+            assert_eq!(ready(&b), on_b);
+        }
+
+        /// A file key (content type 0x02) carries the reveal like a text does.
+        #[test]
+        fn a_file_key_reveals_too() {
+            let (mut a, invitation_text) = create_invitation(CHAT_X).unwrap();
+            let mut b = connect(&mut a, &invitation_text);
+            let body = FileKeyBody {
+                file_key: Zeroizing::new([0x42; 32]),
+                original_name: "report.pdf".into(),
+            }
+            .encode()
+            .unwrap();
+            let message = encrypt_payload(&mut a, ContentType::FileKeyEnvelope, &body).unwrap();
+            let name = decrypt_payload(
+                &mut b,
+                message.olm_type,
+                &message.olm_body,
+                ContentType::FileKeyEnvelope,
+                |bytes| FileKeyBody::decode(&bytes).map(|key| key.original_name),
+            )
+            .unwrap();
+            assert_eq!(name, "report.pdf");
+            assert_eq!(ready(&b), ready(&a));
+        }
+
+        /// A man in the middle who withholds r towards B: B stays waiting and
+        /// cannot read any of those messages (each is refused, nothing is
+        /// written), so the failure looks like "the pictures never came". The
+        /// screen treats that as a warning and points to the full number.
+        #[test]
+        fn a_withheld_secret_keeps_b_waiting_and_unread() {
+            let (mut a, invitation_text) = create_invitation(CHAT_X).unwrap();
+            let mut b = connect(&mut a, &invitation_text);
+            a.pictures_secret = None;
+            for text in ["one", "two", "three"] {
+                let blob = encrypt_text(&mut a, text).unwrap();
+                let before = (b.recv_highest, b.recv_seen_bitmap);
+                assert_eq!(
+                    decrypt_text(&mut b, &decode_text(&blob).unwrap()),
+                    Err(CoreError::Corrupt)
+                );
+                assert_eq!((b.recv_highest, b.recv_seen_bitmap), before);
+            }
+            assert_eq!(
+                safety_pictures(&b).unwrap(),
+                PicturesState::WaitingForFirstMessage
+            );
+            assert_eq!(mark_verified_by_pictures(&mut b), Err(CoreError::Internal));
         }
 
         /// A man in the middle replaces both pairing blobs: towards B it is an
