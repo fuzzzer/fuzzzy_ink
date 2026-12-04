@@ -162,6 +162,7 @@ Future<void> showMismatchSheet(
   BuildContext context, {
   required String name,
   required VoidCallback onRemove,
+  String? title,
 }) {
   final localizations = context.fuzzzyInkLocalizations;
   return FuzzzyBottomSheet.show<void>(
@@ -173,7 +174,7 @@ Future<void> showMismatchSheet(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _SheetHeading(localizations.safetyDifferent),
+          _SheetHeading(title ?? localizations.safetyDifferent),
           InkNotice(
             kind: InkNoticeKind.danger,
             lead: localizations.mismatchLead(name),

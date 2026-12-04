@@ -4156,6 +4156,108 @@ abstract class FuzzzyInkLocalizations {
   /// **'Same pictures on both phones: nobody got in between.'**
   String get infoCheckPicturesLine2;
 
+  /// No description provided for @picturesCompare.
+  ///
+  /// In en, this message translates to:
+  /// **'On a call, say the four pictures to each other.'**
+  String get picturesCompare;
+
+  /// No description provided for @picturesSame.
+  ///
+  /// In en, this message translates to:
+  /// **'Same pictures'**
+  String get picturesSame;
+
+  /// No description provided for @picturesDifferent.
+  ///
+  /// In en, this message translates to:
+  /// **'Different pictures'**
+  String get picturesDifferent;
+
+  /// No description provided for @picturesWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Pictures appear after {name}\'s first message.'**
+  String picturesWaiting(String name);
+
+  /// No description provided for @picturesBothPhones.
+  ///
+  /// In en, this message translates to:
+  /// **'Same only if both phones show four pictures.'**
+  String get picturesBothPhones;
+
+  /// No description provided for @picturesWaitingSent.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} already sent a message?'**
+  String picturesWaitingSent(String name);
+
+  /// No description provided for @picturesHeldBackLead.
+  ///
+  /// In en, this message translates to:
+  /// **'Then the pictures should be here.'**
+  String get picturesHeldBackLead;
+
+  /// No description provided for @picturesHeldBackRest.
+  ///
+  /// In en, this message translates to:
+  /// **'Someone may be in between. Compare the full number.'**
+  String get picturesHeldBackRest;
+
+  /// No description provided for @picturesFullNumberLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Very private? Compare the full number.'**
+  String get picturesFullNumberLink;
+
+  /// No description provided for @picturesFullNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare the full number'**
+  String get picturesFullNumber;
+
+  /// No description provided for @picturesGridLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Safety pictures'**
+  String get picturesGridLabel;
+
+  /// No description provided for @pictureLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Picture {number}: {name}'**
+  String pictureLabel(int number, String name);
+
+  /// No description provided for @picturesNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No pictures for this connection. Compare the numbers instead.'**
+  String get picturesNone;
+
+  /// No description provided for @picturesMismatchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Someone may be in between'**
+  String get picturesMismatchTitle;
+
+  /// No description provided for @picturesMismatchLine.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}\'s messages don\'t match the invite you accepted.'**
+  String picturesMismatchLine(String name);
+
+  /// No description provided for @picturesCompareAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare again'**
+  String get picturesCompareAgain;
+
+  /// No description provided for @picturesLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load the pictures. Close and open them again.'**
+  String get picturesLoadFailed;
+
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
   ///
   /// In en, this message translates to:

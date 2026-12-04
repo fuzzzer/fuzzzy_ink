@@ -726,6 +726,12 @@ class CryptoCoreService {
     return _withCore((core) => core.safetyPictures(chatId: chatId));
   }
 
+  /// "Same pictures": marks the chat checked by the pictures. The core
+  /// refuses it (`internal`) unless this phone's pictures are ready.
+  Future<CryptoCoreResponse<void>> markVerifiedByPictures(String chatId) {
+    return _withCore((core) => core.markVerifiedByPictures(chatId: chatId));
+  }
+
   /// Records whether the user compared the safety number with the peer. The
   /// flag lives in the chat's core state, so it resets with the keys on a
   /// re-pair; a chat without a peer is `unknownChat`.

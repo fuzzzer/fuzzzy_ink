@@ -77,8 +77,8 @@ void main() {
       verify: (_) {
         verifyInOrder([
           () => mockService.safetyNumber(_chatId),
-          () => mockService.safetyPictures(_chatId),
           () => mockService.isVerified(_chatId),
+          () => mockService.safetyPictures(_chatId),
         ]);
       },
     );
@@ -104,11 +104,10 @@ void main() {
     );
 
     blocTest<SafetyNumberCubit, SafetyNumberState>(
-      'a failed pictures read fails without asking for the flag',
+      'a failed pictures read still shows the number',
       setUp: () {
         when(() => mockService.safetyPictures(_chatId)).thenAnswer(
-          (_) async =>
-              const CryptoCoreFailure(CryptoCoreFailureType.storeLocked),
+          (_) async => const CryptoCoreFailure(CryptoCoreFailureType.internal),
         );
       },
       build: build,
@@ -116,11 +115,12 @@ void main() {
       expect: () => [
         isA<SafetyNumberState>()
             .having((s) => s.status, 'status', StateStatus.loading),
-        failed,
+        isA<SafetyNumberState>()
+            .having((s) => s.status, 'status', StateStatus.success)
+            .having((s) => s.safetyNumber, 'safetyNumber', _safetyNumber)
+            .having((s) => s.safetyPictures, 'safetyPictures', isNull)
+            .having((s) => s.picturesFailed, 'picturesFailed', isTrue),
       ],
-      verify: (_) {
-        verifyNever(() => mockService.isVerified(any()));
-      },
     );
 
     blocTest<SafetyNumberCubit, SafetyNumberState>(
@@ -139,6 +139,88 @@ void main() {
         failed,
       ],
     );
+  });
+
+  // -----------------------------------------------------------------------
+  // Same pictures: only when ready
+  // -----------------------------------------------------------------------
+  group('markSamePictures', () {
+    setUp(() {
+      when(() => mockService.markVerifiedByPictures(_chatId))
+          .thenAnswer((_) async => const CryptoCoreSuccess(null));
+    });
+
+    test('ready: marks checked through the pictures path', () async {
+      final cubit = build();
+      await cubit.load();
+      expect(await cubit.markSamePictures(), isTrue);
+      expect(cubit.state.isVerified, isTrue);
+      verify(() => mockService.markVerifiedByPictures(_chatId)).called(1);
+      verifyNever(
+        () => mockService.markVerified(
+          chatId: any(named: 'chatId'),
+          verified: any(named: 'verified'),
+        ),
+      );
+    });
+
+    for (final status in [
+      SafetyPicturesStatus.waitingForFirstMessage,
+      SafetyPicturesStatus.oldInvite,
+      SafetyPicturesStatus.commitMismatch,
+    ]) {
+      test('$status can never mark checked', () async {
+        when(() => mockService.safetyPictures(_chatId)).thenAnswer(
+          (_) async => CryptoCoreSuccess(
+            SafetyPictures(
+              version: 2,
+              status: status,
+              indices: Uint8List(0),
+            ),
+          ),
+        );
+        final cubit = build();
+        await cubit.load();
+        expect(await cubit.markSamePictures(), isFalse);
+        expect(cubit.state.isVerified, isFalse);
+        verifyNever(() => mockService.markVerifiedByPictures(any()));
+      });
+    }
+
+    test('pictures that failed to load can never mark checked', () async {
+      when(() => mockService.safetyPictures(_chatId)).thenAnswer(
+        (_) async => const CryptoCoreFailure(CryptoCoreFailureType.internal),
+      );
+      final cubit = build();
+      await cubit.load();
+      expect(await cubit.markSamePictures(), isFalse);
+      verifyNever(() => mockService.markVerifiedByPictures(any()));
+    });
+
+    test('after Different pictures, never Same until Compare again', () async {
+      final cubit = build();
+      await cubit.load();
+      cubit.markDifferentPictures();
+      expect(await cubit.markSamePictures(), isFalse);
+      verifyNever(() => mockService.markVerifiedByPictures(any()));
+      cubit.compareAgain();
+      expect(await cubit.markSamePictures(), isTrue);
+    });
+
+    test('a refusal from the core leaves it unchecked', () async {
+      when(() => mockService.markVerifiedByPictures(_chatId)).thenAnswer(
+        (_) async => const CryptoCoreFailure(CryptoCoreFailureType.internal),
+      );
+      final cubit = build();
+      await cubit.load();
+      expect(await cubit.markSamePictures(), isFalse);
+      expect(cubit.state.isVerified, isFalse);
+    });
+
+    test('"already sent a message?" is remembered for the warning', () {
+      final cubit = build()..markMessageSent();
+      expect(cubit.state.saidMessageSent, isTrue);
+    });
   });
 
   // -----------------------------------------------------------------------

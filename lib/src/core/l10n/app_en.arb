@@ -2774,6 +2774,54 @@
   },
   "infoCheckPicturesTitle": "Why check pictures?",
   "infoCheckPicturesLine2": "Same pictures on both phones: nobody got in between.",
+  "picturesCompare": "On a call, say the four pictures to each other.",
+  "picturesSame": "Same pictures",
+  "picturesDifferent": "Different pictures",
+  "picturesWaiting": "Pictures appear after {name}'s first message.",
+  "@picturesWaiting": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "picturesBothPhones": "Same only if both phones show four pictures.",
+  "picturesWaitingSent": "{name} already sent a message?",
+  "@picturesWaitingSent": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "picturesHeldBackLead": "Then the pictures should be here.",
+  "picturesHeldBackRest": "Someone may be in between. Compare the full number.",
+  "picturesFullNumberLink": "Very private? Compare the full number.",
+  "picturesFullNumber": "Compare the full number",
+  "picturesGridLabel": "Safety pictures",
+  "pictureLabel": "Picture {number}: {name}",
+  "@pictureLabel": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "picturesNone": "No pictures for this connection. Compare the numbers instead.",
+  "picturesMismatchTitle": "Someone may be in between",
+  "picturesMismatchLine": "{name}'s messages don't match the invite you accepted.",
+  "@picturesMismatchLine": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "picturesCompareAgain": "Compare again",
+  "picturesLoadFailed": "Couldn't load the pictures. Close and open them again.",
   "mismatchLead": "Don't send {name} anything.",
   "@mismatchLead": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table).",

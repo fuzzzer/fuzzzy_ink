@@ -15,4 +15,5 @@ export 'person_checked_page/person_checked_page.dart';
 export 'person_connected_page/person_connected_page.dart';
 export 'person_page/person_page.dart';
 export 'safety_number_page/safety_number_page.dart';
+export 'safety_pictures_page/safety_pictures_page.dart';
 export 'settings_page/settings_page.dart';

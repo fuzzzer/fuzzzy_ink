@@ -2372,6 +2372,70 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
       'ორივე ტელეფონზე სურათები ერთნაირია — შუაში არავინ ჩამდგარა.';
 
   @override
+  String get picturesCompare => 'ზარისას ერთმანეთს ოთხივე სურათი დაუსახელეთ.';
+
+  @override
+  String get picturesSame => 'სურათები ერთნაირია';
+
+  @override
+  String get picturesDifferent => 'სურათები განსხვავდება';
+
+  @override
+  String picturesWaiting(String name) {
+    return 'სურათები გამოჩნდება, როცა $name პირველ შეტყობინებას გამოგიგზავნით.';
+  }
+
+  @override
+  String get picturesBothPhones =>
+      '„ერთნაირია“ მხოლოდ მაშინ, თუ ორივე ტელეფონზე ოთხი სურათი ჩანს.';
+
+  @override
+  String picturesWaitingSent(String name) {
+    return '$name უკვე გამოგიგზავნათ შეტყობინება?';
+  }
+
+  @override
+  String get picturesHeldBackLead => 'მაშინ სურათები უკვე უნდა ჩანდეს.';
+
+  @override
+  String get picturesHeldBackRest =>
+      'შესაძლოა, შუაში ვიღაც დგას. შეადარეთ ყველა ციფრი.';
+
+  @override
+  String get picturesFullNumberLink =>
+      'ძალიან საიდუმლოა? შეადარეთ ყველა ციფრი.';
+
+  @override
+  String get picturesFullNumber => 'შეადარეთ ყველა ციფრი';
+
+  @override
+  String get picturesGridLabel => 'უსაფრთხოების სურათები';
+
+  @override
+  String pictureLabel(int number, String name) {
+    return 'სურათი $number: $name';
+  }
+
+  @override
+  String get picturesNone =>
+      'ამ კავშირს სურათები არ აქვს. სანაცვლოდ ციფრები შეადარეთ.';
+
+  @override
+  String get picturesMismatchTitle => 'შესაძლოა, შუაში ვიღაც დგას';
+
+  @override
+  String picturesMismatchLine(String name) {
+    return 'შეტყობინებები ($name) არ ემთხვევა მოწვევას, რომელზეც დათანხმდით.';
+  }
+
+  @override
+  String get picturesCompareAgain => 'ხელახლა შედარება';
+
+  @override
+  String get picturesLoadFailed =>
+      'სურათების ჩატვირთვა ვერ მოხერხდა. დახურეთ და ხელახლა გახსენით.';
+
+  @override
   String mismatchLead(String name) {
     return 'არაფერი გაუგზავნოთ ამ ადამიანს.';
   }

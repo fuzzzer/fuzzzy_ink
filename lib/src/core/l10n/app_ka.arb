@@ -1573,9 +1573,57 @@
   "safetyLoadFailed": "ციფრების წაკითხვა ვერ მოხერხდა. დახურეთ და ხელახლა გახსენით.",
   "@safetyLoadFailed": {},
   "safetySaveFailed": "ვერ შეინახა. სცადეთ ხელახლა.",
-  "@safetySaveFailed": {},
   "infoCheckPicturesTitle": "რატომ ვამოწმებთ სურათებს?",
   "infoCheckPicturesLine2": "ორივე ტელეფონზე სურათები ერთნაირია — შუაში არავინ ჩამდგარა.",
+  "picturesCompare": "ზარისას ერთმანეთს ოთხივე სურათი დაუსახელეთ.",
+  "picturesSame": "სურათები ერთნაირია",
+  "picturesDifferent": "სურათები განსხვავდება",
+  "picturesWaiting": "სურათები გამოჩნდება, როცა {name} პირველ შეტყობინებას გამოგიგზავნით.",
+  "@picturesWaiting": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "picturesBothPhones": "„ერთნაირია“ მხოლოდ მაშინ, თუ ორივე ტელეფონზე ოთხი სურათი ჩანს.",
+  "picturesWaitingSent": "{name} უკვე გამოგიგზავნათ შეტყობინება?",
+  "@picturesWaitingSent": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "picturesHeldBackLead": "მაშინ სურათები უკვე უნდა ჩანდეს.",
+  "picturesHeldBackRest": "შესაძლოა, შუაში ვიღაც დგას. შეადარეთ ყველა ციფრი.",
+  "picturesFullNumberLink": "ძალიან საიდუმლოა? შეადარეთ ყველა ციფრი.",
+  "picturesFullNumber": "შეადარეთ ყველა ციფრი",
+  "picturesGridLabel": "უსაფრთხოების სურათები",
+  "pictureLabel": "სურათი {number}: {name}",
+  "@pictureLabel": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "picturesNone": "ამ კავშირს სურათები არ აქვს. სანაცვლოდ ციფრები შეადარეთ.",
+  "picturesMismatchTitle": "შესაძლოა, შუაში ვიღაც დგას",
+  "picturesMismatchLine": "შეტყობინებები ({name}) არ ემთხვევა მოწვევას, რომელზეც დათანხმდით.",
+  "@picturesMismatchLine": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "picturesCompareAgain": "ხელახლა შედარება",
+  "picturesLoadFailed": "სურათების ჩატვირთვა ვერ მოხერხდა. დახურეთ და ხელახლა გახსენით.",
+  "@safetySaveFailed": {},
   "mismatchLead": "არაფერი გაუგზავნოთ ამ ადამიანს.",
   "@mismatchLead": {
     "placeholders": {

@@ -2357,6 +2357,70 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
       'Same pictures on both phones: nobody got in between.';
 
   @override
+  String get picturesCompare =>
+      'On a call, say the four pictures to each other.';
+
+  @override
+  String get picturesSame => 'Same pictures';
+
+  @override
+  String get picturesDifferent => 'Different pictures';
+
+  @override
+  String picturesWaiting(String name) {
+    return 'Pictures appear after $name\'s first message.';
+  }
+
+  @override
+  String get picturesBothPhones =>
+      'Same only if both phones show four pictures.';
+
+  @override
+  String picturesWaitingSent(String name) {
+    return '$name already sent a message?';
+  }
+
+  @override
+  String get picturesHeldBackLead => 'Then the pictures should be here.';
+
+  @override
+  String get picturesHeldBackRest =>
+      'Someone may be in between. Compare the full number.';
+
+  @override
+  String get picturesFullNumberLink => 'Very private? Compare the full number.';
+
+  @override
+  String get picturesFullNumber => 'Compare the full number';
+
+  @override
+  String get picturesGridLabel => 'Safety pictures';
+
+  @override
+  String pictureLabel(int number, String name) {
+    return 'Picture $number: $name';
+  }
+
+  @override
+  String get picturesNone =>
+      'No pictures for this connection. Compare the numbers instead.';
+
+  @override
+  String get picturesMismatchTitle => 'Someone may be in between';
+
+  @override
+  String picturesMismatchLine(String name) {
+    return '$name\'s messages don\'t match the invite you accepted.';
+  }
+
+  @override
+  String get picturesCompareAgain => 'Compare again';
+
+  @override
+  String get picturesLoadFailed =>
+      'Couldn\'t load the pictures. Close and open them again.';
+
+  @override
   String mismatchLead(String name) {
     return 'Don\'t send $name anything.';
   }
