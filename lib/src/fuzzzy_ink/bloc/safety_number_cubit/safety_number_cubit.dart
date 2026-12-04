@@ -3,7 +3,7 @@ import 'package:fuzzzy_ink/lib.dart';
 
 part 'safety_number_state.dart';
 
-/// The chat's safety number and its verified flag. Both are read from — and
+/// The chat's safety number, its safety pictures and its verified flag. Both are read from — and
 /// the flag written to — the crypto core, which is the only source of truth
 /// for `verified` (it resets with the keys on a re-pair).
 class SafetyNumberCubit extends Cubit<SafetyNumberState> {
@@ -29,6 +29,17 @@ class SafetyNumberCubit extends Cubit<SafetyNumberState> {
       return;
     }
 
+    final picturesRes = await cryptoCoreService.safetyPictures(chatId);
+    if (picturesRes is CryptoCoreFailure<SafetyPictures>) {
+      emit(
+        state.copyWith(
+          status: StateStatus.failed,
+          failure: DefaultFailure(),
+        ),
+      );
+      return;
+    }
+
     final verifiedRes = await cryptoCoreService.isVerified(chatId);
     if (verifiedRes is CryptoCoreFailure<bool>) {
       emit(
@@ -44,6 +55,7 @@ class SafetyNumberCubit extends Cubit<SafetyNumberState> {
       state.copyWith(
         status: StateStatus.success,
         safetyNumber: (numberRes as CryptoCoreSuccess<SafetyNumber>).data,
+        safetyPictures: (picturesRes as CryptoCoreSuccess<SafetyPictures>).data,
         isVerified: (verifiedRes as CryptoCoreSuccess<bool>).data,
       ),
     );
