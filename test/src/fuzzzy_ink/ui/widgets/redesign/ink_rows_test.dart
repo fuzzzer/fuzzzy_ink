@@ -415,7 +415,7 @@ void main() {
           reduceMotion: skin == FuzzzySkin.paper,
         );
         expect(
-          find.text('Once Mom replies, you can lock messages for each other.'),
+          find.text('Once Mom accepts, you can lock messages for each other.'),
           findsOneWidget,
         );
         expect(
@@ -425,7 +425,10 @@ void main() {
         await tester.tap(find.text('How?'));
         await tester.pumpAndSettle();
         expect(find.text('Safe to send anywhere'), findsOneWidget);
-        expect(find.text('Only their reply connects you two.'), findsOneWidget);
+        expect(
+          find.text('Only their acceptance connects you two.'),
+          findsOneWidget,
+        );
       });
     }
   });

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:fuzzzy_ink/src/src.dart';
 import 'package:fuzzzy_ui_kit/fuzzzy_ui_kit.dart';
 
-/// "Waiting for Mom's reply": the invite steps picture (Invite sent done),
+/// "Waiting for Mom's acceptance": the invite steps picture (Invite sent done),
 /// the two waiting notes, Share invite again and I got the reply.
 class WaitingPersonCard extends StatelessWidget {
   const WaitingPersonCard({

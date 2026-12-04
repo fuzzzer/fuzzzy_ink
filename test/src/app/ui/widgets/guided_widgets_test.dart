@@ -90,12 +90,12 @@ void main() {
             reduceMotion: reduced,
           );
           expect(find.text('Invite sent'), findsOneWidget);
-          expect(find.text('Tamar replies'), findsOneWidget);
+          expect(find.text('Tamar accepts'), findsOneWidget);
           expect(find.byType(CheckDraw), findsOneWidget);
           await tester.pumpAndSettle();
           expect(
             find.bySemanticsLabel(
-              'Done: Invite sent. Next: Tamar replies. '
+              'Done: Invite sent. Next: Tamar accepts. '
               'Next: Lock for each other',
             ),
             findsOneWidget,

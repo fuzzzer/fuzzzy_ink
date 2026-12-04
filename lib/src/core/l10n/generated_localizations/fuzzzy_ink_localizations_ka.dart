@@ -19,7 +19,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
       'ადამიანის დამატება ვერ მოხერხდა. სცადეთ ხელახლა.';
 
   @override
-  String get failedToReadAcceptance => 'პასუხის წაკითხვა ვერ მოხერხდა.';
+  String get failedToReadAcceptance => 'თანხმობის წაკითხვა ვერ მოხერხდა.';
 
   @override
   String get deleteChat => 'ადამიანის წაშლა';
@@ -45,7 +45,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
   }
 
   @override
-  String get failedToGetAcceptance => 'პასუხის მიღება ვერ მოხერხდა.';
+  String get failedToGetAcceptance => 'თანხმობის მიღება ვერ მოხერხდა.';
 
   @override
   String get errorPickingFiles => 'ფაილის არჩევა ვერ მოხერხდა.';
@@ -130,10 +130,10 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String get chatNotFoundForAcceptance =>
-      'ეს პასუხი თქვენს არცერთ მოწვევას არ შეესაბამება.';
+      'ეს თანხმობა თქვენს არცერთ მოწვევას არ შეესაბამება.';
 
   @override
-  String get failedToProcessAcceptance => 'პასუხის ბმული ვერ დამუშავდა.';
+  String get failedToProcessAcceptance => 'თანხმობის ბმული ვერ დამუშავდა.';
 
   @override
   String get vaultUntitled => 'უსათაურო';
@@ -246,7 +246,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
   String get invalidInvitation => 'ეს მოწვევა არასწორია ან დაზიანებულია.';
 
   @override
-  String get invalidAcceptance => 'ეს პასუხი არასწორია ან დაზიანებულია.';
+  String get invalidAcceptance => 'ეს თანხმობა არასწორია ან დაზიანებულია.';
 
   @override
   String get wrongChatBlob => 'ეს სხვა ადამიანს ეკუთვნის.';
@@ -307,7 +307,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String get aboutEncryptionBodyLinks =>
-      'ბმული მხოლოდ ჩაკეტილ შეტყობინებას შეიცავს, # ნიშნის შემდეგ — იმ ნაწილში, რომელსაც ბრაუზერი არცერთ სერვერს არ უგზავნის. ბმული თავისით არაფერს ხსნის: აპი გაჩვენებთ, ვისგანაა, და გახსნის მხოლოდ მაშინ, როცა „გახსნას“ დააჭერთ. პასუხის ბმული მხოლოდ მაშინ დაგაკავშირებთ, როცა „დაკავშირებას“ დააჭერთ.';
+      'ბმული მხოლოდ ჩაკეტილ შეტყობინებას შეიცავს, # ნიშნის შემდეგ — იმ ნაწილში, რომელსაც ბრაუზერი არცერთ სერვერს არ უგზავნის. ბმული თავისით არაფერს ხსნის: აპი გაჩვენებთ, ვისგანაა, და გახსნის მხოლოდ მაშინ, როცა „გახსნას“ დააჭერთ. თანხმობის ბმული მხოლოდ მაშინ დაგაკავშირებთ, როცა „დაკავშირებას“ დააჭერთ.';
 
   @override
   String get aboutEncryptionErrorsTitle => 'რას ნიშნავს შეცდომები';
@@ -532,14 +532,14 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
   String get stepYouSendInvite => 'აგზავნით მოწვევას';
 
   @override
-  String get stepTheyReply => 'ის პასუხობს';
+  String get stepTheyReply => 'ის თანხმდება';
 
   @override
   String get stepInviteSent => 'მოწვევა გაიგზავნა';
 
   @override
   String stepNameReplies(String name) {
-    return '$name პასუხობს';
+    return '$name თანხმდება';
   }
 
   @override
@@ -578,7 +578,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
   String get addTheyStarted => 'მან დაიწყო';
 
   @override
-  String get chipWaitingForReply => 'პასუხს ველოდებით';
+  String get chipWaitingForReply => 'თანხმობას ველოდებით';
 
   @override
   String get chipChecked => 'შემოწმებულია';
@@ -591,7 +591,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String waitNoteReply(String name) {
-    return 'როცა $name გიპასუხებთ, ერთმანეთისთვის ჩაკეტვას შეძლებთ.';
+    return 'როცა $name დათანხმდება, ერთმანეთისთვის ჩაკეტვას შეძლებთ.';
   }
 
   @override
@@ -660,7 +660,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
   String get infoSafeAnywhereLine1 => 'მოწვევა ვერაფერს ხსნის.';
 
   @override
-  String get infoSafeAnywhereLine2 => 'დაგაკავშირებთ მხოლოდ მისი პასუხი.';
+  String get infoSafeAnywhereLine2 => 'დაგაკავშირებთ მხოლოდ მისი თანხმობა.';
 
   @override
   String get infoSafeAnywhereLine3 =>
@@ -671,7 +671,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String get infoCheckNumbersLine1 =>
-      'თქვენს მოწვევას ნებისმიერი უპასუხებდა, ვინც ის ნახა.';
+      'თანხმობას ნებისმიერი გამოგიგზავნიდათ, ვინც თქვენი მოწვევა ნახა.';
 
   @override
   String get infoCheckNumbersLine2 =>
@@ -750,7 +750,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
   String get openPasteIt => 'ჩასმა';
 
   @override
-  String get openPasteItHint => 'ჩაკეტილი ტექსტი, მოწვევა ან პასუხი';
+  String get openPasteItHint => 'ჩაკეტილი ტექსტი, მოწვევა ან თანხმობა';
 
   @override
   String get openLinksTip =>
@@ -901,7 +901,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String replyLinkLine(String name) {
-    return 'დაუკავშირდით მხოლოდ მაშინ, თუ ამ პასუხის გამომგზავნი ნამდვილად $name არის.';
+    return 'დაუკავშირდით მხოლოდ მაშინ, თუ ამ თანხმობის გამომგზავნი ნამდვილად $name არის.';
   }
 
   @override
@@ -1004,7 +1004,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String get openErrorNotFuzzzyLine =>
-      'გახსენით ჩაკეტილი ტექსტი, მოწვევა ან პასუხი.';
+      'გახსენით ჩაკეტილი ტექსტი, მოწვევა ან თანხმობა.';
 
   @override
   String get openErrorArrivingTitle => 'ჯერ კიდევ მოდის';
@@ -1035,7 +1035,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
   String get shareTitleInvite => 'მოწვევის გაზიარება';
 
   @override
-  String get shareTitleReply => 'პასუხის გაზიარება';
+  String get shareTitleReply => 'თანხმობის გაზიარება';
 
   @override
   String get shareTitleMessage => 'ჩაკეტილი შეტყობინების გაზიარება';
@@ -1091,7 +1091,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
   String get qrLabelInvite => 'თქვენი მოწვევა';
 
   @override
-  String get qrLabelReply => 'თქვენი პასუხი';
+  String get qrLabelReply => 'თქვენი თანხმობა';
 
   @override
   String get qrLabelMessage => 'ჩაკეტილი შეტყობინება';
@@ -1106,7 +1106,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String get qrSafeToShowAnyone =>
-      'ნებისმიერს შეგიძლიათ აჩვენოთ. დაგაკავშირებთ მხოლოდ მისი პასუხი.';
+      'ნებისმიერს შეგიძლიათ აჩვენოთ. დაგაკავშირებთ მხოლოდ მისი თანხმობა.';
 
   @override
   String get qrOnlyRightPerson => 'აჩვენეთ მხოლოდ სწორ ადამიანს.';
@@ -2053,14 +2053,14 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String waitingCardTitle(String name) {
-    return 'პასუხს ველოდებით: $name';
+    return 'თანხმობას ველოდებით: $name';
   }
 
   @override
   String get waitingShareInviteAgain => 'მოწვევის ხელახლა გაზიარება';
 
   @override
-  String get waitingGotReply => 'პასუხი მივიღე';
+  String get waitingGotReply => 'თანხმობა მივიღე';
 
   @override
   String get personMenuCheckNumbers => 'ციფრების შემოწმება';
@@ -2069,7 +2069,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
   String get personMenuNotCheckedYet => 'ჯერ არ შემოწმებულა';
 
   @override
-  String get personMenuSendReplyAgain => 'ჩემი პასუხის ხელახლა გაგზავნა';
+  String get personMenuSendReplyAgain => 'ჩემი თანხმობის ხელახლა გაგზავნა';
 
   @override
   String get personMenuSaveHistory => 'ისტორიის ფაილად შენახვა';
@@ -2191,7 +2191,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String inviteGotNameReply(String name) {
-    return 'პასუხი მივიღე: $name';
+    return 'თანხმობა მივიღე: $name';
   }
 
   @override
@@ -2205,7 +2205,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
       'მოწვევის წაკითხვა ვერ მოხერხდა. დახურეთ და ხელახლა გახსენით.';
 
   @override
-  String get replyOpenTitle => 'პასუხის გახსნა';
+  String get replyOpenTitle => 'თანხმობის გახსნა';
 
   @override
   String get pasteItHint => 'დაკოპირებული ტექსტი ან ბმული';
@@ -2218,27 +2218,27 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String get replyNothingToPaste =>
-      'ჩასასმელი არაფერია. ჯერ პასუხი დააკოპირეთ.';
+      'ჩასასმელი არაფერია. ჯერ თანხმობა დააკოპირეთ.';
 
   @override
   String get inviteNothingToPaste =>
       'ჩასასმელი არაფერია. ჯერ მოწვევა დააკოპირეთ.';
 
   @override
-  String get notAReply => 'ეს პასუხი არ არის. შეამოწმეთ, რა ჩასვით.';
+  String get notAReply => 'ეს თანხმობა არ არის. შეამოწმეთ, რა ჩასვით.';
 
   @override
   String get couldNotReadFile => 'ფაილის წაკითხვა ვერ მოხერხდა.';
 
   @override
   String get replyNotConnected =>
-      'ამ პასუხმა ვერ დაგაკავშირათ. სთხოვეთ ხელახლა.';
+      'ამ თანხმობამ ვერ დაგაკავშირათ. სთხოვეთ ხელახლა.';
 
   @override
   String get gotStepOpen => 'გახსნა';
 
   @override
-  String get gotStepReply => 'პასუხი';
+  String get gotStepReply => 'თანხმობა';
 
   @override
   String get gotOpenTitle => 'მოწვევის გახსნა';
@@ -2276,7 +2276,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String replySendTo(String name) {
-    return 'პასუხი გაუგზავნეთ: $name';
+    return 'თანხმობა გაუგზავნეთ: $name';
   }
 
   @override
@@ -2289,7 +2289,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
   String get stepInviteOpened => 'მოწვევა გაიხსნა';
 
   @override
-  String get stepYouReply => 'თქვენ პასუხობთ';
+  String get stepYouReply => 'თქვენ თანხმდებით';
 
   @override
   String connectedWith(String name) {
@@ -2311,11 +2311,11 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
   String get checkLater => 'მოგვიანებით';
 
   @override
-  String get twiceTitle => 'შესაძლოა, სხვამ უპასუხა';
+  String get twiceTitle => 'შესაძლოა, სხვაც დათანხმდა';
 
   @override
   String twiceLine(String name) {
-    return 'მოწვევაზე ($name) ორი პასუხი მოვიდა.';
+    return 'მოწვევაზე ($name) ორი თანხმობა მოვიდა.';
   }
 
   @override

@@ -7,7 +7,7 @@ import 'package:go_router/go_router.dart';
 /// I got an invite (DESIGN.md section 4.4, prototypes `got-start` and
 /// `got-name`): step 1 "Open the invite" (Paste it · Choose a file; a tapped
 /// invite link skips it), step 2 "The invite is good. Who sent it?" with
-/// Accept. Then "Send your reply to Tamar" follows. A problem invite (your
+/// Accept. Then "Send your acceptance to Tamar" follows. A problem invite (your
 /// own, already accepted, damaged) stays on step 1 with one fact.
 class InvitationAcceptancePage extends StatelessWidget {
   final String? prefillInvitationContent;

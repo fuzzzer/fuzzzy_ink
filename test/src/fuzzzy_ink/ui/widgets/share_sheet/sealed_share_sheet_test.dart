@@ -168,7 +168,7 @@ void main() {
       expect(find.byType(QrCodeView), findsOneWidget);
       expect(find.byType(InkMark), findsOneWidget);
       expect(
-        find.text('Safe to show anyone. Only their reply connects you.'),
+        find.text('Safe to show anyone. Only their acceptance connects you.'),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);

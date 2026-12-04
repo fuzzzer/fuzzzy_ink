@@ -305,7 +305,7 @@ Future<String?> chooseSealedTextFile(
   return sealed;
 }
 
-/// "Open the reply": Paste it · Choose a file. Answers the reply's `Fuzz/`
+/// "Open the acceptance": Paste it · Choose a file. Answers the reply's `Fuzz/`
 /// text, or null.
 Future<String?> showOpenReplySheet(BuildContext context) {
   final localizations = context.fuzzzyInkLocalizations;
