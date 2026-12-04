@@ -318,7 +318,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String get aboutEncryptionBodySafetyNumber =>
-      'ყოველ დაკავშირებულ ადამიანთან 60 უსაფრთხოების ციფრი გაქვთ, რომლებიც ორივე მოწყობილობის საიდენტიფიკაციო გასაღებებიდან გამოითვლება. შეადარეთ ისინი მეორე ადამიანთან ზარით ან პირისპირ: თუ ციფრები ემთხვევა, დაკავშირებისას შუაში არავინ ჩამდგარა. „შემოწმებულია“ თქვენივე ჩანიშვნაა, რომ ეს გააკეთეთ — აპი ამას თქვენ მაგივრად ვერ შეამოწმებს.';
+      'ყოველ დაკავშირებულ ადამიანთან ოთხი უსაფრთხოების სურათი და 60 უსაფრთხოების ციფრი გაქვთ. ორივე ორი მოწყობილობის საიდენტიფიკაციო გასაღებებიდან გამოითვლება. ზარისას ერთმანეთს სურათები დაუსახელეთ, ან ციფრები შეადარეთ ზარით ან პირისპირ: თუ ემთხვევა, დაკავშირებისას შუაში არავინ ჩამდგარა. ვინც მოწვევაზე დათანხმდა, სურათებს მოწვევის გამომგზავნის პირველი შეტყობინების შემდეგ ნახავს. „შემოწმებულია“ თქვენივე ჩანიშვნაა, რომ ეს გააკეთეთ — აპი ამას თქვენ მაგივრად ვერ შეამოწმებს.';
 
   @override
   String get aboutEncryptionUnderTheHoodTitle => 'ტექნიკური დეტალები';
@@ -664,7 +664,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String get infoSafeAnywhereLine3 =>
-      'მერე ციფრებს ერთად შეამოწმებთ, რომ დარწმუნდეთ, ნამდვილად ის არის.';
+      'მერე სურათებს ერთად შეამოწმებთ, რომ დარწმუნდეთ, ნამდვილად ის არის.';
 
   @override
   String get infoCheckNumbersTitle => 'რატომ ვამოწმებთ ციფრებს?';
@@ -1984,7 +1984,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String get accessHowCheckBody =>
-      'ორივე ტელეფონზე ციფრები ერთნაირია — შუაში არავინ ჩამდგარა. „შემოწმებულია“ თქვენივე ჩანიშვნაა.';
+      'ორივე ტელეფონზე სურათები ერთნაირია — შუაში არავინ ჩამდგარა. „შემოწმებულია“ თქვენივე ჩანიშვნაა.';
 
   @override
   String get accessHowLinksTitle => 'ბმულები';
@@ -2019,7 +2019,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
   String get personNotCheckedLead => 'ჯერ არ შეგიმოწმებიათ.';
 
   @override
-  String get personNotCheckedAction => 'შეამოწმეთ ციფრები.';
+  String get personNotCheckedAction => 'შეამოწმეთ სურათები.';
 
   @override
   String get historyFilterAll => 'ყველა';
@@ -2063,7 +2063,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
   String get waitingGotReply => 'თანხმობა მივიღე';
 
   @override
-  String get personMenuCheckNumbers => 'ციფრების შემოწმება';
+  String get personMenuCheckNumbers => 'სურათების შემოწმება';
 
   @override
   String get personMenuNotCheckedYet => 'ჯერ არ შემოწმებულა';
@@ -2287,7 +2287,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
   String get replySameWay => 'იმავე გზით, რითაც მოწვევა მოვიდა.';
 
   @override
-  String get replyCheckTip => 'მერე ერთად შეამოწმეთ ციფრები.';
+  String get replyCheckTip => 'მერე ერთად შეამოწმეთ სურათები.';
 
   @override
   String get stepInviteOpened => 'მოწვევა გაიხსნა';
@@ -2306,7 +2306,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
   }
 
   @override
-  String get checkTogether => 'ციფრები ერთად შეამოწმეთ.';
+  String get checkTogether => 'სურათები ერთად შეამოწმეთ.';
 
   @override
   String get checkNow => 'ახლავე შემოწმება';
@@ -2328,7 +2328,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
   }
 
   @override
-  String get twiceNoteRest => 'ჯერ ციფრები შეამოწმეთ.';
+  String get twiceNoteRest => 'ჯერ სურათები შეამოწმეთ.';
 
   @override
   String twiceRemove(String name) {
@@ -2363,6 +2363,13 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String get safetySaveFailed => 'ვერ შეინახა. სცადეთ ხელახლა.';
+
+  @override
+  String get infoCheckPicturesTitle => 'რატომ ვამოწმებთ სურათებს?';
+
+  @override
+  String get infoCheckPicturesLine2 =>
+      'ორივე ტელეფონზე სურათები ერთნაირია — შუაში არავინ ჩამდგარა.';
 
   @override
   String mismatchLead(String name) {

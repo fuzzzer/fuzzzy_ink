@@ -209,7 +209,7 @@
   "@aboutEncryptionErrorsTitle": {},
   "aboutEncryptionBodyErrors": "“Already opened”: this message was opened on this device before, or its one-time key is gone — more than 40 messages before it were skipped, or the conversation has moved on several rounds since — so it can never be read here. “Not a valid locked message”: it is damaged, incomplete, or belongs to a different person — the app cannot tell these apart. “Too old”: it is more than 63 messages behind the newest one you already opened from that person. “Incorrect key” / “Wrong password” (Basics): the key or password does not match, or the text or file is damaged — the app cannot tell these apart either. For files, a receive that fails or is cancelled after it started has already used the file’s one-time key: ask the sender to send the file again.",
   "@aboutEncryptionBodyErrors": {},
-  "aboutEncryptionBodySafetyNumber": "Each person you connect with has a 60-digit safety number, computed from both devices’ identity keys. Compare it with them by voice or in person: if the digits match, nobody sat in the middle when you connected. “Checked” is your own note that you did this — the app cannot check it for you.",
+  "aboutEncryptionBodySafetyNumber": "Each person you connect with has four safety pictures and a 60-digit safety number, both worked out from the two devices’ identity keys. Say the pictures to each other on a call, or compare the number by voice or in person: if they match, nobody sat in the middle when you connected. The person who accepted the invite sees the pictures after the first message from the person who sent it. “Checked” is your own note that you did this — the app cannot check it for you.",
   "@aboutEncryptionBodySafetyNumber": {},
   "aboutEncryptionUnderTheHoodTitle": "Under the hood",
   "@aboutEncryptionUnderTheHoodTitle": {},
@@ -567,7 +567,7 @@
   "@infoSafeAnywhereLine2": {
     "description": "Fuzzzy Ink redesign (DESIGN.md copy table)."
   },
-  "infoSafeAnywhereLine3": "Then you check numbers together, so you know it's them.",
+  "infoSafeAnywhereLine3": "Then you check pictures together, so you know it's them.",
   "@infoSafeAnywhereLine3": {
     "description": "Fuzzzy Ink redesign (DESIGN.md copy table)."
   },
@@ -2229,7 +2229,7 @@
   "@accessHowCheckTitle": {
     "description": "Fuzzzy Ink redesign, access screens (DESIGN.md copy table)."
   },
-  "accessHowCheckBody": "Same numbers on both phones: nobody got in between. \"Checked\" is your own note.",
+  "accessHowCheckBody": "Same pictures on both phones: nobody got in between. \"Checked\" is your own note.",
   "@accessHowCheckBody": {
     "description": "Fuzzzy Ink redesign, access screens (DESIGN.md copy table)."
   },
@@ -2274,7 +2274,7 @@
   "@personNotCheckedLead": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
-  "personNotCheckedAction": "Check numbers.",
+  "personNotCheckedAction": "Check pictures.",
   "@personNotCheckedAction": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
@@ -2335,7 +2335,7 @@
   "@waitingGotReply": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
-  "personMenuCheckNumbers": "Check numbers",
+  "personMenuCheckNumbers": "Check pictures",
   "@personMenuCheckNumbers": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
@@ -2653,7 +2653,7 @@
   "@replySameWay": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
-  "replyCheckTip": "Then check numbers together.",
+  "replyCheckTip": "Then check pictures together.",
   "@replyCheckTip": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
@@ -2683,7 +2683,7 @@
       }
     }
   },
-  "checkTogether": "Check numbers together.",
+  "checkTogether": "Check pictures together.",
   "@checkTogether": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
@@ -2717,7 +2717,7 @@
       }
     }
   },
-  "twiceNoteRest": "Check numbers first.",
+  "twiceNoteRest": "Check pictures first.",
   "@twiceNoteRest": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
@@ -2772,6 +2772,8 @@
   "@safetySaveFailed": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table)."
   },
+  "infoCheckPicturesTitle": "Why check pictures?",
+  "infoCheckPicturesLine2": "Same pictures on both phones: nobody got in between.",
   "mismatchLead": "Don't send {name} anything.",
   "@mismatchLead": {
     "description": "Fuzzzy Ink redesign, People screens (DESIGN.md copy table).",

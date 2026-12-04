@@ -318,7 +318,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
 
   @override
   String get aboutEncryptionBodySafetyNumber =>
-      'Each person you connect with has a 60-digit safety number, computed from both devices’ identity keys. Compare it with them by voice or in person: if the digits match, nobody sat in the middle when you connected. “Checked” is your own note that you did this — the app cannot check it for you.';
+      'Each person you connect with has four safety pictures and a 60-digit safety number, both worked out from the two devices’ identity keys. Say the pictures to each other on a call, or compare the number by voice or in person: if they match, nobody sat in the middle when you connected. The person who accepted the invite sees the pictures after the first message from the person who sent it. “Checked” is your own note that you did this — the app cannot check it for you.';
 
   @override
   String get aboutEncryptionUnderTheHoodTitle => 'Under the hood';
@@ -660,7 +660,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
 
   @override
   String get infoSafeAnywhereLine3 =>
-      'Then you check numbers together, so you know it\'s them.';
+      'Then you check pictures together, so you know it\'s them.';
 
   @override
   String get infoCheckNumbersTitle => 'Why check numbers?';
@@ -1970,7 +1970,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
 
   @override
   String get accessHowCheckBody =>
-      'Same numbers on both phones: nobody got in between. \"Checked\" is your own note.';
+      'Same pictures on both phones: nobody got in between. \"Checked\" is your own note.';
 
   @override
   String get accessHowLinksTitle => 'Links';
@@ -2005,7 +2005,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
   String get personNotCheckedLead => 'Not checked yet.';
 
   @override
-  String get personNotCheckedAction => 'Check numbers.';
+  String get personNotCheckedAction => 'Check pictures.';
 
   @override
   String get historyFilterAll => 'All';
@@ -2049,7 +2049,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
   String get waitingGotReply => 'I got the acceptance';
 
   @override
-  String get personMenuCheckNumbers => 'Check numbers';
+  String get personMenuCheckNumbers => 'Check pictures';
 
   @override
   String get personMenuNotCheckedYet => 'Not checked yet';
@@ -2272,7 +2272,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
   String get replySameWay => 'The same way the invite came.';
 
   @override
-  String get replyCheckTip => 'Then check numbers together.';
+  String get replyCheckTip => 'Then check pictures together.';
 
   @override
   String get stepInviteOpened => 'Invite opened';
@@ -2291,7 +2291,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
   }
 
   @override
-  String get checkTogether => 'Check numbers together.';
+  String get checkTogether => 'Check pictures together.';
 
   @override
   String get checkNow => 'Check now';
@@ -2313,7 +2313,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
   }
 
   @override
-  String get twiceNoteRest => 'Check numbers first.';
+  String get twiceNoteRest => 'Check pictures first.';
 
   @override
   String twiceRemove(String name) {
@@ -2348,6 +2348,13 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
 
   @override
   String get safetySaveFailed => 'Couldn\'t save that. Try again.';
+
+  @override
+  String get infoCheckPicturesTitle => 'Why check pictures?';
+
+  @override
+  String get infoCheckPicturesLine2 =>
+      'Same pictures on both phones: nobody got in between.';
 
   @override
   String mismatchLead(String name) {

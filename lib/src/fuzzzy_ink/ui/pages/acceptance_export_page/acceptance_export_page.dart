@@ -164,7 +164,7 @@ class _ProvidedAcceptanceExportPageState
               icon: Icons.shield_outlined,
               text: localizations.replyCheckTip,
               trailing: const WhyLink(
-                topic: InkInfoTopic.checkNumbers,
+                topic: InkInfoTopic.checkPictures,
                 qaId: 'reply.check',
               ),
             ),

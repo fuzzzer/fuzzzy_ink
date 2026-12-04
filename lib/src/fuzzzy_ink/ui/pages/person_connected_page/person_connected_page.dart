@@ -94,7 +94,7 @@ class _PersonConnectedPageState extends State<PersonConnectedPage> {
                               ),
                             ),
                             const WhyLink(
-                              topic: InkInfoTopic.checkNumbers,
+                              topic: InkInfoTopic.checkPictures,
                               qaId: 'connected.check',
                             ),
                           ],

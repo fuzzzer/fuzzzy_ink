@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:fuzzzy_ink/src/src.dart';
 import 'package:fuzzzy_ui_kit/fuzzzy_ui_kit.dart';
 
-/// The nine "Why?" explanations of DESIGN.md section 7. Each is a title and
+/// The "Why?" explanations of DESIGN.md section 7. Each is a title and
 /// two or three short lines; the explanations live here instead of on the
 /// screens.
 enum InkInfoTopic {
@@ -10,6 +10,7 @@ enum InkInfoTopic {
   recoveryKey,
   opensOnce,
   safeAnywhere,
+  checkPictures,
   checkNumbers,
   files,
   noCopying,
@@ -21,6 +22,7 @@ enum InkInfoTopic {
         recoveryKey => l.infoRecoveryKeyTitle,
         opensOnce => l.infoOpensOnceTitle,
         safeAnywhere => l.infoSafeAnywhereTitle,
+        checkPictures => l.infoCheckPicturesTitle,
         checkNumbers => l.infoCheckNumbersTitle,
         files => l.infoFilesTitle,
         noCopying => l.infoNoCopyingTitle,
@@ -49,6 +51,7 @@ enum InkInfoTopic {
             l.infoSafeAnywhereLine2,
             l.infoSafeAnywhereLine3,
           ],
+        checkPictures => [l.infoCheckNumbersLine1, l.infoCheckPicturesLine2],
         checkNumbers => [l.infoCheckNumbersLine1, l.infoCheckNumbersLine2],
         files => [l.infoFilesLine1, l.infoFilesLine2, l.infoFilesLine3],
         noCopying => [l.infoNoCopyingLine1, l.infoNoCopyingLine2],

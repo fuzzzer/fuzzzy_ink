@@ -349,19 +349,19 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('connected: Check numbers, Save history, Remove',
+    testWidgets('connected: Check pictures, Save history, Remove',
         (tester) async {
       showHistory(_history);
       await pumpPerson(tester, unverified: {peopleChatId});
       await openMenu(tester);
-      expect(find.text('Check numbers'), findsOneWidget);
+      expect(find.text('Check pictures'), findsOneWidget);
       expect(find.text('Not checked yet'), findsOneWidget);
       expect(find.text('Save history as a file'), findsOneWidget);
       expect(find.text('Remove Nino'), findsOneWidget);
       expect(find.text('Send my acceptance again'), findsNothing);
       expect(find.text('Share invite again'), findsNothing);
 
-      await tester.tap(find.text('Check numbers'));
+      await tester.tap(find.text('Check pictures'));
       await tester.pumpAndSettle();
       expect(find.text('to /chat/verify Nino'), findsOneWidget);
     });
@@ -382,7 +382,7 @@ void main() {
       await openMenu(tester);
       expect(find.text('Share invite again'), findsNWidgets(2));
       expect(find.text('Remove Mom'), findsOneWidget);
-      expect(find.text('Check numbers'), findsNothing);
+      expect(find.text('Check pictures'), findsNothing);
       expect(find.text('Save history as a file'), findsNothing);
     });
 

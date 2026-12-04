@@ -463,7 +463,7 @@ void main() {
     for (final skin in redesignSkins) {
       testWidgets(
           'step 3 of 3: the same way the invite came, Share acceptance, check '
-          'numbers next; Done opens Tamar ($skin)', (tester) async {
+          'pictures next; Done opens Tamar ($skin)', (tester) async {
         await pumpPeople(
           tester,
           BlocProvider<AcceptanceReaderCubit>.value(
@@ -482,7 +482,7 @@ void main() {
         expect(find.text('The same way the invite came.'), findsOneWidget);
         expect(find.byKey(const Key('steps_picture.reply')), findsOneWidget);
         expect(find.text('Share acceptance'), findsOneWidget);
-        expect(find.text('Then check numbers together.'), findsOneWidget);
+        expect(find.text('Then check pictures together.'), findsOneWidget);
 
         await tester.tap(find.byKey(const Key('btn.reply.done')));
         await tester.pumpAndSettle();
@@ -507,7 +507,7 @@ void main() {
         expect(find.byKey(const Key('hero.connected')), findsOneWidget);
         expect(find.byKey(const Key('steps_picture.connected')), findsOne);
         expect(find.text('Is it really Tamar?'), findsOneWidget);
-        expect(find.text('Check numbers together.'), findsOneWidget);
+        expect(find.text('Check pictures together.'), findsOneWidget);
         expect(haptics, ['HapticFeedbackType.mediumImpact']);
         expect(tester.takeException(), isNull);
       });
@@ -538,7 +538,7 @@ void main() {
   group('Someone else may have accepted', () {
     for (final skin in redesignSkins) {
       testWidgets(
-          'the red note, Check numbers, Remove and invite again; never '
+          'the red note, Check pictures, Remove and invite again; never '
           'Fuzzz ($skin)', (tester) async {
         await pumpPeople(
           tester,
@@ -555,7 +555,7 @@ void main() {
         expect(find.byType(CastFigure), findsNothing);
         expect(find.text('Remove Tamar, invite again'), findsOneWidget);
 
-        await tester.tap(find.text('Check numbers'));
+        await tester.tap(find.text('Check pictures'));
         await tester.pumpAndSettle();
         expect(find.text('to /chat/verify Tamar'), findsOneWidget);
       });

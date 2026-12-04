@@ -661,7 +661,7 @@ abstract class FuzzzyInkLocalizations {
   /// No description provided for @aboutEncryptionBodySafetyNumber.
   ///
   /// In en, this message translates to:
-  /// **'Each person you connect with has a 60-digit safety number, computed from both devices’ identity keys. Compare it with them by voice or in person: if the digits match, nobody sat in the middle when you connected. “Checked” is your own note that you did this — the app cannot check it for you.'**
+  /// **'Each person you connect with has four safety pictures and a 60-digit safety number, both worked out from the two devices’ identity keys. Say the pictures to each other on a call, or compare the number by voice or in person: if they match, nobody sat in the middle when you connected. The person who accepted the invite sees the pictures after the first message from the person who sent it. “Checked” is your own note that you did this — the app cannot check it for you.'**
   String get aboutEncryptionBodySafetyNumber;
 
   /// No description provided for @aboutEncryptionUnderTheHoodTitle.
@@ -1273,7 +1273,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Then you check numbers together, so you know it\'s them.'**
+  /// **'Then you check pictures together, so you know it\'s them.'**
   String get infoSafeAnywhereLine3;
 
   /// Fuzzzy Ink redesign (DESIGN.md copy table).
@@ -3487,7 +3487,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign, access screens (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Same numbers on both phones: nobody got in between. \"Checked\" is your own note.'**
+  /// **'Same pictures on both phones: nobody got in between. \"Checked\" is your own note.'**
   String get accessHowCheckBody;
 
   /// Fuzzzy Ink redesign, access screens (DESIGN.md copy table).
@@ -3547,7 +3547,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Check numbers.'**
+  /// **'Check pictures.'**
   String get personNotCheckedAction;
 
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
@@ -3631,7 +3631,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Check numbers'**
+  /// **'Check pictures'**
   String get personMenuCheckNumbers;
 
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
@@ -4021,7 +4021,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Then check numbers together.'**
+  /// **'Then check pictures together.'**
   String get replyCheckTip;
 
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
@@ -4051,7 +4051,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Check numbers together.'**
+  /// **'Check pictures together.'**
   String get checkTogether;
 
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
@@ -4087,7 +4087,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Check numbers first.'**
+  /// **'Check pictures first.'**
   String get twiceNoteRest;
 
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
@@ -4143,6 +4143,18 @@ abstract class FuzzzyInkLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t save that. Try again.'**
   String get safetySaveFailed;
+
+  /// No description provided for @infoCheckPicturesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Why check pictures?'**
+  String get infoCheckPicturesTitle;
+
+  /// No description provided for @infoCheckPicturesLine2.
+  ///
+  /// In en, this message translates to:
+  /// **'Same pictures on both phones: nobody got in between.'**
+  String get infoCheckPicturesLine2;
 
   /// Fuzzzy Ink redesign, People screens (DESIGN.md copy table).
   ///
