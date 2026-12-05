@@ -1,0 +1,2 @@
+/* The iPhone Face ID prompt (Info.plist NSFaceIDUsageDescription). */
+"NSFaceIDUsageDescription" = "Fuzzzy Ink parolunuzun kilidini açmaq üçün kimliyinizi təsdiqləyin.";
