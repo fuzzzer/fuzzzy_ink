@@ -48,7 +48,7 @@ class App extends StatelessWidget {
                   locale: language.followsPhone ? null : language.locale,
                   localizationsDelegates:
                       FuzzzyInkLocalizations.localizationsDelegates,
-                  supportedLocales: FuzzzyInkLocalizations.supportedLocales,
+                  supportedLocales: SupportedLocales.appLocales,
                   builder: (context, child) {
                     final brightness =
                         switch (look.chosenBrightness.themeMode) {
