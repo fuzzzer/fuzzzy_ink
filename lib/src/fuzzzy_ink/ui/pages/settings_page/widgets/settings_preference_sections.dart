@@ -77,8 +77,8 @@ class SettingsFuzzzyCastSection extends StatelessWidget {
 }
 
 /// Settings → Look and language: Look (Like my phone · Light · Dark) and
-/// Language (Like my phone · English · ქართული), each a small radio sheet,
-/// kept on this device.
+/// Language (Like my phone · English · ქართული, then the added languages),
+/// each a small radio sheet, kept on this device.
 class SettingsLookAndLanguageSection extends StatelessWidget {
   const SettingsLookAndLanguageSection({super.key});
 
@@ -132,8 +132,22 @@ class SettingsLookAndLanguageSection extends StatelessWidget {
       switch (choice) {
         'en' => l.languageEnglish,
         'ka' => l.languageGeorgian,
-        _ => l.lookLikeMyPhone,
+        _ => addedLanguageNames[choice] ?? l.lookLikeMyPhone,
       };
+
+  /// The languages added after English and Georgian (agent translated),
+  /// each named in its own language as phones list it, in the order the
+  /// Language sheet shows them after English and Georgian.
+  static const addedLanguageNames = <String, String>{
+    'af': 'Afrikaans',
+    'az': 'Azərbaycan',
+    'bs': 'Bosanski',
+    'fil': 'Filipino',
+    'hr': 'Hrvatski',
+    'zu': 'isiZulu',
+    'sw': 'Kiswahili',
+    'sq': 'Shqip',
+  };
 
   static const _phone = 'phone';
 
@@ -158,7 +172,8 @@ class SettingsLookAndLanguageSection extends StatelessWidget {
   }
 }
 
-/// The Language sheet (Like my phone · English · ქართული): Settings and the
+/// The Language sheet (Like my phone · English · ქართული, then the added
+/// languages): Settings and the
 /// welcome's language chip.
 Future<void> showLanguageSheet(BuildContext context) {
   final localizations = context.fuzzzyInkLocalizations;
@@ -170,7 +185,12 @@ Future<void> showLanguageSheet(BuildContext context) {
     title: localizations.settingsLanguage,
     current: SettingsLookAndLanguageSection.languageChoiceOf(cubit.state),
     choices: [
-      for (final choice in [phone, 'en', 'ka'])
+      for (final choice in [
+        phone,
+        'en',
+        'ka',
+        ...SettingsLookAndLanguageSection.addedLanguageNames.keys,
+      ])
         (
           choice,
           SettingsLookAndLanguageSection.languageName(localizations, choice),

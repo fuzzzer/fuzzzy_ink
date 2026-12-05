@@ -24,6 +24,14 @@
 	<array>
 		<string>en</string>
 		<string>es</string>
+		<string>af</string>
+		<string>az</string>
+		<string>bs</string>
+		<string>fil</string>
+		<string>hr</string>
+		<string>sq</string>
+		<string>sw</string>
+		<string>zu</string>
 	</array>
 	<key>CFBundleName</key>
 	<string>$(FLAVOR_APP_NAME)</string>

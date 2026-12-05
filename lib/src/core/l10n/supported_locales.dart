@@ -5,6 +5,14 @@ class SupportedLocales {
   static const List<Locale> supportedLocales = <Locale>[
     Locale('ka'),
     Locale('en'),
+    Locale('af'),
+    Locale('az'),
+    Locale('bs'),
+    Locale('fil'),
+    Locale('hr'),
+    Locale('sq'),
+    Locale('sw'),
+    Locale('zu'),
   ];
 
   /// What the app gives `MaterialApp`: every language it ships, English
