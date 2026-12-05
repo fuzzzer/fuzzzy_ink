@@ -1,0 +1,2 @@
+/* The iPhone Face ID prompt (Info.plist NSFaceIDUsageDescription). */
+"NSFaceIDUsageDescription" = "Mag-authenticate para i-unlock ang iyong password sa Fuzzzy Ink.";

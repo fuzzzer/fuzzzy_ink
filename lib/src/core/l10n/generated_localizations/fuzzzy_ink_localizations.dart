@@ -5,8 +5,16 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart' as intl;
 
+import 'fuzzzy_ink_localizations_af.dart';
+import 'fuzzzy_ink_localizations_az.dart';
+import 'fuzzzy_ink_localizations_bs.dart';
 import 'fuzzzy_ink_localizations_en.dart';
+import 'fuzzzy_ink_localizations_fil.dart';
+import 'fuzzzy_ink_localizations_hr.dart';
 import 'fuzzzy_ink_localizations_ka.dart';
+import 'fuzzzy_ink_localizations_sq.dart';
+import 'fuzzzy_ink_localizations_sw.dart';
+import 'fuzzzy_ink_localizations_zu.dart';
 
 // ignore_for_file: type=lint
 
@@ -95,8 +103,16 @@ abstract class FuzzzyInkLocalizations {
 
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
+    Locale('af'),
+    Locale('az'),
+    Locale('bs'),
     Locale('en'),
-    Locale('ka')
+    Locale('fil'),
+    Locale('hr'),
+    Locale('ka'),
+    Locale('sq'),
+    Locale('sw'),
+    Locale('zu')
   ];
 
   /// No description provided for @fuzzzyInk.
@@ -4294,8 +4310,18 @@ class _FuzzzyInkLocalizationsDelegate
   }
 
   @override
-  bool isSupported(Locale locale) =>
-      <String>['en', 'ka'].contains(locale.languageCode);
+  bool isSupported(Locale locale) => <String>[
+        'af',
+        'az',
+        'bs',
+        'en',
+        'fil',
+        'hr',
+        'ka',
+        'sq',
+        'sw',
+        'zu'
+      ].contains(locale.languageCode);
 
   @override
   bool shouldReload(_FuzzzyInkLocalizationsDelegate old) => false;
@@ -4304,10 +4330,26 @@ class _FuzzzyInkLocalizationsDelegate
 FuzzzyInkLocalizations lookupFuzzzyInkLocalizations(Locale locale) {
   // Lookup logic when only language code is specified.
   switch (locale.languageCode) {
+    case 'af':
+      return FuzzzyInkLocalizationsAf();
+    case 'az':
+      return FuzzzyInkLocalizationsAz();
+    case 'bs':
+      return FuzzzyInkLocalizationsBs();
     case 'en':
       return FuzzzyInkLocalizationsEn();
+    case 'fil':
+      return FuzzzyInkLocalizationsFil();
+    case 'hr':
+      return FuzzzyInkLocalizationsHr();
     case 'ka':
       return FuzzzyInkLocalizationsKa();
+    case 'sq':
+      return FuzzzyInkLocalizationsSq();
+    case 'sw':
+      return FuzzzyInkLocalizationsSw();
+    case 'zu':
+      return FuzzzyInkLocalizationsZu();
   }
 
   throw FlutterError(

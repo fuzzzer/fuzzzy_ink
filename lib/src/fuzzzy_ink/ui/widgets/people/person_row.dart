@@ -44,7 +44,7 @@ class PersonTrustChip extends StatelessWidget {
     return ChipSwap(
       child: FuzzzyStatusChip(
         key: ValueKey(trust),
-        label: label,
+        label: label.readyForUpperCase(context),
         kind: kind,
         dot: true,
         qaId: qaId,
@@ -118,7 +118,7 @@ class PersonRow extends StatelessWidget {
             child: Row(
               children: [
                 FuzzzyAvatar(
-                  initials: initial.toUpperCase(),
+                  initials: initial.toUpperCaseFor(context),
                   size: FuzzzyAvatarSize.s44,
                 ),
                 SizedBox(width: space.m + space.xs / 2),

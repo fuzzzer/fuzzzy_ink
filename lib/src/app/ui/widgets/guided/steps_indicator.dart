@@ -58,7 +58,7 @@ class StepsIndicator extends StatelessWidget {
             ),
             SizedBox(height: space.s),
             Text(
-              text.toUpperCase(),
+              text.toUpperCaseFor(context),
               style: context.fuzzzyTextStyles.label.copyWith(
                 color: colors.inkMute,
               ),

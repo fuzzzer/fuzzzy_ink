@@ -270,8 +270,9 @@ class _PersonChoice extends StatelessWidget {
             child: Row(
               children: [
                 FuzzzyAvatar(
-                  initials:
-                      name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+                  initials: name.isEmpty
+                      ? '?'
+                      : name.characters.first.toUpperCaseFor(context),
                   size: FuzzzyAvatarSize.s44,
                 ),
                 SizedBox(width: space.m + space.xs / 2),
@@ -334,7 +335,7 @@ class _OrDivider extends StatelessWidget {
           Padding(
             padding: EdgeInsets.symmetric(horizontal: space.m),
             child: Text(
-              context.fuzzzyInkLocalizations.orDivider.toUpperCase(),
+              context.fuzzzyInkLocalizations.orDivider.toUpperCaseFor(context),
               style: context.fuzzzyTextStyles.label.copyWith(
                 color: colors.inkFaint,
               ),

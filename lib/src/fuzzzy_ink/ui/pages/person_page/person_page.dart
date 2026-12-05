@@ -298,7 +298,7 @@ class _ProvidedPersonPageState extends State<ProvidedPersonPage> {
         final trust = HomePage.trustOf(chat, listState.unverifiedChatIds);
         final initial = chat.chatName.trim().isEmpty
             ? '?'
-            : chat.chatName.trim().characters.first.toUpperCase();
+            : chat.chatName.trim().characters.first.toUpperCaseFor(context);
 
         return Scaffold(
           key: const Key('screen.person'),

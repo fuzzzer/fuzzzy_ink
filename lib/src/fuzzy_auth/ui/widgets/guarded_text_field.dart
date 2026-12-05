@@ -192,7 +192,7 @@ class _GuardedTextFieldState extends State<GuardedTextField> {
             children: [
               if (label != null) ...[
                 Text(
-                  label.toUpperCase(),
+                  label.toUpperCaseFor(context),
                   style: type.label.copyWith(color: colors.fieldLabel),
                 ),
                 SizedBox(height: space.s),

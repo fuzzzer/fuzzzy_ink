@@ -20,6 +20,10 @@ All notable changes to Fuzzzy Ink are documented here. The format follows
 - **"Needs a newer Fuzzzy Ink"**: something made by a newer version of the app says so instead of "damaged".
 - **Computer keys:** ⌘ (Mac) or Ctrl + L opens Lock, + O opens Open, + comma opens Settings, + Shift + L locks the
   app.
+- **Eight more languages** besides English and Georgian (agent translated): Afrikaans, Azerbaijani, Bosnian,
+  Filipino, Croatian, Albanian, Swahili and Zulu, with the iPhone's Face ID prompt. The app follows a phone set to
+  one of them and lists them under Language; a phone in any other language still gets English. Check pictures keep
+  their English names in these languages.
 
 ### Security
 - **My safe's own password means a new key.** Giving the safe its own password now draws a new safe key, re-locks

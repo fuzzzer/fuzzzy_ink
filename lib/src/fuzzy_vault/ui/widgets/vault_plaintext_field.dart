@@ -76,7 +76,7 @@ class _VaultPlaintextFieldState extends State<VaultPlaintextField> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          widget.label.toUpperCase(),
+          widget.label.toUpperCaseFor(context),
           style: type.label.copyWith(color: colors.fieldLabel),
         ),
         SizedBox(height: space.s),
