@@ -76,7 +76,7 @@ class LockedTextPreview extends StatelessWidget {
           children: [
             if (showLabel) ...[
               Text(
-                localizations.lockedPreviewLabel.toUpperCase(),
+                localizations.lockedPreviewLabel.toUpperCaseFor(context),
                 style: type.label.copyWith(color: colors.inkMute),
               ),
               SizedBox(height: context.fuzzzySpace.s),

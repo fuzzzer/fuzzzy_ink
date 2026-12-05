@@ -41,7 +41,7 @@ class KeyTag extends StatelessWidget {
             Flexible(
               child: Text(
                 // Georgian has no capitals: the upper-casing leaves it as is.
-                text.toUpperCase(),
+                text.toUpperCaseFor(context),
                 style: style.copyWith(color: colors.inkMute),
               ),
             ),

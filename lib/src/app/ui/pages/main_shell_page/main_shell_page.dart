@@ -159,7 +159,10 @@ class MainShellPage extends StatelessWidget {
               onChanged: (i) => _select(context, i),
               items: [
                 for (final (icon, label) in labels)
-                  FuzzzyNavItem(icon: Icon(icon), label: label),
+                  FuzzzyNavItem(
+                    icon: Icon(icon),
+                    label: label.readyForUpperCase(context),
+                  ),
               ],
             ),
           ),
@@ -243,7 +246,7 @@ class _FittingTabLabels extends StatelessWidget {
     final style = context.fuzzzyTextStyles.label;
     final direction = Directionality.of(context);
     final words = [
-      for (final label in labels) ...label.toUpperCase().split(' '),
+      for (final label in labels) ...label.toUpperCaseFor(context).split(' '),
     ];
 
     return LayoutBuilder(

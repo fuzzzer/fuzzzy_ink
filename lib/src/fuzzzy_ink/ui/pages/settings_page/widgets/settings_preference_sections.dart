@@ -257,7 +257,7 @@ class SettingsSectionLabel extends StatelessWidget {
       child: Semantics(
         header: true,
         child: Text(
-          text.toUpperCase(),
+          text.toUpperCaseFor(context),
           style: context.fuzzzyTextStyles.label.copyWith(
             color: context.fuzzzyColors.inkMute,
           ),
