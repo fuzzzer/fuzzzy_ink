@@ -7,6 +7,7 @@ import 'package:intl/intl.dart' as intl;
 
 import 'fuzzzy_ink_localizations_en.dart';
 import 'fuzzzy_ink_localizations_ka.dart';
+import 'fuzzzy_ink_localizations_sw.dart';
 
 // ignore_for_file: type=lint
 
@@ -96,7 +97,8 @@ abstract class FuzzzyInkLocalizations {
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
     Locale('en'),
-    Locale('ka')
+    Locale('ka'),
+    Locale('sw')
   ];
 
   /// No description provided for @fuzzzyInk.
@@ -4295,7 +4297,7 @@ class _FuzzzyInkLocalizationsDelegate
 
   @override
   bool isSupported(Locale locale) =>
-      <String>['en', 'ka'].contains(locale.languageCode);
+      <String>['en', 'ka', 'sw'].contains(locale.languageCode);
 
   @override
   bool shouldReload(_FuzzzyInkLocalizationsDelegate old) => false;
@@ -4308,6 +4310,8 @@ FuzzzyInkLocalizations lookupFuzzzyInkLocalizations(Locale locale) {
       return FuzzzyInkLocalizationsEn();
     case 'ka':
       return FuzzzyInkLocalizationsKa();
+    case 'sw':
+      return FuzzzyInkLocalizationsSw();
   }
 
   throw FlutterError(
