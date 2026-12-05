@@ -7,6 +7,7 @@ import 'package:intl/intl.dart' as intl;
 
 import 'fuzzzy_ink_localizations_af.dart';
 import 'fuzzzy_ink_localizations_az.dart';
+import 'fuzzzy_ink_localizations_bs.dart';
 import 'fuzzzy_ink_localizations_en.dart';
 import 'fuzzzy_ink_localizations_fil.dart';
 import 'fuzzzy_ink_localizations_hr.dart';
@@ -104,6 +105,7 @@ abstract class FuzzzyInkLocalizations {
   static const List<Locale> supportedLocales = <Locale>[
     Locale('af'),
     Locale('az'),
+    Locale('bs'),
     Locale('en'),
     Locale('fil'),
     Locale('hr'),
@@ -4311,6 +4313,7 @@ class _FuzzzyInkLocalizationsDelegate
   bool isSupported(Locale locale) => <String>[
         'af',
         'az',
+        'bs',
         'en',
         'fil',
         'hr',
@@ -4331,6 +4334,8 @@ FuzzzyInkLocalizations lookupFuzzzyInkLocalizations(Locale locale) {
       return FuzzzyInkLocalizationsAf();
     case 'az':
       return FuzzzyInkLocalizationsAz();
+    case 'bs':
+      return FuzzzyInkLocalizationsBs();
     case 'en':
       return FuzzzyInkLocalizationsEn();
     case 'fil':
