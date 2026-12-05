@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart' as intl;
 
+import 'fuzzzy_ink_localizations_af.dart';
 import 'fuzzzy_ink_localizations_az.dart';
 import 'fuzzzy_ink_localizations_en.dart';
 import 'fuzzzy_ink_localizations_fil.dart';
@@ -99,6 +100,7 @@ abstract class FuzzzyInkLocalizations {
 
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
+    Locale('af'),
     Locale('az'),
     Locale('en'),
     Locale('fil'),
@@ -4303,6 +4305,7 @@ class _FuzzzyInkLocalizationsDelegate
 
   @override
   bool isSupported(Locale locale) => <String>[
+        'af',
         'az',
         'en',
         'fil',
@@ -4318,6 +4321,8 @@ class _FuzzzyInkLocalizationsDelegate
 FuzzzyInkLocalizations lookupFuzzzyInkLocalizations(Locale locale) {
   // Lookup logic when only language code is specified.
   switch (locale.languageCode) {
+    case 'af':
+      return FuzzzyInkLocalizationsAf();
     case 'az':
       return FuzzzyInkLocalizationsAz();
     case 'en':
