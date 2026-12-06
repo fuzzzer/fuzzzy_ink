@@ -83,7 +83,7 @@ class HistoryDayLabel extends StatelessWidget {
       child: Semantics(
         header: true,
         child: Text(
-          label.toUpperCase(),
+          label.toUpperCaseFor(context),
           style: context.fuzzzyTextStyles.label.copyWith(
             color: context.fuzzzyColors.inkMute,
           ),

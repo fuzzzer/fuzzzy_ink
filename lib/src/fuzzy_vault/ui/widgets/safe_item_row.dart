@@ -186,7 +186,7 @@ class SafeField extends StatelessWidget {
         children: [
           Text(
             // Georgian has no capitals: the upper-casing leaves it as is.
-            label.toUpperCase(),
+            label.toUpperCaseFor(context),
             style: type.label.copyWith(color: colors.inkMute),
           ),
           SizedBox(height: space.xs),

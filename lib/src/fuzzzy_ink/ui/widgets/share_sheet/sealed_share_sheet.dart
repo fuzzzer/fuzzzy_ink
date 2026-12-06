@@ -411,7 +411,7 @@ class SealedQrCodePage extends StatelessWidget {
                   const InkMark(qaId: 'qr'),
                   SizedBox(height: space.m),
                   Text(
-                    label.toUpperCase(),
+                    label.toUpperCaseFor(context),
                     style: type.label.copyWith(color: colors.inkMute),
                   ),
                   SizedBox(height: space.l),
