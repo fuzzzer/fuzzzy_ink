@@ -411,6 +411,42 @@ void main() {
       await pumpGot(tester, prefill: _invite);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('notice.gotInvite.olderApp')), findsNothing);
+      expect(
+        find.byKey(const Key('notice.gotInvite.notProtected')),
+        findsNothing,
+      );
+    });
+
+    testWidgets(
+        'an invite from an app without quantum protection says the chat '
+        'starts without it and turns it on later; accepting still works',
+        (tester) async {
+      when(() => cubit.checkInvitation(any()))
+          .thenAnswer((_) async => InvitationCheck.goodNotProtected);
+      await pumpGot(tester, prefill: _invite);
+      await tester.pumpAndSettle();
+      expect(find.text('Who sent it?'), findsOneWidget);
+      expect(
+        find.byKey(const Key('notice.gotInvite.notProtected')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('notice.gotInvite.olderApp')), findsNothing);
+      expect(
+        find.text(
+          'This invite is from an older Fuzzzy Ink. You start without '
+          'quantum protection; it turns on by itself once they update.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a much older invite shows both notes', (tester) async {
+      when(() => cubit.checkInvitation(any()))
+          .thenAnswer((_) async => InvitationCheck.goodFromOlderApp);
+      await pumpGot(tester, prefill: _invite);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('notice.gotInvite.olderApp')), findsOne);
+      expect(find.byKey(const Key('notice.gotInvite.notProtected')), findsOne);
     });
 
     for (final (check, title) in [

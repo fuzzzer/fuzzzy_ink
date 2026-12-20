@@ -271,6 +271,8 @@ void main() {
           .thenReturn(const CryptoCoreSuccess(_chatId));
       when(() => mockService.invitationCarriesPictures(any()))
           .thenReturn(const CryptoCoreSuccess(true));
+      when(() => mockService.invitationIsProtected(any()))
+          .thenReturn(const CryptoCoreSuccess(true));
       when(() => mockService.deleteChat(_chatId))
           .thenAnswer((_) async => const CryptoCoreSuccess(null));
     });
@@ -294,6 +296,24 @@ void main() {
           await build().checkInvitation('Fuzz/inv'),
           InvitationCheck.goodFromOlderApp,
         );
+      });
+
+      test(
+          'an invite from an older Fuzzzy Ink without quantum protection '
+          'says so', () async {
+        when(() => mockService.invitationIsProtected('Fuzz/inv'))
+            .thenReturn(const CryptoCoreSuccess(false));
+        expect(
+          await build().checkInvitation('Fuzz/inv'),
+          InvitationCheck.goodNotProtected,
+        );
+      });
+
+      test('an invite whose protection cannot be read is still good', () async {
+        when(() => mockService.invitationIsProtected('Fuzz/inv')).thenReturn(
+          const CryptoCoreFailure(CryptoCoreFailureType.unsupportedFormat),
+        );
+        expect(await build().checkInvitation('Fuzz/inv'), InvitationCheck.good);
       });
 
       test('an invite this phone made is its own', () async {

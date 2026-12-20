@@ -38,9 +38,15 @@ enum InvitationCheck {
   /// A good invite from someone new.
   good,
 
-  /// A good invite from someone new, made by an older Fuzzzy Ink: no
-  /// pictures for that chat, only the full number can check it.
+  /// A good invite from someone new, made by a much older Fuzzzy Ink: no
+  /// pictures for that chat, only the full number can check it; and no
+  /// quantum protection until they update.
   goodFromOlderApp,
+
+  /// A good invite from someone new, made by an older Fuzzzy Ink without
+  /// quantum protection: the chat starts without it and turns it on by
+  /// itself once they update (PQ_LAYER.md §14).
+  goodNotProtected,
 
   /// Cut off, changed or not an invite.
   damaged,

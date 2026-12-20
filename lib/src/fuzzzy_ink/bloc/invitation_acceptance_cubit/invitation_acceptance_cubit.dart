@@ -135,8 +135,13 @@ class InvitationAcceptanceCubit extends Cubit<InvitationAcceptanceState> {
     if (existingChat == null) {
       final picturesRes =
           cryptoCoreService.invitationCarriesPictures(invitationContent);
-      return picturesRes is CryptoCoreSuccess<bool> && !picturesRes.data
-          ? InvitationCheck.goodFromOlderApp
+      if (picturesRes is CryptoCoreSuccess<bool> && !picturesRes.data) {
+        return InvitationCheck.goodFromOlderApp;
+      }
+      final protectedRes =
+          cryptoCoreService.invitationIsProtected(invitationContent);
+      return protectedRes is CryptoCoreSuccess<bool> && !protectedRes.data
+          ? InvitationCheck.goodNotProtected
           : InvitationCheck.good;
     }
     return existingChat.didAcceptInvitation

@@ -50,6 +50,7 @@ class _ProvidedInvitationAcceptancePageState
 
   /// The invite carries no pictures commitment (an older Fuzzzy Ink).
   bool _fromOlderApp = false;
+  bool _notProtected = false;
 
   /// Why the last invite cannot be used.
   InvitationCheck? _problem;
@@ -92,9 +93,11 @@ class _ProvidedInvitationAcceptancePageState
     setState(() {
       _isReading = false;
       if (check == InvitationCheck.good ||
-          check == InvitationCheck.goodFromOlderApp) {
+          check == InvitationCheck.goodFromOlderApp ||
+          check == InvitationCheck.goodNotProtected) {
         _invitation = invitation;
         _fromOlderApp = check == InvitationCheck.goodFromOlderApp;
+        _notProtected = check != InvitationCheck.good;
         _problem = null;
       } else {
         _problem = check;
@@ -290,6 +293,14 @@ class _ProvidedInvitationAcceptancePageState
             qaId: 'gotInvite.olderApp',
           ),
         ],
+        if (_notProtected) ...[
+          SizedBox(height: space.s),
+          InkNotice(
+            kind: InkNoticeKind.warning,
+            text: localizations.gotInviteNotProtected,
+            qaId: 'gotInvite.notProtected',
+          ),
+        ],
         SizedBox(height: space.l),
         Semantics(
           header: true,
@@ -340,7 +351,8 @@ class _ProblemNotice extends StatelessWidget {
         ),
       InvitationCheck.damaged ||
       InvitationCheck.good ||
-      InvitationCheck.goodFromOlderApp =>
+      InvitationCheck.goodFromOlderApp ||
+      InvitationCheck.goodNotProtected =>
         (
           localizations.gotDamagedTitle,
           localizations.gotDamagedLine,
