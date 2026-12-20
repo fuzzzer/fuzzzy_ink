@@ -17,6 +17,11 @@ chacha20poly1305 = { version = "=0.11.0", features = ["zeroize"] }
 aead-stream = { version = "=0.6.0", features = ["alloc"] }
 argon2 = { version = "=0.6.0", features = ["zeroize"] }
 sha2 = "0.11"
+# Post-quantum layer (documents/security/PQ_LAYER.md §2): ML-KEM-768 only, formally verified
+# portable/NEON/AVX2 code; no `std`, `rand`, `kyber` or other parameter sets.
+libcrux-ml-kem = { version = "=0.0.13", default-features = false, features = ["mlkem768"] }
+# HKDF-SHA-512 for the outer key schedule (PQ_LAYER.md §4.2); already in the lock via vodozemac.
+hkdf = "=0.13.0"
 zeroize = { version = "1.9", features = ["zeroize_derive"] }
 getrandom = { version = "0.4", features = ["sys_rng"] }
 subtle = "2.6"
