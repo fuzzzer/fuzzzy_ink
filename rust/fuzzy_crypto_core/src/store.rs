@@ -352,7 +352,11 @@ fn open_state(store_key: &[u8; 32], chat_id: &str, file: &[u8]) -> Result<ChatSt
         LEGACY_STATE_FORMAT_VERSION => migrate_legacy_state(&mut state)?,
         STATE_FORMAT_VERSION => {
             let has_session = state.session.is_some();
-            state.pq()?.check(state.role, has_session)?;
+            state
+                .pq
+                .as_ref()
+                .ok_or(CoreError::Corrupt)?
+                .check(state.role, has_session)?;
         }
         _ => return Err(CoreError::UnsupportedFormat),
     }
