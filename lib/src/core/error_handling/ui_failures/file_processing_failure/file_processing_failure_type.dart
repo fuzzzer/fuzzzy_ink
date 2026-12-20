@@ -17,6 +17,10 @@ enum FileProcessingFailureType {
 
   /// Made by a newer Fuzzzy Ink.
   newerApp,
+
+  /// Locked without quantum protection in a chat that accepts only
+  /// protected files now: refused, nothing spent.
+  unprotected,
   unknown;
 
   String toUiMessage(
@@ -37,6 +41,7 @@ enum FileProcessingFailureType {
         localizations.fileCannotBeOpenedAskToResend,
       FileProcessingFailureType.cancelled => localizations.fileCancelled,
       FileProcessingFailureType.newerApp => localizations.openErrorNewerTitle,
+      FileProcessingFailureType.unprotected => localizations.fileUnprotected,
       FileProcessingFailureType.unknown =>
         customUnknownMessage ?? localizations.unknownError,
     };

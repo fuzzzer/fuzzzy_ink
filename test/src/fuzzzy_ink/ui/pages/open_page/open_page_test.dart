@@ -465,6 +465,16 @@ void main() {
         "It can't open on this phone now. Ask them to send it again.",
         'Back',
       ),
+      // A classical message where only protected ones open now
+      // (PQ_LAYER.md §7.4): refused, said plainly, back to the person.
+      (
+        OpenProblem.unprotected,
+        _nino,
+        'Not quantum-protected',
+        'Messages with Nino are quantum-protected now, so this one '
+            "wasn't opened. Ask Nino to lock it again.",
+        'Go to Nino',
+      ),
     ];
 
     for (final (problem, chat, title, line, button) in cases) {

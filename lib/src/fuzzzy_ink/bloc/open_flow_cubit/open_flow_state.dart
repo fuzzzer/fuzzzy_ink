@@ -69,6 +69,10 @@ enum OpenProblem {
 
   /// A file whose message is spent but did not open: only a resend helps.
   askResend,
+
+  /// Locked without quantum protection in a chat that accepts only
+  /// protected messages now: refused, nothing spent.
+  unprotected,
   failed,
 }
 

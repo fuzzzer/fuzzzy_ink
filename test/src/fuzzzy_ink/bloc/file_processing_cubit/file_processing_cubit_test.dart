@@ -710,6 +710,11 @@ void main() {
         CryptoCoreFailureType.unsupportedFormat,
         FileProcessingFailureType.corrupt
       ),
+      // A classical file where only protected ones open (PQ_LAYER.md §7.4).
+      (
+        CryptoCoreFailureType.unprotected,
+        FileProcessingFailureType.unprotected
+      ),
       (CryptoCoreFailureType.io, FileProcessingFailureType.unknown),
     ]) {
       blocTest<FileProcessingCubit<FileDecryptionOption>, FileProcessingState>(

@@ -1,5 +1,5 @@
+import 'package:fuzzzy_ink/lib.dart';
 import 'package:isar_community/isar.dart';
-import '../storage_models/storage_models.dart';
 
 class MessageDataLocalDataSource {
   final Isar isar;
@@ -34,6 +34,19 @@ class MessageDataLocalDataSource {
         .offset(offset)
         .limit(pageSize)
         .findAll();
+  }
+
+  /// The first received text row that holds [encryptedMessage] (the blob
+  /// without `Fuzz/`), or `null`.
+  Future<StoredMessageData?> findReceivedTextRow(String encryptedMessage) {
+    return isar.storedMessageDatas
+        .filter()
+        .encryptedMessageEqualTo(encryptedMessage)
+        .and()
+        .isSentEqualTo(false)
+        .and()
+        .messageTypeEqualTo(MessageType.text.name)
+        .findFirst();
   }
 
   Future<int> updateMessage(StoredMessageData messageData) async {

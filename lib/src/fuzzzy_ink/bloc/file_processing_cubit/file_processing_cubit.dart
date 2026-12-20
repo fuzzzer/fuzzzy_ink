@@ -375,6 +375,8 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
       CryptoCoreFailureType.wrongChat => FileProcessingFailureType.wrongChat,
       CryptoCoreFailureType.tooOld => FileProcessingFailureType.tooOld,
       CryptoCoreFailureType.newerVersion => FileProcessingFailureType.newerApp,
+      CryptoCoreFailureType.unprotected =>
+        FileProcessingFailureType.unprotected,
       CryptoCoreFailureType.corrupt ||
       CryptoCoreFailureType.unsupportedFormat =>
         FileProcessingFailureType.corrupt,

@@ -87,7 +87,9 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
     if (peek.kind != CryptoCorePeekKind.message) {
       return _problem(OpenProblem.damaged);
     }
-    if (chatId == null) return _problem(OpenProblem.notFromYourPeople);
+    if (chatId == null) {
+      return _alreadyOpenedOr(blob, OpenProblem.notFromYourPeople);
+    }
     final chat = await chatRepository.getChatById(chatId);
     if (chat == null || chat.setupStatus != ChatSetupStatus.connected) {
       return _problem(OpenProblem.notFromYourPeople);
@@ -230,8 +232,9 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
             ? _leave(OpenRouteSecondReply(chat))
             : _problem(OpenProblem.damaged);
       case CryptoCorePeekKind.message:
-        if (chatId == null || text == null) {
-          return _problem(OpenProblem.damaged);
+        if (text == null) return _problem(OpenProblem.damaged);
+        if (chatId == null) {
+          return _alreadyOpenedOr(text, OpenProblem.damaged);
         }
         if (arrived) {
           final chat = await chatRepository.getChatById(chatId);
@@ -264,6 +267,18 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
     }
   }
 
+  /// A message the core could not place: a protected message that was
+  /// already opened names no chat any more (its key is gone, `PQ_LAYER.md`
+  /// §9.6), so this phone's own history says whether it was opened here.
+  /// Anything else is [otherwise].
+  Future<void> _alreadyOpenedOr(String blob, OpenProblem otherwise) async {
+    final chatId = await messageDataRepository.chatIdOfOpenedMessage(blob);
+    final chat =
+        chatId == null ? null : await chatRepository.getChatById(chatId);
+    if (chat == null) return _problem(otherwise);
+    return _problem(OpenProblem.alreadyOpened, chat: chat);
+  }
+
   /// A message for a known chat: opened on its session (the ratchet moves on
   /// and the core saves it), then sealed into the person's history before it
   /// is shown, so a crash in between cannot lose it.
@@ -284,6 +299,7 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
           CryptoCoreFailureType.replay => OpenProblem.alreadyOpened,
           CryptoCoreFailureType.tooOld => OpenProblem.tooOld,
           CryptoCoreFailureType.newerVersion => OpenProblem.newerApp,
+          CryptoCoreFailureType.unprotected => OpenProblem.unprotected,
           CryptoCoreFailureType.storeLocked ||
           CryptoCoreFailureType.io ||
           CryptoCoreFailureType.internal =>
@@ -410,6 +426,7 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
       FileProcessingFailureType.tooOld => OpenProblem.tooOld,
       FileProcessingFailureType.stillArriving => OpenProblem.stillArriving,
       FileProcessingFailureType.newerApp => OpenProblem.newerApp,
+      FileProcessingFailureType.unprotected => OpenProblem.unprotected,
       FileProcessingFailureType.cannotOpenAskResend ||
       FileProcessingFailureType.cancelled =>
         OpenProblem.askResend,

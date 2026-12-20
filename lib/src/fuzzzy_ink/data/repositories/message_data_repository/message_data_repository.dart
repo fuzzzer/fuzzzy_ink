@@ -47,6 +47,20 @@ class MessageDataRepository {
     return id;
   }
 
+  /// The chat a pasted message [blob] was already opened in, from this
+  /// phone's own history (which keeps the text of every opened blob), or
+  /// `null`. The core cannot say it for a protected message once its key is
+  /// gone (`PQ_LAYER.md` §9.6).
+  Future<String?> chatIdOfOpenedMessage(String blob) async {
+    var compact = blob.replaceAll(RegExp(r'\s'), '');
+    if (compact.startsWith(fuzzIdentificator)) {
+      compact = compact.substring(fuzzIdentificator.length);
+    }
+    if (compact.isEmpty) return null;
+    final row = await localDataSource.findReceivedTextRow(compact);
+    return row?.chatId;
+  }
+
   Future<List<MessageData>> getMessagesForChat(String chatId) async {
     final storedMessages = await localDataSource.getMessagesForChat(chatId);
     return Future.wait(storedMessages.map(_openStored));

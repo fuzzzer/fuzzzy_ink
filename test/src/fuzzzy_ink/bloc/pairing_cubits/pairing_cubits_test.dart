@@ -624,6 +624,11 @@ void main() {
         CryptoCoreFailureType.corrupt,
         ChatCreationFailureType.invalidAcceptance
       ),
+      // An unprotected reply to a protected invite (PQ_LAYER.md §6).
+      (
+        CryptoCoreFailureType.unprotected,
+        ChatCreationFailureType.invalidAcceptance
+      ),
       (CryptoCoreFailureType.storeLocked, ChatCreationFailureType.unknown),
       (CryptoCoreFailureType.unknownChat, ChatCreationFailureType.unknown),
     ]) {

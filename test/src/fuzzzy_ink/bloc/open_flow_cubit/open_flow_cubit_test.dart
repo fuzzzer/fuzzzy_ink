@@ -65,6 +65,8 @@ void main() {
     added = StreamController<NewMessageAdded>.broadcast();
     dir = Directory.systemTemp.createTempSync('open_flow_');
     when(() => messages.newMessageUpdates).thenAnswer((_) => added.stream);
+    when(() => messages.chatIdOfOpenedMessage(any()))
+        .thenAnswer((_) async => null);
     when(() => queue.state).thenReturn(const FileProcessingState());
     when(() => chats.getAllChats()).thenAnswer((_) async => [_nino, _mom]);
     when(() => chats.getChatById(_ninoId)).thenAnswer((_) async => _nino);
@@ -143,6 +145,7 @@ void main() {
       (CryptoCoreFailureType.replay, OpenProblem.alreadyOpened),
       (CryptoCoreFailureType.tooOld, OpenProblem.tooOld),
       (CryptoCoreFailureType.newerVersion, OpenProblem.newerApp),
+      (CryptoCoreFailureType.unprotected, OpenProblem.unprotected),
       (CryptoCoreFailureType.corrupt, OpenProblem.damaged),
       (CryptoCoreFailureType.wrongChat, OpenProblem.damaged),
       (CryptoCoreFailureType.storeLocked, OpenProblem.failed),
@@ -165,6 +168,25 @@ void main() {
       });
     }
 
+    test(
+        'a protected one opened before: the core names no chat, this '
+        "phone's history does (PQ_LAYER.md §9.6)", () async {
+      peekAnswers(const CryptoCorePeek(kind: CryptoCorePeekKind.message));
+      when(() => messages.chatIdOfOpenedMessage('Fuzz/BwEC'))
+          .thenAnswer((_) async => _ninoId);
+      final cubit = build();
+      await cubit.open(const OpenPastedText('Fuzz/BwEC'));
+      expect(cubit.state.problem, OpenProblem.alreadyOpened);
+      expect(cubit.state.chat, _nino);
+      verifyNever(
+        () => crypto.decryptText(
+          chatId: any(named: 'chatId'),
+          blob: any(named: 'blob'),
+        ),
+      );
+      await cubit.close();
+    });
+
     test('one from none of your people cannot be opened', () async {
       peekAnswers(const CryptoCorePeek(kind: CryptoCorePeekKind.message));
       final cubit = build();
@@ -181,6 +203,17 @@ void main() {
   });
 
   group('a message link (security review 2026-10-26)', () {
+    test('an already opened protected one says "Already opened"', () async {
+      peekAnswers(const CryptoCorePeek(kind: CryptoCorePeekKind.message));
+      when(() => messages.chatIdOfOpenedMessage('Fuzz/BwEC'))
+          .thenAnswer((_) async => _ninoId);
+      final cubit = build();
+      await cubit.open(const OpenMessageLink(encryptedMessage: 'BwEC'));
+      expect(cubit.state.problem, OpenProblem.alreadyOpened);
+      expect(cubit.state.chat, _nino);
+      await cubit.close();
+    });
+
     test('for someone not on this phone is "Not from your people"', () async {
       peekAnswers(const CryptoCorePeek(kind: CryptoCorePeekKind.message));
       final cubit = build();
@@ -622,6 +655,11 @@ void main() {
         FileProcessingStatus.failed,
         FileProcessingFailureType.cannotOpenAskResend,
         OpenProblem.askResend,
+      ),
+      (
+        FileProcessingStatus.failed,
+        FileProcessingFailureType.unprotected,
+        OpenProblem.unprotected,
       ),
       (FileProcessingStatus.canceled, null, OpenProblem.askResend),
     ]) {

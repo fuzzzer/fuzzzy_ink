@@ -58,12 +58,17 @@ class OpenProblemView extends StatelessWidget {
           l.openErrorResendTitle,
           l.openErrorResendLine,
         ),
+      OpenProblem.unprotected => (
+          l.openErrorUnprotectedTitle,
+          l.openErrorUnprotectedLine(name),
+        ),
       OpenProblem.failed => (l.openErrorDamagedTitle, l.openFailed),
     };
 
     final goesToPerson = chat != null &&
         (problem == OpenProblem.alreadyOpened ||
             problem == OpenProblem.tooOld ||
+            problem == OpenProblem.unprotected ||
             problem == OpenProblem.alreadyConnected);
 
     final FuzzzyButton button;
