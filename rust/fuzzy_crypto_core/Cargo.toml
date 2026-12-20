@@ -9,7 +9,10 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
 flutter_rust_bridge = "=2.13.0"
-vodozemac = { version = "=0.10.0", default-features = false }
+# `precomputed-tables`: vodozemac 0.11 made curve25519-dalek's base-point tables its own
+# default feature; 0.10 got them through the dalek crates' defaults. Keep them: keygen and
+# Ed25519 signing are ~2-3x slower without (PROTOCOL.md §15). `libolm-compat` stays off.
+vodozemac = { version = "=0.11.2", default-features = false, features = ["precomputed-tables"] }
 chacha20poly1305 = { version = "=0.11.0", features = ["zeroize"] }
 aead-stream = { version = "=0.6.0", features = ["alloc"] }
 argon2 = { version = "=0.6.0", features = ["zeroize"] }

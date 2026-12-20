@@ -2,9 +2,9 @@
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
   "version": 1,
-  "serialNumber": "urn:uuid:c49b72ef-76e3-4ed5-9d43-f97998bc7ed3",
+  "serialNumber": "urn:uuid:404ccd0f-a532-4352-997a-168b312728c5",
   "metadata": {
-    "timestamp": "2026-10-25T20:54:29.476197000Z",
+    "timestamp": "2026-12-20T21:36:40.835609000Z",
     "tools": [
       {
         "vendor": "CycloneDX",
@@ -131,37 +131,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#aead@0.5.2",
-      "author": "RustCrypto Developers",
-      "name": "aead",
-      "version": "0.5.2",
-      "description": "Traits for Authenticated Encryption with Associated Data (AEAD) algorithms, such as AES-GCM as ChaCha20Poly1305, which provide a high-level API ",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "d122413f284cf2d62fb1b7db97e02edb8cda96d769b16e443a4f6195e35662b0"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/aead@0.5.2",
-      "externalReferences": [
-        {
-          "type": "documentation",
-          "url": "https://docs.rs/aead"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/RustCrypto/traits"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#aead@0.6.1",
       "author": "RustCrypto Developers",
       "name": "aead",
@@ -193,16 +162,16 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#aes@0.8.4",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#aes@0.9.4",
       "author": "RustCrypto Developers",
       "name": "aes",
-      "version": "0.8.4",
+      "version": "0.9.4",
       "description": "Pure Rust implementation of the Advanced Encryption Standard (a.k.a. Rijndael)",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "b169f7a6d4742236a0a00c541b845991d0ac43e546831af1249753ab4c3aa3a0"
+          "content": "fc0fc36d7440d015b45468ba08a21e80e056ebbd014c611c6298bb7503e04bd1"
         }
       ],
       "licenses": [
@@ -210,7 +179,7 @@
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/aes@0.8.4",
+      "purl": "pkg:cargo/aes@0.9.4",
       "externalReferences": [
         {
           "type": "documentation",
@@ -513,6 +482,41 @@
     },
     {
       "type": "library",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#base16ct@1.0.0",
+      "author": "RustCrypto Developers",
+      "name": "base16ct",
+      "version": "1.0.0",
+      "description": "Pure Rust implementation of Base16 a.k.a hexadecimal (RFC 4648) which avoids any usages of data-dependent branches/LUTs and thereby provides portable \"best effort\" constant-time operation and embedded-friendly no_std support ",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "fd307490d624467aa6f74b0eabb77633d1f758a7b25f12bceb0b22e08d9726f6"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "Apache-2.0 OR MIT"
+        }
+      ],
+      "purl": "pkg:cargo/base16ct@1.0.0",
+      "externalReferences": [
+        {
+          "type": "documentation",
+          "url": "https://docs.rs/base16ct"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/RustCrypto/formats/tree/master/base16ct"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/RustCrypto/formats"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#base64@0.22.1",
       "author": "Marshall Pierce <marshall@mpierce.org>",
       "name": "base64",
@@ -531,6 +535,37 @@
         }
       ],
       "purl": "pkg:cargo/base64@0.22.1",
+      "externalReferences": [
+        {
+          "type": "documentation",
+          "url": "https://docs.rs/base64"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/marshallpierce/rust-base64"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#base64@0.23.1",
+      "author": "Marshall Pierce <marshall@mpierce.org>",
+      "name": "base64",
+      "version": "0.23.1",
+      "description": "encodes and decodes base64 as bytes or utf8",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT OR Apache-2.0"
+        }
+      ],
+      "purl": "pkg:cargo/base64@0.23.1",
       "externalReferences": [
         {
           "type": "documentation",
@@ -707,16 +742,16 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#block-padding@0.3.3",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#block-padding@0.4.2",
       "author": "RustCrypto Developers",
       "name": "block-padding",
-      "version": "0.3.3",
+      "version": "0.4.2",
       "description": "Padding and unpadding of messages divided into blocks.",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "a8894febbff9f758034a5b8e12d87918f56dfc64a8e1fe757d65e29041538d93"
+          "content": "710f1dd022ef4e93f8a438b4ba958de7f64308434fa6a87104481645cc30068b"
         }
       ],
       "licenses": [
@@ -724,7 +759,7 @@
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/block-padding@0.3.3",
+      "purl": "pkg:cargo/block-padding@0.4.2",
       "externalReferences": [
         {
           "type": "documentation",
@@ -893,16 +928,16 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#cbc@0.1.2",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#cbc@0.2.1",
       "author": "RustCrypto Developers",
       "name": "cbc",
-      "version": "0.1.2",
+      "version": "0.2.1",
       "description": "Cipher Block Chaining (CBC) block cipher mode of operation",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "26b52a9543ae338f279b96b0b9fed9c8093744685043739079ce85cd58f289a6"
+          "content": "ce2dc9ee5f88d11e0beb842c88b33c8a5cf0d1329c4b19494af42b07dbfe8896"
         }
       ],
       "licenses": [
@@ -910,7 +945,7 @@
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/cbc@0.1.2",
+      "purl": "pkg:cargo/cbc@0.2.1",
       "externalReferences": [
         {
           "type": "documentation",
@@ -1016,68 +1051,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#chacha20@0.9.1",
-      "author": "RustCrypto Developers",
-      "name": "chacha20",
-      "version": "0.9.1",
-      "description": "The ChaCha20 stream cipher (RFC 8439) implemented in pure Rust using traits from the RustCrypto `cipher` crate, with optional architecture-specific hardware acceleration (AVX2, SSE2). Additionally provides the ChaCha8, ChaCha12, XChaCha20, XChaCha12 and XChaCha8 stream ciphers, and also optional rand_core-compatible RNGs based on those ciphers. ",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "c3613f74bd2eac03dad61bd53dbe620703d4371614fe0bc3b9f04dd36fe4e818"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "Apache-2.0 OR MIT"
-        }
-      ],
-      "purl": "pkg:cargo/chacha20@0.9.1",
-      "externalReferences": [
-        {
-          "type": "documentation",
-          "url": "https://docs.rs/chacha20"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/RustCrypto/stream-ciphers"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#chacha20poly1305@0.10.1",
-      "author": "RustCrypto Developers",
-      "name": "chacha20poly1305",
-      "version": "0.10.1",
-      "description": "Pure Rust implementation of the ChaCha20Poly1305 Authenticated Encryption with Additional Data Cipher (RFC 8439) with optional architecture-specific hardware acceleration. Also contains implementations of the XChaCha20Poly1305 extended nonce variant of ChaCha20Poly1305, and the reduced-round ChaCha8Poly1305 and ChaCha12Poly1305 lightweight variants. ",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "10cd79432192d1c0f4e1a0fef9527696cc039165d729fb41b3f4f4f354c2dc35"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "Apache-2.0 OR MIT"
-        }
-      ],
-      "purl": "pkg:cargo/chacha20poly1305@0.10.1",
-      "externalReferences": [
-        {
-          "type": "documentation",
-          "url": "https://docs.rs/chacha20poly1305"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/RustCrypto/AEADs/tree/master/chacha20poly1305"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#chacha20poly1305@0.11.0",
       "author": "RustCrypto Developers",
       "name": "chacha20poly1305",
@@ -1108,37 +1081,6 @@
         {
           "type": "vcs",
           "url": "https://github.com/RustCrypto/AEADs"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#cipher@0.4.4",
-      "author": "RustCrypto Developers",
-      "name": "cipher",
-      "version": "0.4.4",
-      "description": "Traits for describing block ciphers and stream ciphers",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "773f3b9af64447d2ce9850330c473515014aa235e6a783b02db81ff39e4a3dad"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/cipher@0.4.4",
-      "externalReferences": [
-        {
-          "type": "documentation",
-          "url": "https://docs.rs/cipher"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/RustCrypto/traits"
         }
       ]
     },
@@ -1268,47 +1210,16 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#const-oid@0.9.6",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#cpubits@0.1.1",
       "author": "RustCrypto Developers",
-      "name": "const-oid",
-      "version": "0.9.6",
-      "description": "Const-friendly implementation of the ISO/IEC Object Identifier (OID) standard as defined in ITU X.660, with support for BER/DER encoding/decoding as well as heapless no_std (i.e. embedded) support ",
+      "name": "cpubits",
+      "version": "0.1.1",
+      "description": "Compile-time detection heuristics for the optimal word size to use for the target CPU, which in some cases may differ from its address size a.k.a. `target_pointer_width`. Implemented as `macro_rules!` ",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "c2459377285ad874054d797f3ccebf984978aa39129f6eafde5cdc8315b612f8"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "Apache-2.0 OR MIT"
-        }
-      ],
-      "purl": "pkg:cargo/const-oid@0.9.6",
-      "externalReferences": [
-        {
-          "type": "documentation",
-          "url": "https://docs.rs/const-oid"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/RustCrypto/formats/tree/master/const-oid"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#cpufeatures@0.2.17",
-      "author": "RustCrypto Developers",
-      "name": "cpufeatures",
-      "version": "0.2.17",
-      "description": "Lightweight runtime CPU feature detection for aarch64, loongarch64, and x86/x86_64 targets,  with no_std support and support for mobile targets including Android and iOS ",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "59ed5838eebb26a2bb2e58f6d5b5316989ae9d08bab10e0e6d103e656d1b0280"
+          "content": "15b85f9c39137c3a891689859392b1bd49812121d0d61c9caf00d46ed5ce06ae"
         }
       ],
       "licenses": [
@@ -1316,11 +1227,11 @@
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/cpufeatures@0.2.17",
+      "purl": "pkg:cargo/cpubits@0.1.1",
       "externalReferences": [
         {
           "type": "documentation",
-          "url": "https://docs.rs/cpufeatures"
+          "url": "https://docs.rs/cpubits"
         },
         {
           "type": "vcs",
@@ -1488,16 +1399,16 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#curve25519-dalek@4.1.3",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#curve25519-dalek@5.1.0",
       "author": "Isis Lovecruft <isis@patternsinthevoid.net>, Henry de Valence <hdevalence@hdevalence.ca>",
       "name": "curve25519-dalek",
-      "version": "4.1.3",
+      "version": "5.1.0",
       "description": "A pure-Rust implementation of group operations on ristretto255 and Curve25519",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "97fb8b7c4503de7d6ae7b42ab72a5a59857b4c937ec27a3d4539dba95b5ab2be"
+          "content": "94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f"
         }
       ],
       "licenses": [
@@ -1505,7 +1416,7 @@
           "expression": "BSD-3-Clause"
         }
       ],
-      "purl": "pkg:cargo/curve25519-dalek@4.1.3",
+      "purl": "pkg:cargo/curve25519-dalek@5.1.0",
       "externalReferences": [
         {
           "type": "documentation",
@@ -1612,33 +1523,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#der@0.7.10",
-      "author": "RustCrypto Developers",
-      "name": "der",
-      "version": "0.7.10",
-      "description": "Pure Rust embedded-friendly implementation of the Distinguished Encoding Rules (DER) for Abstract Syntax Notation One (ASN.1) as described in ITU X.690 with full support for heapless no_std targets ",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "e7c1832837b905bbfb5101e07cc24c8deddf52f93225eee6ead5f4d63d53ddcb"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "Apache-2.0 OR MIT"
-        }
-      ],
-      "purl": "pkg:cargo/der@0.7.10",
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/RustCrypto/formats/tree/master/der"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#digest@0.10.7",
       "author": "RustCrypto Developers",
       "name": "digest",
@@ -1701,16 +1585,16 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#ed25519-dalek@2.2.0",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#ed25519-dalek@3.0.0",
       "author": "isis lovecruft <isis@patternsinthevoid.net>, Tony Arcieri <bascule@gmail.com>, Michael Rosenberg <michael@mrosenberg.pub>",
       "name": "ed25519-dalek",
-      "version": "2.2.0",
+      "version": "3.0.0",
       "description": "Fast and efficient ed25519 EdDSA key generations, signing, and verification in pure Rust.",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "70e796c081cee67dc755e1a36a0a172b897fab85fc3f6bc48307991f64e4eca9"
+          "content": "6ebaa1a2bf1290ab3bfe5a7b771d050ebffab2711c19a81691c683a5144a25de"
         }
       ],
       "licenses": [
@@ -1718,7 +1602,7 @@
           "expression": "BSD-3-Clause"
         }
       ],
-      "purl": "pkg:cargo/ed25519-dalek@2.2.0",
+      "purl": "pkg:cargo/ed25519-dalek@3.0.0",
       "externalReferences": [
         {
           "type": "documentation",
@@ -1736,16 +1620,16 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#ed25519@2.2.3",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#ed25519@3.0.0",
       "author": "RustCrypto Developers",
       "name": "ed25519",
-      "version": "2.2.3",
+      "version": "3.0.0",
       "description": "Edwards Digital Signature Algorithm (EdDSA) over Curve25519 (as specified in RFC 8032) support library providing signature type definitions and PKCS#8 private key decoding/encoding support ",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "115531babc129696a58c64a4fef0a8bf9e9698629fb97e9e40767d235cfbcd53"
+          "content": "29fcf32e6c73d1079f83ab4d782de2d81620346a5f38c6237a86a22f8368980a"
         }
       ],
       "licenses": [
@@ -1753,15 +1637,19 @@
           "expression": "Apache-2.0 OR MIT"
         }
       ],
-      "purl": "pkg:cargo/ed25519@2.2.3",
+      "purl": "pkg:cargo/ed25519@3.0.0",
       "externalReferences": [
         {
           "type": "documentation",
           "url": "https://docs.rs/ed25519"
         },
         {
-          "type": "vcs",
+          "type": "website",
           "url": "https://github.com/RustCrypto/signatures/tree/master/ed25519"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/RustCrypto/signatures"
         }
       ]
     },
@@ -1849,16 +1737,16 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#fiat-crypto@0.2.9",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#fiat-crypto@0.3.0",
       "author": "Fiat Crypto library authors <jgross@mit.edu>",
       "name": "fiat-crypto",
-      "version": "0.2.9",
+      "version": "0.3.0",
       "description": "Fiat-crypto generated Rust",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "28dea519a9695b9977216879a3ebfddf92f1c08c05d984f8996aecd6ecdc811d"
+          "content": "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
         }
       ],
       "licenses": [
@@ -1866,7 +1754,7 @@
           "expression": "MIT OR Apache-2.0 OR BSD-1-Clause"
         }
       ],
-      "purl": "pkg:cargo/fiat-crypto@0.2.9",
+      "purl": "pkg:cargo/fiat-crypto@0.3.0",
       "externalReferences": [
         {
           "type": "website",
@@ -2263,37 +2151,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#getrandom@0.2.17",
-      "author": "The Rand Project Developers",
-      "name": "getrandom",
-      "version": "0.2.17",
-      "description": "A small cross-platform library for retrieving random data from system source",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "ff2abc00be7fca6ebc474524697ae276ad847ad0a6b3faa4bcb027e9a4614ad0"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/getrandom@0.2.17",
-      "externalReferences": [
-        {
-          "type": "documentation",
-          "url": "https://docs.rs/getrandom"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/rust-random/getrandom"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#getrandom@0.4.3",
       "author": "The Rand Project Developers",
       "name": "getrandom",
@@ -2465,16 +2322,16 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#hkdf@0.12.4",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#hkdf@0.13.0",
       "author": "RustCrypto Developers",
       "name": "hkdf",
-      "version": "0.12.4",
+      "version": "0.13.0",
       "description": "HMAC-based Extract-and-Expand Key Derivation Function (HKDF)",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "7b5f8eb2ad728638ea2c7d47a21db23b7b58a72ed6a38256b8a1849f15fbbdf7"
+          "content": "4aaa26c720c68b866f2c96ef5c1264b3e6f473fe5d4ce61cd44bbe913e553018"
         }
       ],
       "licenses": [
@@ -2482,7 +2339,7 @@
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/hkdf@0.12.4",
+      "purl": "pkg:cargo/hkdf@0.13.0",
       "externalReferences": [
         {
           "type": "website",
@@ -2496,16 +2353,16 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#hmac@0.12.1",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#hmac@0.13.0",
       "author": "RustCrypto Developers",
       "name": "hmac",
-      "version": "0.12.1",
+      "version": "0.13.0",
       "description": "Generic implementation of Hash-based Message Authentication Code (HMAC)",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "6c49c37c09c17a53d937dfbb742eb3a961d65a994e6bcdcf37e7399d0cc8ab5e"
+          "content": "6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f"
         }
       ],
       "licenses": [
@@ -2513,7 +2370,7 @@
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/hmac@0.12.1",
+      "purl": "pkg:cargo/hmac@0.13.0",
       "externalReferences": [
         {
           "type": "documentation",
@@ -2522,6 +2379,37 @@
         {
           "type": "vcs",
           "url": "https://github.com/RustCrypto/MACs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#hpke@0.14.1",
+      "author": "Michael Rosenberg <michael@mrosenberg.pub>",
+      "name": "hpke",
+      "version": "0.14.1",
+      "description": "An implementation of the HPKE hybrid encryption standard (RFC 9180) in pure Rust",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a5324110b02044183df000f0bd7d2d7e61f1000631508627e77f63983b6fdffb"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT OR Apache-2.0"
+        }
+      ],
+      "purl": "pkg:cargo/hpke@0.14.1",
+      "externalReferences": [
+        {
+          "type": "documentation",
+          "url": "https://docs.rs/hpke"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/rozbb/rust-hpke"
         }
       ]
     },
@@ -2583,37 +2471,6 @@
         {
           "type": "vcs",
           "url": "https://github.com/indexmap-rs/indexmap"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#inout@0.1.4",
-      "author": "RustCrypto Developers",
-      "name": "inout",
-      "version": "0.1.4",
-      "description": "Custom reference types for code generic over in-place and buffer-to-buffer modes of operation.",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "879f10e63c20629ecabbb64a8010319738c66a5cd0c29b02d63d272b03751d01"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/inout@0.1.4",
-      "externalReferences": [
-        {
-          "type": "documentation",
-          "url": "https://docs.rs/inout"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/RustCrypto/utils"
         }
       ]
     },
@@ -3103,37 +2960,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#opaque-debug@0.3.1",
-      "author": "RustCrypto Developers",
-      "name": "opaque-debug",
-      "version": "0.3.1",
-      "description": "Macro for opaque Debug trait implementation",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/opaque-debug@0.3.1",
-      "externalReferences": [
-        {
-          "type": "documentation",
-          "url": "https://docs.rs/opaque-debug"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/RustCrypto/utils"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#oslog@0.2.0",
       "author": "Steven Joruk <steven@joruk.com>",
       "name": "oslog",
@@ -3246,15 +3072,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#pin-project-lite@0.2.17",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#pin-project-lite@0.2.19",
       "name": "pin-project-lite",
-      "version": "0.2.17",
+      "version": "0.2.19",
       "description": "A lightweight version of pin-project written with declarative macros. ",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+          "content": "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
         }
       ],
       "licenses": [
@@ -3262,69 +3088,11 @@
           "expression": "Apache-2.0 OR MIT"
         }
       ],
-      "purl": "pkg:cargo/pin-project-lite@0.2.17",
+      "purl": "pkg:cargo/pin-project-lite@0.2.19",
       "externalReferences": [
         {
           "type": "vcs",
           "url": "https://github.com/taiki-e/pin-project-lite"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#pkcs8@0.10.2",
-      "author": "RustCrypto Developers",
-      "name": "pkcs8",
-      "version": "0.10.2",
-      "description": "Pure Rust implementation of Public-Key Cryptography Standards (PKCS) #8: Private-Key Information Syntax Specification (RFC 5208), with additional support for PKCS#8v2 asymmetric key packages (RFC 5958) ",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "f950b2377845cebe5cf8b5165cb3cc1a5e0fa5cfa3e1f7f55707d8fd82e0a7b7"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "Apache-2.0 OR MIT"
-        }
-      ],
-      "purl": "pkg:cargo/pkcs8@0.10.2",
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/RustCrypto/formats/tree/master/pkcs8"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#poly1305@0.8.0",
-      "author": "RustCrypto Developers",
-      "name": "poly1305",
-      "version": "0.8.0",
-      "description": "The Poly1305 universal hash function and message authentication code",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "8159bd90725d2df49889a078b54f4f79e87f1f8a8444194cdca81d38f5393abf"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "Apache-2.0 OR MIT"
-        }
-      ],
-      "purl": "pkg:cargo/poly1305@0.8.0",
-      "externalReferences": [
-        {
-          "type": "documentation",
-          "url": "https://docs.rs/poly1305"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/RustCrypto/universal-hashes"
         }
       ]
     },
@@ -3382,33 +3150,6 @@
         {
           "type": "vcs",
           "url": "https://github.com/taiki-e/portable-atomic"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#ppv-lite86@0.2.21",
-      "author": "The CryptoCorrosion Contributors",
-      "name": "ppv-lite86",
-      "version": "0.2.21",
-      "description": "Cross-platform cryptography-oriented low-level SIMD library.",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "85eae3c4ed2f50dcfe72643da4befc30deadb458a9b590d720cde2f2b1e97da9"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/ppv-lite86@0.2.21",
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/cryptocorrosion/cryptocorrosion"
         }
       ]
     },
@@ -3591,16 +3332,16 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#rand@0.8.8",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#rand@0.10.5",
       "author": "The Rand Project Developers, The Rust Project Developers",
       "name": "rand",
-      "version": "0.8.8",
+      "version": "0.10.5",
       "description": "Random number generators and other randomness functionality. ",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "e058c7de0b26af77780c769414d6257830bb240f3c38477dbc2c16e5f54d6d4c"
+          "content": "c3c39e495a89562f371647a166266ac5e2e5e1734a9961edbf41222eab2697d7"
         }
       ],
       "licenses": [
@@ -3608,46 +3349,11 @@
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/rand@0.8.8",
+      "purl": "pkg:cargo/rand@0.10.5",
       "externalReferences": [
         {
           "type": "documentation",
           "url": "https://docs.rs/rand"
-        },
-        {
-          "type": "website",
-          "url": "https://rust-random.github.io/book"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/rust-random/rand"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#rand_chacha@0.3.1",
-      "author": "The Rand Project Developers, The Rust Project Developers, The CryptoCorrosion Contributors",
-      "name": "rand_chacha",
-      "version": "0.3.1",
-      "description": "ChaCha random number generator ",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "e6c10a63a0fa32252be49d21e7709d4d4baf8d231c2dbce1eaa8141b9b127d88"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/rand_chacha@0.3.1",
-      "externalReferences": [
-        {
-          "type": "documentation",
-          "url": "https://docs.rs/rand_chacha"
         },
         {
           "type": "website",
@@ -3691,41 +3397,6 @@
         {
           "type": "vcs",
           "url": "https://github.com/rust-random/rand_core"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#rand_core@0.6.4",
-      "author": "The Rand Project Developers, The Rust Project Developers",
-      "name": "rand_core",
-      "version": "0.6.4",
-      "description": "Core random number generator traits and tools for implementation. ",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "ec0be4795e2f6a28069bec0b5ff3e2ac9bafc99e6a9a7dc3547996c5c816922c"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/rand_core@0.6.4",
-      "externalReferences": [
-        {
-          "type": "documentation",
-          "url": "https://docs.rs/rand_core"
-        },
-        {
-          "type": "website",
-          "url": "https://rust-random.github.io/book"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/rust-random/rand"
         }
       ]
     },
@@ -4025,16 +3696,16 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.229",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.230",
       "author": "Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>",
       "name": "serde",
-      "version": "1.0.229",
+      "version": "1.0.230",
       "description": "A generic serialization/deserialization framework",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
+          "content": "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
         }
       ],
       "licenses": [
@@ -4042,7 +3713,7 @@
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/serde@1.0.229",
+      "purl": "pkg:cargo/serde@1.0.230",
       "externalReferences": [
         {
           "type": "documentation",
@@ -4091,16 +3762,16 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#serde_core@1.0.229",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#serde_core@1.0.230",
       "author": "Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>",
       "name": "serde_core",
-      "version": "1.0.229",
+      "version": "1.0.230",
       "description": "Serde traits only, with no support for derive -- use the `serde` crate instead",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"
+          "content": "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28"
         }
       ],
       "licenses": [
@@ -4108,7 +3779,7 @@
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/serde_core@1.0.229",
+      "purl": "pkg:cargo/serde_core@1.0.230",
       "externalReferences": [
         {
           "type": "documentation",
@@ -4126,16 +3797,16 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#serde_derive@1.0.229",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#serde_derive@1.0.230",
       "author": "Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>",
       "name": "serde_derive",
-      "version": "1.0.229",
+      "version": "1.0.230",
       "description": "Macros 1.1 implementation of #[derive(Serialize, Deserialize)]",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
+          "content": "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
         }
       ],
       "licenses": [
@@ -4143,7 +3814,7 @@
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/serde_derive@1.0.229",
+      "purl": "pkg:cargo/serde_derive@1.0.230",
       "externalReferences": [
         {
           "type": "documentation",
@@ -4161,16 +3832,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.151",
-      "author": "Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.157",
       "name": "serde_json",
-      "version": "1.0.151",
+      "version": "1.0.157",
       "description": "A JSON serialization file format",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "c841b55ecdae098c80dcae9cf767f6f8a0c2cdb3416bbef72181df4d0fe73f14"
+          "content": "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
         }
       ],
       "licenses": [
@@ -4178,7 +3848,7 @@
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/serde_json@1.0.151",
+      "purl": "pkg:cargo/serde_json@1.0.157",
       "externalReferences": [
         {
           "type": "documentation",
@@ -4192,47 +3862,47 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#sha2@0.10.9",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#serdect@0.4.3",
       "author": "RustCrypto Developers",
-      "name": "sha2",
-      "version": "0.10.9",
-      "description": "Pure Rust implementation of the SHA-2 hash function family including SHA-224, SHA-256, SHA-384, and SHA-512. ",
+      "name": "serdect",
+      "version": "0.4.3",
+      "description": "Constant-time serde serializer/deserializer helpers for data that potentially contains secrets (e.g. cryptographic keys) ",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283"
+          "content": "66cf8fedced2fcf12406bcb34223dffb92eaf34908ede12fed414c82b7f00b3e"
         }
       ],
       "licenses": [
         {
-          "expression": "MIT OR Apache-2.0"
+          "expression": "Apache-2.0 OR MIT"
         }
       ],
-      "purl": "pkg:cargo/sha2@0.10.9",
+      "purl": "pkg:cargo/serdect@0.4.3",
       "externalReferences": [
         {
-          "type": "documentation",
-          "url": "https://docs.rs/sha2"
+          "type": "website",
+          "url": "https://github.com/RustCrypto/formats/tree/master/serdect"
         },
         {
           "type": "vcs",
-          "url": "https://github.com/RustCrypto/hashes"
+          "url": "https://github.com/RustCrypto/formats"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#sha2@0.11.0",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#sha2@0.11.3",
       "author": "RustCrypto Developers",
       "name": "sha2",
-      "version": "0.11.0",
+      "version": "0.11.3",
       "description": "Pure Rust implementation of the SHA-2 hash function family including SHA-224, SHA-256, SHA-384, and SHA-512. ",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "446ba717509524cb3f22f17ecc096f10f4822d76ab5c0b9822c5f9c284e825f4"
+          "content": "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
         }
       ],
       "licenses": [
@@ -4240,7 +3910,7 @@
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/sha2@0.11.0",
+      "purl": "pkg:cargo/sha2@0.11.3",
       "externalReferences": [
         {
           "type": "documentation",
@@ -4281,16 +3951,16 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#signature@2.2.0",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#signature@3.0.0",
       "author": "RustCrypto Developers",
       "name": "signature",
-      "version": "2.2.0",
+      "version": "3.0.0",
       "description": "Traits for cryptographic signature algorithms (e.g. ECDSA, Ed25519)",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "77549399552de45a898a580c1b41d445bf730df867cc44e6c0233bbc4b8329de"
+          "content": "28d567dcbaf0049cb8ac2608a76cd95ff9e4412e1899d389ee400918ca7537f5"
         }
       ],
       "licenses": [
@@ -4298,7 +3968,7 @@
           "expression": "Apache-2.0 OR MIT"
         }
       ],
-      "purl": "pkg:cargo/signature@2.2.0",
+      "purl": "pkg:cargo/signature@3.0.0",
       "externalReferences": [
         {
           "type": "documentation",
@@ -4306,7 +3976,7 @@
         },
         {
           "type": "vcs",
-          "url": "https://github.com/RustCrypto/traits/tree/master/signature"
+          "url": "https://github.com/RustCrypto/traits"
         }
       ]
     },
@@ -4365,33 +4035,6 @@
         {
           "type": "vcs",
           "url": "https://github.com/servo/rust-smallvec"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#spki@0.7.3",
-      "author": "RustCrypto Developers",
-      "name": "spki",
-      "version": "0.7.3",
-      "description": "X.509 Subject Public Key Info (RFC5280) describing public keys as well as their associated AlgorithmIdentifiers (i.e. OIDs) ",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "d91ed6c858b01f942cd56b37a94b3e0a1798290327d1236e4d9cf4eaca44d29d"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "Apache-2.0 OR MIT"
-        }
-      ],
-      "purl": "pkg:cargo/spki@0.7.3",
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/RustCrypto/formats/tree/master/spki"
         }
       ]
     },
@@ -4757,37 +4400,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#universal-hash@0.5.1",
-      "author": "RustCrypto Developers",
-      "name": "universal-hash",
-      "version": "0.5.1",
-      "description": "Traits which describe the functionality of universal hash functions (UHFs)",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "fc1de2c688dc15305988b563c3854064043356019f97a4b46276fe734c4f07ea"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/universal-hash@0.5.1",
-      "externalReferences": [
-        {
-          "type": "documentation",
-          "url": "https://docs.rs/universal-hash"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/RustCrypto/traits"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#universal-hash@0.6.1",
       "author": "RustCrypto Developers",
       "name": "universal-hash",
@@ -4850,16 +4462,16 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#vodozemac@0.10.0",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#vodozemac@0.11.2",
       "author": "Damir Jelić <poljar@termina.org.uk>, Denis Kasak <dkasak@termina.org.uk>",
       "name": "vodozemac",
-      "version": "0.10.0",
+      "version": "0.11.2",
       "description": "A Rust implementation of Olm and Megolm",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "b98bf83c0992966775b8012f194b07b44928996163e5a05b741b43891571ae5b"
+          "content": "cafdb6875115a436251b280d741286a9cec7fc4daab0588ea26481dd8e2bab2f"
         }
       ],
       "licenses": [
@@ -4867,42 +4479,11 @@
           "expression": "Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/vodozemac@0.10.0",
+      "purl": "pkg:cargo/vodozemac@0.11.2",
       "externalReferences": [
         {
           "type": "vcs",
           "url": "https://github.com/matrix-org/vodozemac"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#wasi@0.11.1+wasi-snapshot-preview1",
-      "author": "The Cranelift Project Developers",
-      "name": "wasi",
-      "version": "0.11.1+wasi-snapshot-preview1",
-      "description": "Experimental WASI API bindings for Rust",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"
-        }
-      ],
-      "purl": "pkg:cargo/wasi@0.11.1+wasi-snapshot-preview1",
-      "externalReferences": [
-        {
-          "type": "documentation",
-          "url": "https://docs.rs/wasi"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/bytecodealliance/wasi"
         }
       ]
     },
@@ -5174,16 +4755,16 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#x25519-dalek@2.0.1",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#x25519-dalek@3.0.0",
       "author": "Isis Lovecruft <isis@patternsinthevoid.net>, DebugSteven <debugsteven@gmail.com>, Henry de Valence <hdevalence@hdevalence.ca>",
       "name": "x25519-dalek",
-      "version": "2.0.1",
+      "version": "3.0.0",
       "description": "X25519 elliptic curve Diffie-Hellman key exchange in pure-Rust, using curve25519-dalek.",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "c7e468321c81fb07fa7f4c636c3972b9100f0346e5b6a9f2bd0603a52f7ed277"
+          "content": "e7e8131a03190127fb2263afc72b322ecadae46b6ff8c6f399ff5d02f5559af6"
         }
       ],
       "licenses": [
@@ -5191,7 +4772,7 @@
           "expression": "BSD-3-Clause"
         }
       ],
-      "purl": "pkg:cargo/x25519-dalek@2.0.1",
+      "purl": "pkg:cargo/x25519-dalek@3.0.0",
       "externalReferences": [
         {
           "type": "documentation",
@@ -5209,68 +4790,16 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.57",
-      "name": "zerocopy-derive",
-      "version": "0.8.57",
-      "description": "Custom derive for traits from the zerocopy crate",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "146c01f5ab44258da43cf276c74a2763db2ff3969c9c652c3f2de07041d0b2bc"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "BSD-2-Clause OR Apache-2.0 OR MIT"
-        }
-      ],
-      "purl": "pkg:cargo/zerocopy-derive@0.8.57",
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/google/zerocopy"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#zerocopy@0.8.57",
-      "name": "zerocopy",
-      "version": "0.8.57",
-      "description": "Zerocopy makes zero-cost memory manipulation effortless. We write \"unsafe\" so you don't have to.",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "d35102a9f36d089ccae9e4c6802bc118be4487b80aaffc0ab4e0cf5ce92d2873"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "BSD-2-Clause OR Apache-2.0 OR MIT"
-        }
-      ],
-      "purl": "pkg:cargo/zerocopy@0.8.57",
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/google/zerocopy"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.0",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.2",
       "author": "The RustCrypto Project Developers",
       "name": "zeroize",
-      "version": "1.9.0",
-      "description": "Securely clear secrets from memory with a simple trait built on stable Rust primitives which guarantee memory is zeroed using an operation will not be 'optimized away' by the compiler. Uses a portable pure Rust implementation that works everywhere, even WASM! ",
+      "version": "1.9.2",
+      "description": "Securely clear secrets from memory with a simple trait built on stable Rust primitives which guarantee memory is zeroed using an operation will not be 'optimized away' by the compiler. Uses a portable pure Rust implementation that works everywhere, even WASM, with `asm!` optimizations on select platforms ",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "e13c156562582aa81c60cb29407084cdb54c4164760106ab78e6c5b0858cf64e"
+          "content": "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
         }
       ],
       "licenses": [
@@ -5278,7 +4807,7 @@
           "expression": "Apache-2.0 OR MIT"
         }
       ],
-      "purl": "pkg:cargo/zeroize@1.9.0",
+      "purl": "pkg:cargo/zeroize@1.9.2",
       "externalReferences": [
         {
           "type": "documentation",
@@ -5363,13 +4892,13 @@
         "registry+https://github.com/rust-lang/crates.io-index#chacha20poly1305@0.11.0",
         "registry+https://github.com/rust-lang/crates.io-index#flutter_rust_bridge@2.13.0",
         "registry+https://github.com/rust-lang/crates.io-index#getrandom@0.4.3",
-        "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.229",
-        "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.151",
-        "registry+https://github.com/rust-lang/crates.io-index#sha2@0.11.0",
+        "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.230",
+        "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.157",
+        "registry+https://github.com/rust-lang/crates.io-index#sha2@0.11.3",
         "registry+https://github.com/rust-lang/crates.io-index#subtle@2.6.1",
         "registry+https://github.com/rust-lang/crates.io-index#thiserror@2.0.20",
-        "registry+https://github.com/rust-lang/crates.io-index#vodozemac@0.10.0",
-        "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.0"
+        "registry+https://github.com/rust-lang/crates.io-index#vodozemac@0.11.2",
+        "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.2"
       ]
     },
     {
@@ -5388,13 +4917,6 @@
       ]
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#aead@0.5.2",
-      "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#crypto-common@0.1.7",
-        "registry+https://github.com/rust-lang/crates.io-index#generic-array@0.14.7"
-      ]
-    },
-    {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#aead@0.6.1",
       "dependsOn": [
         "registry+https://github.com/rust-lang/crates.io-index#crypto-common@0.2.2",
@@ -5402,11 +4924,12 @@
       ]
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#aes@0.8.4",
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#aes@0.9.4",
       "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#cfg-if@1.0.4",
-        "registry+https://github.com/rust-lang/crates.io-index#cipher@0.4.4",
-        "registry+https://github.com/rust-lang/crates.io-index#cpufeatures@0.2.17"
+        "registry+https://github.com/rust-lang/crates.io-index#cipher@0.5.2",
+        "registry+https://github.com/rust-lang/crates.io-index#cpubits@0.1.1",
+        "registry+https://github.com/rust-lang/crates.io-index#cpufeatures@0.3.1",
+        "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.2"
       ]
     },
     {
@@ -5444,13 +4967,13 @@
         "registry+https://github.com/rust-lang/crates.io-index#blake2@0.11.0",
         "registry+https://github.com/rust-lang/crates.io-index#cpufeatures@0.3.1",
         "registry+https://github.com/rust-lang/crates.io-index#password-hash@0.6.1",
-        "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.0"
+        "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.2"
       ]
     },
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#arrayvec@0.7.8",
       "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.229"
+        "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.230"
       ]
     },
     {
@@ -5469,7 +4992,13 @@
       ]
     },
     {
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#base16ct@1.0.0"
+    },
+    {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#base64@0.22.1"
+    },
+    {
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#base64@0.23.1"
     },
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#base64ct@1.8.3"
@@ -5492,13 +5021,14 @@
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#block-buffer@0.12.1",
       "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#hybrid-array@0.4.15"
+        "registry+https://github.com/rust-lang/crates.io-index#hybrid-array@0.4.15",
+        "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.2"
       ]
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#block-padding@0.3.3",
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#block-padding@0.4.2",
       "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#generic-array@0.14.7"
+        "registry+https://github.com/rust-lang/crates.io-index#hybrid-array@0.4.15"
       ]
     },
     {
@@ -5517,9 +5047,9 @@
       "ref": "registry+https://github.com/rust-lang/crates.io-index#bytes@1.12.1"
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#cbc@0.1.2",
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#cbc@0.2.1",
       "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#cipher@0.4.4"
+        "registry+https://github.com/rust-lang/crates.io-index#cipher@0.5.2"
       ]
     },
     {
@@ -5538,25 +5068,8 @@
         "registry+https://github.com/rust-lang/crates.io-index#cfg-if@1.0.4",
         "registry+https://github.com/rust-lang/crates.io-index#cipher@0.5.2",
         "registry+https://github.com/rust-lang/crates.io-index#cpufeatures@0.3.1",
-        "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.0"
-      ]
-    },
-    {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#chacha20@0.9.1",
-      "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#cfg-if@1.0.4",
-        "registry+https://github.com/rust-lang/crates.io-index#cipher@0.4.4",
-        "registry+https://github.com/rust-lang/crates.io-index#cpufeatures@0.2.17"
-      ]
-    },
-    {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#chacha20poly1305@0.10.1",
-      "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#aead@0.5.2",
-        "registry+https://github.com/rust-lang/crates.io-index#chacha20@0.9.1",
-        "registry+https://github.com/rust-lang/crates.io-index#cipher@0.4.4",
-        "registry+https://github.com/rust-lang/crates.io-index#poly1305@0.8.0",
-        "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.0"
+        "registry+https://github.com/rust-lang/crates.io-index#rand_core@0.10.1",
+        "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.2"
       ]
     },
     {
@@ -5566,15 +5079,7 @@
         "registry+https://github.com/rust-lang/crates.io-index#chacha20@0.10.2",
         "registry+https://github.com/rust-lang/crates.io-index#cipher@0.5.2",
         "registry+https://github.com/rust-lang/crates.io-index#poly1305@0.9.1",
-        "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.0"
-      ]
-    },
-    {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#cipher@0.4.4",
-      "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#crypto-common@0.1.7",
-        "registry+https://github.com/rust-lang/crates.io-index#inout@0.1.4",
-        "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.0"
+        "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.2"
       ]
     },
     {
@@ -5582,7 +5087,8 @@
       "dependsOn": [
         "registry+https://github.com/rust-lang/crates.io-index#block-buffer@0.12.1",
         "registry+https://github.com/rust-lang/crates.io-index#crypto-common@0.2.2",
-        "registry+https://github.com/rust-lang/crates.io-index#inout@0.2.2"
+        "registry+https://github.com/rust-lang/crates.io-index#inout@0.2.2",
+        "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.2"
       ]
     },
     {
@@ -5599,13 +5105,7 @@
       "ref": "registry+https://github.com/rust-lang/crates.io-index#const-oid@0.10.2"
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#const-oid@0.9.6"
-    },
-    {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#cpufeatures@0.2.17",
-      "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#libc@0.2.189"
-      ]
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#cpubits@0.1.1"
     },
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#cpufeatures@0.3.1",
@@ -5617,7 +5117,6 @@
       "ref": "registry+https://github.com/rust-lang/crates.io-index#crypto-common@0.1.7",
       "dependsOn": [
         "registry+https://github.com/rust-lang/crates.io-index#generic-array@0.14.7",
-        "registry+https://github.com/rust-lang/crates.io-index#rand_core@0.6.4",
         "registry+https://github.com/rust-lang/crates.io-index#typenum@1.20.1"
       ]
     },
@@ -5644,17 +5143,18 @@
       ]
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#curve25519-dalek@4.1.3",
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#curve25519-dalek@5.1.0",
       "dependsOn": [
         "registry+https://github.com/rust-lang/crates.io-index#cfg-if@1.0.4",
-        "registry+https://github.com/rust-lang/crates.io-index#cpufeatures@0.2.17",
+        "registry+https://github.com/rust-lang/crates.io-index#cpufeatures@0.3.1",
         "registry+https://github.com/rust-lang/crates.io-index#curve25519-dalek-derive@0.1.1",
-        "registry+https://github.com/rust-lang/crates.io-index#digest@0.10.7",
-        "registry+https://github.com/rust-lang/crates.io-index#fiat-crypto@0.2.9",
+        "registry+https://github.com/rust-lang/crates.io-index#digest@0.11.3",
+        "registry+https://github.com/rust-lang/crates.io-index#fiat-crypto@0.3.0",
+        "registry+https://github.com/rust-lang/crates.io-index#rand_core@0.10.1",
         "registry+https://github.com/rust-lang/crates.io-index#rustc_version@0.4.1",
-        "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.229",
+        "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.230",
         "registry+https://github.com/rust-lang/crates.io-index#subtle@2.6.1",
-        "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.0"
+        "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.2"
       ]
     },
     {
@@ -5682,18 +5182,10 @@
       ]
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#der@0.7.10",
-      "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#const-oid@0.9.6",
-        "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.0"
-      ]
-    },
-    {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#digest@0.10.7",
       "dependsOn": [
         "registry+https://github.com/rust-lang/crates.io-index#block-buffer@0.10.4",
-        "registry+https://github.com/rust-lang/crates.io-index#crypto-common@0.1.7",
-        "registry+https://github.com/rust-lang/crates.io-index#subtle@2.6.1"
+        "registry+https://github.com/rust-lang/crates.io-index#crypto-common@0.1.7"
       ]
     },
     {
@@ -5702,27 +5194,28 @@
         "registry+https://github.com/rust-lang/crates.io-index#block-buffer@0.12.1",
         "registry+https://github.com/rust-lang/crates.io-index#const-oid@0.10.2",
         "registry+https://github.com/rust-lang/crates.io-index#crypto-common@0.2.2",
-        "registry+https://github.com/rust-lang/crates.io-index#ctutils@0.4.4"
+        "registry+https://github.com/rust-lang/crates.io-index#ctutils@0.4.4",
+        "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.2"
       ]
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#ed25519-dalek@2.2.0",
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#ed25519-dalek@3.0.0",
       "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#curve25519-dalek@4.1.3",
-        "registry+https://github.com/rust-lang/crates.io-index#ed25519@2.2.3",
-        "registry+https://github.com/rust-lang/crates.io-index#rand_core@0.6.4",
-        "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.229",
-        "registry+https://github.com/rust-lang/crates.io-index#sha2@0.10.9",
+        "registry+https://github.com/rust-lang/crates.io-index#curve25519-dalek@5.1.0",
+        "registry+https://github.com/rust-lang/crates.io-index#ed25519@3.0.0",
+        "registry+https://github.com/rust-lang/crates.io-index#rand_core@0.10.1",
+        "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.230",
+        "registry+https://github.com/rust-lang/crates.io-index#sha2@0.11.3",
+        "registry+https://github.com/rust-lang/crates.io-index#signature@3.0.0",
         "registry+https://github.com/rust-lang/crates.io-index#subtle@2.6.1",
-        "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.0"
+        "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.2"
       ]
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#ed25519@2.2.3",
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#ed25519@3.0.0",
       "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#pkcs8@0.10.2",
-        "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.229",
-        "registry+https://github.com/rust-lang/crates.io-index#signature@2.2.0"
+        "registry+https://github.com/rust-lang/crates.io-index#serdect@0.4.3",
+        "registry+https://github.com/rust-lang/crates.io-index#signature@3.0.0"
       ]
     },
     {
@@ -5739,7 +5232,7 @@
       "ref": "registry+https://github.com/rust-lang/crates.io-index#equivalent@1.0.2"
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#fiat-crypto@0.2.9"
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#fiat-crypto@0.3.0"
     },
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#find-msvc-tools@0.1.12"
@@ -5825,7 +5318,7 @@
         "registry+https://github.com/rust-lang/crates.io-index#futures-sink@0.3.34",
         "registry+https://github.com/rust-lang/crates.io-index#futures-task@0.3.34",
         "registry+https://github.com/rust-lang/crates.io-index#memchr@2.8.3",
-        "registry+https://github.com/rust-lang/crates.io-index#pin-project-lite@0.2.17",
+        "registry+https://github.com/rust-lang/crates.io-index#pin-project-lite@0.2.19",
         "registry+https://github.com/rust-lang/crates.io-index#slab@0.4.12"
       ]
     },
@@ -5846,14 +5339,6 @@
       "dependsOn": [
         "registry+https://github.com/rust-lang/crates.io-index#typenum@1.20.1",
         "registry+https://github.com/rust-lang/crates.io-index#version_check@0.9.5"
-      ]
-    },
-    {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#getrandom@0.2.17",
-      "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#cfg-if@1.0.4",
-        "registry+https://github.com/rust-lang/crates.io-index#libc@0.2.189",
-        "registry+https://github.com/rust-lang/crates.io-index#wasi@0.11.1+wasi-snapshot-preview1"
       ]
     },
     {
@@ -5881,21 +5366,37 @@
       "ref": "registry+https://github.com/rust-lang/crates.io-index#hex@0.4.3"
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#hkdf@0.12.4",
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#hkdf@0.13.0",
       "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#hmac@0.12.1"
+        "registry+https://github.com/rust-lang/crates.io-index#hmac@0.13.0"
       ]
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#hmac@0.12.1",
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#hmac@0.13.0",
       "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#digest@0.10.7"
+        "registry+https://github.com/rust-lang/crates.io-index#digest@0.11.3"
+      ]
+    },
+    {
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#hpke@0.14.1",
+      "dependsOn": [
+        "registry+https://github.com/rust-lang/crates.io-index#aead@0.6.1",
+        "registry+https://github.com/rust-lang/crates.io-index#chacha20poly1305@0.11.0",
+        "registry+https://github.com/rust-lang/crates.io-index#getrandom@0.4.3",
+        "registry+https://github.com/rust-lang/crates.io-index#hkdf@0.13.0",
+        "registry+https://github.com/rust-lang/crates.io-index#hybrid-array@0.4.15",
+        "registry+https://github.com/rust-lang/crates.io-index#rand_core@0.10.1",
+        "registry+https://github.com/rust-lang/crates.io-index#sha2@0.11.3",
+        "registry+https://github.com/rust-lang/crates.io-index#subtle@2.6.1",
+        "registry+https://github.com/rust-lang/crates.io-index#x25519-dalek@3.0.0",
+        "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.2"
       ]
     },
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#hybrid-array@0.4.15",
       "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#typenum@1.20.1"
+        "registry+https://github.com/rust-lang/crates.io-index#typenum@1.20.1",
+        "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.2"
       ]
     },
     {
@@ -5906,15 +5407,9 @@
       ]
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#inout@0.1.4",
-      "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#block-padding@0.3.3",
-        "registry+https://github.com/rust-lang/crates.io-index#generic-array@0.14.7"
-      ]
-    },
-    {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#inout@0.2.2",
       "dependsOn": [
+        "registry+https://github.com/rust-lang/crates.io-index#block-padding@0.4.2",
         "registry+https://github.com/rust-lang/crates.io-index#hybrid-array@0.4.15"
       ]
     },
@@ -5999,9 +5494,6 @@
       "ref": "registry+https://github.com/rust-lang/crates.io-index#once_cell@1.21.4"
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#opaque-debug@0.3.1"
-    },
-    {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#oslog@0.2.0",
       "dependsOn": [
         "registry+https://github.com/rust-lang/crates.io-index#cc@1.4.5",
@@ -6035,22 +5527,7 @@
       ]
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#pin-project-lite@0.2.17"
-    },
-    {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#pkcs8@0.10.2",
-      "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#der@0.7.10",
-        "registry+https://github.com/rust-lang/crates.io-index#spki@0.7.3"
-      ]
-    },
-    {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#poly1305@0.8.0",
-      "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#cpufeatures@0.2.17",
-        "registry+https://github.com/rust-lang/crates.io-index#opaque-debug@0.3.1",
-        "registry+https://github.com/rust-lang/crates.io-index#universal-hash@0.5.1"
-      ]
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#pin-project-lite@0.2.19"
     },
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#poly1305@0.9.1",
@@ -6061,12 +5538,6 @@
     },
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#portable-atomic@1.15.0"
-    },
-    {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#ppv-lite86@0.2.21",
-      "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#zerocopy@0.8.57"
-      ]
     },
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#proc-macro-crate@3.5.0",
@@ -6107,28 +5578,15 @@
       "ref": "registry+https://github.com/rust-lang/crates.io-index#r-efi@6.0.0"
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#rand@0.8.8",
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#rand@0.10.5",
       "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#libc@0.2.189",
-        "registry+https://github.com/rust-lang/crates.io-index#rand_chacha@0.3.1",
-        "registry+https://github.com/rust-lang/crates.io-index#rand_core@0.6.4"
-      ]
-    },
-    {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#rand_chacha@0.3.1",
-      "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#ppv-lite86@0.2.21",
-        "registry+https://github.com/rust-lang/crates.io-index#rand_core@0.6.4"
+        "registry+https://github.com/rust-lang/crates.io-index#chacha20@0.10.2",
+        "registry+https://github.com/rust-lang/crates.io-index#getrandom@0.4.3",
+        "registry+https://github.com/rust-lang/crates.io-index#rand_core@0.10.1"
       ]
     },
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#rand_core@0.10.1"
-    },
-    {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#rand_core@0.6.4",
-      "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#getrandom@0.2.17"
-      ]
     },
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#redox_syscall@0.5.18",
@@ -6175,27 +5633,27 @@
       "ref": "registry+https://github.com/rust-lang/crates.io-index#semver@1.0.28"
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.229",
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.230",
       "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#serde_core@1.0.229",
-        "registry+https://github.com/rust-lang/crates.io-index#serde_derive@1.0.229"
+        "registry+https://github.com/rust-lang/crates.io-index#serde_core@1.0.230",
+        "registry+https://github.com/rust-lang/crates.io-index#serde_derive@1.0.230"
       ]
     },
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#serde_bytes@0.11.19",
       "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.229",
-        "registry+https://github.com/rust-lang/crates.io-index#serde_core@1.0.229"
+        "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.230",
+        "registry+https://github.com/rust-lang/crates.io-index#serde_core@1.0.230"
       ]
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#serde_core@1.0.229",
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#serde_core@1.0.230",
       "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#serde_derive@1.0.229"
+        "registry+https://github.com/rust-lang/crates.io-index#serde_derive@1.0.230"
       ]
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#serde_derive@1.0.229",
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#serde_derive@1.0.230",
       "dependsOn": [
         "registry+https://github.com/rust-lang/crates.io-index#proc-macro2@1.0.107",
         "registry+https://github.com/rust-lang/crates.io-index#quote@1.0.47",
@@ -6203,25 +5661,24 @@
       ]
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.151",
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.157",
       "dependsOn": [
         "registry+https://github.com/rust-lang/crates.io-index#itoa@1.0.18",
         "registry+https://github.com/rust-lang/crates.io-index#memchr@2.8.3",
-        "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.229",
-        "registry+https://github.com/rust-lang/crates.io-index#serde_core@1.0.229",
+        "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.230",
+        "registry+https://github.com/rust-lang/crates.io-index#serde_core@1.0.230",
         "registry+https://github.com/rust-lang/crates.io-index#zmij@1.0.23"
       ]
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#sha2@0.10.9",
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#serdect@0.4.3",
       "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#cfg-if@1.0.4",
-        "registry+https://github.com/rust-lang/crates.io-index#cpufeatures@0.2.17",
-        "registry+https://github.com/rust-lang/crates.io-index#digest@0.10.7"
+        "registry+https://github.com/rust-lang/crates.io-index#base16ct@1.0.0",
+        "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.230"
       ]
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#sha2@0.11.0",
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#sha2@0.11.3",
       "dependsOn": [
         "registry+https://github.com/rust-lang/crates.io-index#cfg-if@1.0.4",
         "registry+https://github.com/rust-lang/crates.io-index#cpufeatures@0.3.1",
@@ -6232,9 +5689,9 @@
       "ref": "registry+https://github.com/rust-lang/crates.io-index#shlex@2.0.1"
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#signature@2.2.0",
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#signature@3.0.0",
       "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#rand_core@0.6.4"
+        "registry+https://github.com/rust-lang/crates.io-index#rand_core@0.10.1"
       ]
     },
     {
@@ -6242,13 +5699,6 @@
     },
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#smallvec@1.16.1"
-    },
-    {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#spki@0.7.3",
-      "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#base64ct@1.8.3",
-        "registry+https://github.com/rust-lang/crates.io-index#der@0.7.10"
-      ]
     },
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#subtle@2.6.1"
@@ -6292,13 +5742,13 @@
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#tokio@1.54.1",
       "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#pin-project-lite@0.2.17"
+        "registry+https://github.com/rust-lang/crates.io-index#pin-project-lite@0.2.19"
       ]
     },
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#toml_datetime@1.1.1+spec-1.1.0",
       "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#serde_core@1.0.229"
+        "registry+https://github.com/rust-lang/crates.io-index#serde_core@1.0.230"
       ]
     },
     {
@@ -6323,13 +5773,6 @@
       "ref": "registry+https://github.com/rust-lang/crates.io-index#unicode-ident@1.0.24"
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#universal-hash@0.5.1",
-      "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#crypto-common@0.1.7",
-        "registry+https://github.com/rust-lang/crates.io-index#subtle@2.6.1"
-      ]
-    },
-    {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#universal-hash@0.6.1",
       "dependsOn": [
         "registry+https://github.com/rust-lang/crates.io-index#crypto-common@0.2.2",
@@ -6340,34 +5783,33 @@
       "ref": "registry+https://github.com/rust-lang/crates.io-index#version_check@0.9.5"
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#vodozemac@0.10.0",
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#vodozemac@0.11.2",
       "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#aes@0.8.4",
+        "registry+https://github.com/rust-lang/crates.io-index#aes@0.9.4",
         "registry+https://github.com/rust-lang/crates.io-index#arrayvec@0.7.8",
-        "registry+https://github.com/rust-lang/crates.io-index#base64@0.22.1",
+        "registry+https://github.com/rust-lang/crates.io-index#base64@0.23.1",
         "registry+https://github.com/rust-lang/crates.io-index#base64ct@1.8.3",
-        "registry+https://github.com/rust-lang/crates.io-index#cbc@0.1.2",
-        "registry+https://github.com/rust-lang/crates.io-index#chacha20poly1305@0.10.1",
-        "registry+https://github.com/rust-lang/crates.io-index#curve25519-dalek@4.1.3",
-        "registry+https://github.com/rust-lang/crates.io-index#ed25519-dalek@2.2.0",
-        "registry+https://github.com/rust-lang/crates.io-index#getrandom@0.2.17",
-        "registry+https://github.com/rust-lang/crates.io-index#hkdf@0.12.4",
-        "registry+https://github.com/rust-lang/crates.io-index#hmac@0.12.1",
+        "registry+https://github.com/rust-lang/crates.io-index#cbc@0.2.1",
+        "registry+https://github.com/rust-lang/crates.io-index#chacha20poly1305@0.11.0",
+        "registry+https://github.com/rust-lang/crates.io-index#cipher@0.5.2",
+        "registry+https://github.com/rust-lang/crates.io-index#curve25519-dalek@5.1.0",
+        "registry+https://github.com/rust-lang/crates.io-index#ed25519-dalek@3.0.0",
+        "registry+https://github.com/rust-lang/crates.io-index#getrandom@0.4.3",
+        "registry+https://github.com/rust-lang/crates.io-index#hkdf@0.13.0",
+        "registry+https://github.com/rust-lang/crates.io-index#hmac@0.13.0",
+        "registry+https://github.com/rust-lang/crates.io-index#hpke@0.14.1",
         "registry+https://github.com/rust-lang/crates.io-index#matrix-pickle@0.2.3",
         "registry+https://github.com/rust-lang/crates.io-index#prost@0.14.4",
-        "registry+https://github.com/rust-lang/crates.io-index#rand@0.8.8",
-        "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.229",
+        "registry+https://github.com/rust-lang/crates.io-index#rand@0.10.5",
+        "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.230",
         "registry+https://github.com/rust-lang/crates.io-index#serde_bytes@0.11.19",
-        "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.151",
-        "registry+https://github.com/rust-lang/crates.io-index#sha2@0.10.9",
+        "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.157",
+        "registry+https://github.com/rust-lang/crates.io-index#sha2@0.11.3",
         "registry+https://github.com/rust-lang/crates.io-index#subtle@2.6.1",
         "registry+https://github.com/rust-lang/crates.io-index#thiserror@2.0.20",
-        "registry+https://github.com/rust-lang/crates.io-index#x25519-dalek@2.0.1",
-        "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.0"
+        "registry+https://github.com/rust-lang/crates.io-index#x25519-dalek@3.0.0",
+        "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.2"
       ]
-    },
-    {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#wasi@0.11.1+wasi-snapshot-preview1"
     },
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#wasm-bindgen-futures@0.4.78",
@@ -6426,30 +5868,16 @@
       ]
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#x25519-dalek@2.0.1",
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#x25519-dalek@3.0.0",
       "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#curve25519-dalek@4.1.3",
-        "registry+https://github.com/rust-lang/crates.io-index#rand_core@0.6.4",
-        "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.229",
-        "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.0"
+        "registry+https://github.com/rust-lang/crates.io-index#curve25519-dalek@5.1.0",
+        "registry+https://github.com/rust-lang/crates.io-index#rand_core@0.10.1",
+        "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.230",
+        "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.2"
       ]
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.57",
-      "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#proc-macro2@1.0.107",
-        "registry+https://github.com/rust-lang/crates.io-index#quote@1.0.47",
-        "registry+https://github.com/rust-lang/crates.io-index#syn@2.0.119"
-      ]
-    },
-    {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#zerocopy@0.8.57",
-      "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.57"
-      ]
-    },
-    {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.0",
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.2",
       "dependsOn": [
         "registry+https://github.com/rust-lang/crates.io-index#zeroize_derive@1.5.0"
       ]
