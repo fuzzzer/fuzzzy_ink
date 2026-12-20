@@ -24,6 +24,9 @@ void main() {
       pairedAcceptanceDataSource: PairedAcceptanceLocalDataSource(
         prefs: await SharedPreferences.getInstance(),
       ),
+      quantumCheckOfferDataSource: QuantumCheckOfferLocalDataSource(
+        prefs: await SharedPreferences.getInstance(),
+      ),
     );
   });
 
@@ -67,6 +70,28 @@ void main() {
     await repository.deleteChat(_chatId);
 
     expect(await repository.isPairedAcceptance(_chatId, _acceptance), isFalse);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getKeys(), isEmpty);
+  });
+
+  test('the one-time quantum check offer is remembered per chat', () async {
+    expect(repository.wasQuantumCheckOffered(_chatId), isFalse);
+
+    await repository.rememberQuantumCheckOffered(_chatId);
+
+    expect(repository.wasQuantumCheckOffered(_chatId), isTrue);
+    expect(
+      repository.wasQuantumCheckOffered('00000000-0000-4000-8000-000000000000'),
+      isFalse,
+    );
+  });
+
+  test('deleting the chat forgets its quantum check offer', () async {
+    await repository.rememberQuantumCheckOffered(_chatId);
+
+    await repository.deleteChat(_chatId);
+
+    expect(repository.wasQuantumCheckOffered(_chatId), isFalse);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getKeys(), isEmpty);
   });

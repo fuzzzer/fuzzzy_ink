@@ -52,12 +52,15 @@ class ChatGeneralDataListCubit extends Cubit<ChatGeneralDataListState> {
 
     try {
       final chats = await chatRepository.getAllChats();
+      final trust = await _trustOf(chats);
 
       emit(
         state.copyWith(
           status: StateStatus.success,
           chatList: chats,
-          unverifiedChatIds: await _unverifiedChatIdsOf(chats),
+          unverifiedChatIds: trust.unverified,
+          protectionOf: trust.protection,
+          quantumCheckOfferIds: trust.offers,
         ),
       );
     } catch (ex) {
@@ -73,11 +76,14 @@ class ChatGeneralDataListCubit extends Cubit<ChatGeneralDataListState> {
   Future<void> _fetchChatsInBackground() async {
     try {
       final chats = await chatRepository.getAllChats();
+      final trust = await _trustOf(chats);
 
       emit(
         state.copyWith(
           chatList: chats,
-          unverifiedChatIds: await _unverifiedChatIdsOf(chats),
+          unverifiedChatIds: trust.unverified,
+          protectionOf: trust.protection,
+          quantumCheckOfferIds: trust.offers,
         ),
       );
     } catch (ex) {
@@ -90,25 +96,71 @@ class ChatGeneralDataListCubit extends Cubit<ChatGeneralDataListState> {
     }
   }
 
-  /// Re-reads every connected chat's verified flag from the core: after a
-  /// safety number is marked or unmarked, and after an unlock.
+  /// Re-reads every connected chat's verified flag and post-quantum status
+  /// from the core: after a safety number is marked or unmarked, after an
+  /// unlock, and after a message went out or was opened (a normal message
+  /// carries the upgrade, so the status can change with any of them).
   Future<void> refreshVerification() async {
     final chats = state.chatList;
     if (chats == null) return;
-    emit(state.copyWith(unverifiedChatIds: await _unverifiedChatIdsOf(chats)));
+    final trust = await _trustOf(chats);
+    if (isClosed) return;
+    emit(
+      state.copyWith(
+        unverifiedChatIds: trust.unverified,
+        protectionOf: trust.protection,
+        quantumCheckOfferIds: trust.offers,
+      ),
+    );
   }
 
-  Future<Set<String>> _unverifiedChatIdsOf(List<ChatGeneralData> chats) async {
+  /// The one-time "compare the new number" offer of [chatId] was shown: it
+  /// is remembered and never offered again (`PQ_LAYER.md` §11.5).
+  Future<void> quantumCheckOffered(String chatId) async {
+    await chatRepository.rememberQuantumCheckOffered(chatId);
+    if (isClosed) return;
+    emit(
+      state.copyWith(
+        quantumCheckOfferIds: {...state.quantumCheckOfferIds}..remove(chatId),
+      ),
+    );
+  }
+
+  Future<
+      ({
+        Set<String> unverified,
+        Map<String, PqStatus> protection,
+        Set<String> offers,
+      })> _trustOf(List<ChatGeneralData> chats) async {
     final unverified = <String>{};
+    final protection = <String, PqStatus>{};
+    final offers = <String>{};
     for (final chat in chats) {
       if (chat.setupStatus != ChatSetupStatus.connected) continue;
       final verifiedRes = await cryptoCoreService.isVerified(chat.chatId);
       final isVerified =
           verifiedRes is CryptoCoreSuccess<bool> && verifiedRes.data;
       if (!isVerified) unverified.add(chat.chatId);
+
+      final statusRes = await cryptoCoreService.pqStatus(chat.chatId);
+      if (statusRes is! CryptoCoreSuccess<PqStatus>) continue;
+      final status = statusRes.data;
+      protection[chat.chatId] = status;
+      if (isQuantumCheckDue(status) &&
+          !chatRepository.wasQuantumCheckOffered(chat.chatId)) {
+        offers.add(chat.chatId);
+      }
     }
-    return unverified;
+    return (unverified: unverified, protection: protection, offers: offers);
   }
+
+  /// A chat that upgraded itself and is now fully protected, whose new
+  /// number nobody compared yet: the one-time offer applies. A chat created
+  /// protected is checked as usual instead.
+  static bool isQuantumCheckDue(PqStatus status) =>
+      status.state == PqChatState.protected &&
+      !status.fromStart &&
+      !status.checked;
 
   Future<void> deleteChat({
     required String chatId,

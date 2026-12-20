@@ -263,8 +263,10 @@ void main() {
         'Lock and Open go to their screens and come back here, and the '
         'history is read again on the way back', (tester) async {
       showHistory(_history);
+      final list = chatListOf([personChat()]);
       await pumpPerson(
         tester,
+        list: list,
         extraStubs: [AppRouter.lockFor, AppRouter.open],
       );
 
@@ -274,6 +276,8 @@ void main() {
       Navigator.of(tester.element(find.textContaining('to /open'))).pop();
       await tester.pumpAndSettle();
       verify(() => history.reloadMessages()).called(1);
+      // Any message in or out can move the quantum protection on.
+      verify(list.refreshVerification).called(1);
 
       await tester.tap(find.byKey(const Key('btn.person.lock')));
       await tester.pumpAndSettle();
@@ -425,6 +429,154 @@ void main() {
       PersonPage.location(peopleChatId, newMessageId: 7),
       '/person?chat=$peopleChatId&new=7',
     );
+  });
+
+  // -----------------------------------------------------------------------
+  // Quantum protection (PQ_LAYER.md §16, §11.5)
+  // -----------------------------------------------------------------------
+  group('quantum protection', () {
+    final en = FuzzzyInkLocalizationsEn();
+
+    Future<MockChatGeneralDataListCubit> pumpWith(
+      WidgetTester tester,
+      PqStatus status, {
+      bool offer = false,
+      Locale locale = const Locale('en'),
+    }) async {
+      showHistory(_history);
+      final list = chatListOf(
+        [personChat()],
+        protection: {peopleChatId: status},
+        quantumCheckOffers: offer ? {peopleChatId} : const {},
+      );
+      await pumpPerson(
+        tester,
+        list: list,
+        extraStubs: [AppRouter.chatVerifyNumber],
+        locale: locale,
+      );
+      await tester.pumpAndSettle();
+      return list;
+    }
+
+    String lineOf(WidgetTester tester) =>
+        tester.getSemantics(find.byKey(const Key('person.protection'))).label;
+
+    for (final (state, fromStart, words) in [
+      (PqChatState.protected, true, en.protectionFromStart),
+      (
+        PqChatState.protected,
+        false,
+        '${en.protectionOnLead} ${en.protectionOnRest}',
+      ),
+      (
+        PqChatState.sendingProtected,
+        false,
+        '${en.protectionSendingLead} ${en.protectionSendingRest('Nino')}',
+      ),
+      (
+        PqChatState.upgrading,
+        false,
+        '${en.protectionUpgradingLead} ${en.protectionUpgradingRest('Nino')}',
+      ),
+      (
+        PqChatState.partnerNotReady,
+        false,
+        '${en.protectionNotYetLead} ${en.protectionNotYetRest('Nino')}',
+      ),
+    ]) {
+      testWidgets('$state (from the start $fromStart) says so calmly',
+          (tester) async {
+        await pumpWith(tester, pqStatusOf(state, fromStart: fromStart));
+
+        expect(find.byKey(const Key('person.protection')), findsOneWidget);
+        expect(lineOf(tester), words);
+        // Never blocked: Lock and Open stay.
+        expect(find.byKey(const Key('btn.person.lock')), findsOneWidget);
+        expect(find.byKey(const Key('btn.person.open')), findsOneWidget);
+        expect(
+          find.byKey(const Key('notice.person.quantumCheck')),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('"quantum-protected" is said only for a protected chat',
+        (tester) async {
+      await pumpWith(tester, pqStatusOf(PqChatState.sendingProtected));
+      expect(lineOf(tester), isNot(startsWith('Quantum-protected')));
+    });
+
+    testWidgets('an old-app partner reads "not protected yet" in Georgian',
+        (tester) async {
+      await pumpWith(
+        tester,
+        pqStatusOf(PqChatState.partnerNotReady),
+        locale: const Locale('ka'),
+      );
+      expect(lineOf(tester), startsWith('ჯერ კვანტურად არ არის დაცული.'));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('no status read: no line, the page still works',
+        (tester) async {
+      showHistory(_history);
+      await pumpPerson(tester);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('person.protection')), findsNothing);
+      expect(find.byKey(const Key('btn.person.lock')), findsOneWidget);
+    });
+
+    testWidgets(
+        'an upgraded chat offers the new number once: shown, remembered at '
+        'once, and it opens the full number', (tester) async {
+      final list = await pumpWith(
+        tester,
+        pqStatusOf(PqChatState.protected),
+        offer: true,
+      );
+
+      expect(
+        find.byKey(const Key('notice.person.quantumCheck')),
+        findsOneWidget,
+      );
+      verify(() => list.quantumCheckOffered(peopleChatId)).called(1);
+
+      await tester.tap(find.byKey(const Key('notice.person.quantumCheck')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('to ${AppRouter.chatVerifyNumber} Nino'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the offer closes with its close button', (tester) async {
+      await pumpWith(tester, pqStatusOf(PqChatState.protected), offer: true);
+
+      await tester.tap(
+        find.byKey(const Key('iconbtn.person.quantumCheck.dismiss')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('notice.person.quantumCheck')),
+        findsNothing,
+      );
+      expect(find.byKey(const Key('person.protection')), findsOneWidget);
+    });
+
+    testWidgets('a chat already checked on the new number is not offered',
+        (tester) async {
+      await pumpWith(
+        tester,
+        pqStatusOf(PqChatState.protected, checked: true),
+        offer: true,
+      );
+      expect(
+        find.byKey(const Key('notice.person.quantumCheck')),
+        findsNothing,
+      );
+    });
   });
 }
 

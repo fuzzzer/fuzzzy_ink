@@ -9,6 +9,13 @@ class ChatGeneralDataListState {
   /// not be read). Each shows an "unverified" mark until it is verified.
   final Set<String> unverifiedChatIds;
 
+  /// Each connected chat's post-quantum status, by chat id (missing when it
+  /// could not be read).
+  final Map<String, PqStatus> protectionOf;
+
+  /// Chats whose one-time "compare the new number" offer is still to show.
+  final Set<String> quantumCheckOfferIds;
+
   final StateStatus actionStatus;
   final ActionType actionType;
   final DefaultFailure? actionFailure;
@@ -18,6 +25,8 @@ class ChatGeneralDataListState {
     this.chatList,
     this.failure,
     this.unverifiedChatIds = const {},
+    this.protectionOf = const {},
+    this.quantumCheckOfferIds = const {},
     this.actionStatus = StateStatus.initial,
     this.actionType = ActionType.none,
     this.actionFailure,
@@ -28,6 +37,8 @@ class ChatGeneralDataListState {
     List<ChatGeneralData>? chatList,
     DefaultFailure? failure,
     Set<String>? unverifiedChatIds,
+    Map<String, PqStatus>? protectionOf,
+    Set<String>? quantumCheckOfferIds,
     StateStatus? actionStatus,
     ActionType? actionType,
     DefaultFailure? actionFailure,
@@ -37,6 +48,8 @@ class ChatGeneralDataListState {
       chatList: chatList ?? this.chatList,
       failure: failure ?? this.failure,
       unverifiedChatIds: unverifiedChatIds ?? this.unverifiedChatIds,
+      protectionOf: protectionOf ?? this.protectionOf,
+      quantumCheckOfferIds: quantumCheckOfferIds ?? this.quantumCheckOfferIds,
       actionStatus: actionStatus ?? this.actionStatus,
       actionType: actionType ?? this.actionType,
       actionFailure: actionFailure ?? this.actionFailure,

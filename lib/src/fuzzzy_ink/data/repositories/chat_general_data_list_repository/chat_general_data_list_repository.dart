@@ -5,6 +5,7 @@ export 'events/events.dart';
 class ChatGeneralDataListRepository {
   final ChatGeneralDataLocalDataSource localDataSource;
   final PairedAcceptanceLocalDataSource pairedAcceptanceDataSource;
+  final QuantumCheckOfferLocalDataSource quantumCheckOfferDataSource;
 
   Stream<ChatGeneralDataListUpdated> get chatListUpdates =>
       fuzzyHub.on<ChatGeneralDataListUpdated>();
@@ -15,6 +16,7 @@ class ChatGeneralDataListRepository {
   ChatGeneralDataListRepository({
     required this.localDataSource,
     required this.pairedAcceptanceDataSource,
+    required this.quantumCheckOfferDataSource,
   });
 
   Future<List<ChatGeneralData>> getAllChats() async {
@@ -74,6 +76,7 @@ class ChatGeneralDataListRepository {
   Future<void> deleteChat(String chatId) async {
     await localDataSource.deleteChat(chatId);
     await pairedAcceptanceDataSource.delete(chatId);
+    await quantumCheckOfferDataSource.delete(chatId);
 
     fuzzyHub.sendSignal(ChatGeneralDataListUpdated());
   }
@@ -86,6 +89,14 @@ class ChatGeneralDataListRepository {
   /// when none was remembered: a different acceptance is then assumed.
   Future<bool> isPairedAcceptance(String chatId, String acceptance) async =>
       pairedAcceptanceDataSource.read(chatId) == _compact(acceptance);
+
+  /// Whether [chatId]'s one-time "compare the new number" offer was shown.
+  bool wasQuantumCheckOffered(String chatId) =>
+      quantumCheckOfferDataSource.wasOffered(chatId);
+
+  /// The offer was shown: it is not shown again.
+  Future<void> rememberQuantumCheckOffered(String chatId) =>
+      quantumCheckOfferDataSource.markOffered(chatId);
 
   /// The core ignores whitespace inside a blob (PROTOCOL.md §6.1).
   static String _compact(String blob) => blob.replaceAll(RegExp(r'\s'), '');

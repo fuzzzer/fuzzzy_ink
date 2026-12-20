@@ -71,7 +71,7 @@ class ProvidedSafetyPicturesPage extends StatelessWidget {
   Future<void> _unmark(BuildContext context) async {
     final cubit = context.read<SafetyNumberCubit>();
     final listCubit = context.read<ChatGeneralDataListCubit>();
-    await cubit.toggleVerified();
+    await cubit.setVerified(verified: false);
     if (!context.mounted) return;
     if (cubit.state.status.isFailed) {
       showInkToast(
@@ -237,8 +237,26 @@ class ProvidedSafetyPicturesPage extends StatelessWidget {
             color: context.fuzzzyColors.inkMute,
           ),
         ),
+        SizedBox(height: space.xs),
+        // Like the number: pictures compare only between equal versions.
+        Text(
+          localizations.picturesVersion(state.safetyPictures!.version),
+          key: const ValueKey('pictures_version'),
+          style: context.fuzzzyTextStyles.bodyS.copyWith(
+            color: context.fuzzzyColors.inkMute,
+          ),
+        ),
         SizedBox(height: space.m),
-        if (state.isVerified)
+        if (state.needsQuantumCheck)
+          // An upgraded chat's pictures were made before the new keys: only
+          // the full number can confirm them (PQ_LAYER.md §11.5).
+          InkNotice(
+            kind: InkNoticeKind.warning,
+            text: localizations.picturesQuantumRecheck(name),
+            onTap: () => _fullNumber(context),
+            qaId: 'pictures.quantumRecheck',
+          )
+        else if (state.isVerified)
           InkNotice(
             kind: InkNoticeKind.ok,
             text: localizations.safetyCheckedBefore(name),

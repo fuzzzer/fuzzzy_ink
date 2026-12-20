@@ -147,6 +147,8 @@ class DependencyInjection {
         localDataSource: ChatGeneralDataLocalDataSource(isar: sl.get()),
         pairedAcceptanceDataSource:
             PairedAcceptanceLocalDataSource(prefs: prefs),
+        quantumCheckOfferDataSource:
+            QuantumCheckOfferLocalDataSource(prefs: prefs),
       ),
     );
 

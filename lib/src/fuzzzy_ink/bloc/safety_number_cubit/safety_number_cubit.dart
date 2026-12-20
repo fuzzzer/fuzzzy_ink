@@ -36,6 +36,11 @@ class SafetyNumberCubit extends Cubit<SafetyNumberState> {
     final pictures = picturesRes is CryptoCoreSuccess<SafetyPictures>
         ? picturesRes.data
         : null;
+    // Only for the words under the number; the number never waits on it.
+    final protectionRes = await cryptoCoreService.pqStatus(chatId);
+    final protection = protectionRes is CryptoCoreSuccess<PqStatus>
+        ? protectionRes.data
+        : null;
 
     emit(
       SafetyNumberState(
@@ -44,6 +49,7 @@ class SafetyNumberCubit extends Cubit<SafetyNumberState> {
         safetyPictures: pictures,
         picturesFailed: pictures == null,
         isVerified: (verifiedRes as CryptoCoreSuccess<bool>).data,
+        protection: protection,
         picturesDifferent: state.picturesDifferent,
         saidMessageSent: state.saidMessageSent,
       ),
@@ -64,6 +70,7 @@ class SafetyNumberCubit extends Cubit<SafetyNumberState> {
     final markRes = await cryptoCoreService.markVerifiedByPictures(chatId);
     if (markRes is CryptoCoreFailure) return false;
     emit(state.copyWith(isVerified: true));
+    await _reloadProtection();
     return true;
   }
 
@@ -87,12 +94,21 @@ class SafetyNumberCubit extends Cubit<SafetyNumberState> {
 
   /// Flips the flag in the core first (as a full-number check, or to
   /// unmark); the state follows only once it is on disk.
-  Future<void> toggleVerified() async {
-    final verified = !state.isVerified;
+  Future<void> toggleVerified() => setVerified(verified: !state.isVerified);
+
+  /// "Same numbers" ([verified] true) or "Mark as not checked" (false), saved
+  /// in the core first with the version of the number this screen shows: a
+  /// check made on version 3 digits also confirms the quantum protection,
+  /// one made on version 1 never does (`PQ_LAYER.md` §12.1). The state
+  /// follows only once it is on disk.
+  Future<void> setVerified({required bool verified}) async {
+    final number = state.safetyNumber;
+    if (number == null) return;
 
     final markRes = await cryptoCoreService.markVerified(
       chatId: chatId,
       verified: verified,
+      version: number.version,
     );
     if (markRes is CryptoCoreFailure) {
       emit(
@@ -105,5 +121,16 @@ class SafetyNumberCubit extends Cubit<SafetyNumberState> {
     }
 
     emit(state.copyWith(isVerified: verified));
+    await _reloadProtection();
+  }
+
+  /// The quantum check follows every mark (`checked`).
+  Future<void> _reloadProtection() async {
+    final protectionRes = await cryptoCoreService.pqStatus(chatId);
+    if (protectionRes is CryptoCoreSuccess<PqStatus> &&
+        protectionRes.data != state.protection &&
+        !isClosed) {
+      emit(state.copyWith(protection: protectionRes.data));
+    }
   }
 }

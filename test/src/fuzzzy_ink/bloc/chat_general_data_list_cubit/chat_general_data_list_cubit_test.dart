@@ -59,6 +59,9 @@ void main() {
         pairedAcceptanceDataSource: PairedAcceptanceLocalDataSource(
           prefs: await SharedPreferences.getInstance(),
         ),
+        quantumCheckOfferDataSource: QuantumCheckOfferLocalDataSource(
+          prefs: await SharedPreferences.getInstance(),
+        ),
       ),
       cryptoCoreService: cryptoCoreService,
       messageDataRepository: MockMessageDataRepository(),

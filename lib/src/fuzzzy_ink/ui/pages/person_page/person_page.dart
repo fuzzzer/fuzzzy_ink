@@ -129,6 +129,12 @@ class _ProvidedPersonPageState extends State<ProvidedPersonPage> {
   late bool _holdBanner = widget.justChecked;
   final Map<int, String?> _sizes = {};
 
+  /// The one-time "compare the new number" offer: latched when it first
+  /// shows on this visit (and remembered as shown at once, so it never
+  /// returns), hidden by its close button.
+  bool _quantumOfferShown = false;
+  bool _quantumOfferDismissed = false;
+
   /// The rows last shown, kept while a reload runs so nothing flashes.
   List<MessageData> _shown = const [];
 
@@ -168,9 +174,12 @@ class _ProvidedPersonPageState extends State<ProvidedPersonPage> {
   /// any row that was not there before.
   Future<void> _runAndReload(Future<void> Function() flow) async {
     final cubit = context.read<ConnectedChatCubit>();
+    final listCubit = context.read<ChatGeneralDataListCubit>();
     final known = {for (final message in cubit.state.messages) message.id};
     await flow();
     if (!mounted) return;
+    // Any message in or out can move the chat's quantum protection on.
+    unawaited(listCubit.refreshVerification());
     await cubit.reloadMessages();
     if (!mounted) return;
     final marked = RecentHistoryRow.take(widget.chatId);
@@ -205,6 +214,12 @@ class _ProvidedPersonPageState extends State<ProvidedPersonPage> {
 
   Future<void> _checkNumbers(ChatGeneralData chat) async {
     await context.push(AppRouter.chatVerify, extra: chat);
+  }
+
+  /// The upgraded chat's new number: only the full number can confirm the
+  /// quantum protection, never the pictures (PQ_LAYER.md §11.5).
+  Future<void> _compareNewNumber(ChatGeneralData chat) async {
+    await context.push(AppRouter.chatVerifyNumber, extra: chat);
   }
 
   Future<void> _gotReply(ChatGeneralData chat) async {
@@ -296,6 +311,10 @@ class _ProvidedPersonPageState extends State<ProvidedPersonPage> {
         }
 
         final trust = HomePage.trustOf(chat, listState.unverifiedChatIds);
+        final protection = listState.protectionOf[chat.chatId];
+        _latchQuantumOffer(
+          listState.quantumCheckOfferIds.contains(chat.chatId),
+        );
         final initial = chat.chatName.trim().isEmpty
             ? '?'
             : chat.chatName.trim().characters.first.toUpperCaseFor(context);
@@ -329,7 +348,7 @@ class _ProvidedPersonPageState extends State<ProvidedPersonPage> {
                 Expanded(
                   child: trust == PersonTrust.waiting
                       ? _waiting(context, chat)
-                      : _connected(context, chat, trust),
+                      : _connected(context, chat, trust, protection),
                 ),
               ],
             ),
@@ -358,10 +377,22 @@ class _ProvidedPersonPageState extends State<ProvidedPersonPage> {
     );
   }
 
+  /// The offer shows from the first build that has it due; it is marked
+  /// shown right away, so leaving and coming back does not show it again.
+  void _latchQuantumOffer(bool isDue) {
+    if (!isDue || _quantumOfferShown) return;
+    _quantumOfferShown = true;
+    final listCubit = context.read<ChatGeneralDataListCubit>();
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => unawaited(listCubit.quantumCheckOffered(widget.chatId)),
+    );
+  }
+
   Widget _connected(
     BuildContext context,
     ChatGeneralData chat,
     PersonTrust trust,
+    PqStatus? protection,
   ) {
     final localizations = context.fuzzzyInkLocalizations;
     final space = context.fuzzzySpace;
@@ -413,6 +444,23 @@ class _ProvidedPersonPageState extends State<ProvidedPersonPage> {
                             ),
                           ),
                   ),
+                  if (protection != null) ...[
+                    SizedBox(height: space.s + space.xs / 2),
+                    ChatProtectionLine(
+                      status: protection,
+                      name: chat.chatName,
+                    ),
+                  ],
+                  if (_quantumOfferShown &&
+                      !_quantumOfferDismissed &&
+                      !(protection?.checked ?? false)) ...[
+                    SizedBox(height: space.s + space.xs / 2),
+                    QuantumCheckOffer(
+                      onCompare: () => _compareNewNumber(chat),
+                      onDismiss: () =>
+                          setState(() => _quantumOfferDismissed = true),
+                    ),
+                  ],
                   SizedBox(height: space.m),
                   Row(
                     children: [

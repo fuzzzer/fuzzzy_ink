@@ -27,6 +27,35 @@ final _invitedChat = ChatGeneralData(
   didAcceptInvitation: false,
 );
 
+const _notReady = PqStatus(
+  state: PqChatState.partnerNotReady,
+  fromStart: false,
+  refusesClassical: false,
+  epoch: 0,
+  checked: false,
+);
+const _sending = PqStatus(
+  state: PqChatState.sendingProtected,
+  fromStart: false,
+  refusesClassical: false,
+  epoch: 1,
+  checked: false,
+);
+const _upgraded = PqStatus(
+  state: PqChatState.protected,
+  fromStart: false,
+  refusesClassical: true,
+  epoch: 1,
+  checked: false,
+);
+const _born = PqStatus(
+  state: PqChatState.protected,
+  fromStart: true,
+  refusesClassical: true,
+  epoch: 1,
+  checked: false,
+);
+
 void main() {
   late MockCryptoCoreService mockService;
   late MockChatGeneralDataListRepository mockChatRepo;
@@ -671,6 +700,14 @@ void main() {
       when(() => mockService.isVerified(lockedId)).thenAnswer(
         (_) async => const CryptoCoreFailure(CryptoCoreFailureType.storeLocked),
       );
+      when(() => mockService.pqStatus(any()))
+          .thenAnswer((_) async => const CryptoCoreSuccess(_notReady));
+      when(() => mockService.pqStatus(lockedId)).thenAnswer(
+        (_) async => const CryptoCoreFailure(CryptoCoreFailureType.storeLocked),
+      );
+      when(() => mockChatRepo.wasQuantumCheckOffered(any())).thenReturn(false);
+      when(() => mockChatRepo.rememberQuantumCheckOffered(any()))
+          .thenAnswer((_) async {});
       return ChatGeneralDataListCubit(
         cryptoCoreService: mockService,
         chatRepository: mockChatRepo,
@@ -720,6 +757,130 @@ void main() {
   // -----------------------------------------------------------------------
   // ChatGeneralDataListCubit.deleteChat
   // -----------------------------------------------------------------------
+  // -----------------------------------------------------------------------
+  // ChatGeneralDataListCubit: quantum protection and the one-time offer
+  // -----------------------------------------------------------------------
+  group('ChatGeneralDataListCubit quantum protection', () {
+    const upgradedId = '44444444-4444-4444-8444-444444444444';
+    const bornId = '55555555-5555-4555-8555-555555555555';
+    const oldPartnerId = '66666666-6666-4666-8666-666666666666';
+    ChatGeneralData connected(String id) => ChatGeneralData(
+          chatId: id,
+          chatName: id.substring(0, 4),
+          setupStatus: ChatSetupStatus.connected,
+          didAcceptInvitation: true,
+        );
+    final chats = [
+      _invitedChat,
+      connected(upgradedId),
+      connected(bornId),
+      connected(oldPartnerId),
+    ];
+
+    ChatGeneralDataListCubit build() {
+      when(() => mockChatRepo.chatListUpdates)
+          .thenAnswer((_) => const Stream.empty());
+      when(() => mockChatRepo.appDataErased)
+          .thenAnswer((_) => const Stream.empty());
+      when(() => mockChatRepo.getAllChats()).thenAnswer((_) async => chats);
+      when(() => mockService.isVerified(any()))
+          .thenAnswer((_) async => const CryptoCoreSuccess(true));
+      when(() => mockService.pqStatus(upgradedId))
+          .thenAnswer((_) async => const CryptoCoreSuccess(_upgraded));
+      when(() => mockService.pqStatus(bornId))
+          .thenAnswer((_) async => const CryptoCoreSuccess(_born));
+      when(() => mockService.pqStatus(oldPartnerId))
+          .thenAnswer((_) async => const CryptoCoreSuccess(_notReady));
+      when(() => mockChatRepo.wasQuantumCheckOffered(any())).thenReturn(false);
+      when(() => mockChatRepo.rememberQuantumCheckOffered(any()))
+          .thenAnswer((_) async {});
+      return ChatGeneralDataListCubit(
+        cryptoCoreService: mockService,
+        chatRepository: mockChatRepo,
+        messageDataRepository: MockMessageDataRepository(),
+        userFileStore: MockUserFileStore(),
+      );
+    }
+
+    test(
+        "reads every connected chat's status; offers the new number only "
+        'for an upgraded, fully protected, unchecked chat', () async {
+      final cubit = build();
+      await cubit.fetchChats();
+
+      expect(cubit.state.protectionOf, {
+        upgradedId: _upgraded,
+        bornId: _born,
+        oldPartnerId: _notReady,
+      });
+      expect(cubit.state.quantumCheckOfferIds, {upgradedId});
+      verifyNever(() => mockService.pqStatus(_chatId));
+      await cubit.close();
+    });
+
+    test('an offer already shown is never offered again', () async {
+      final cubit = build();
+      when(() => mockChatRepo.wasQuantumCheckOffered(upgradedId))
+          .thenReturn(true);
+      await cubit.fetchChats();
+
+      expect(cubit.state.quantumCheckOfferIds, isEmpty);
+      await cubit.close();
+    });
+
+    test('showing the offer remembers it and drops it from the state',
+        () async {
+      final cubit = build();
+      await cubit.fetchChats();
+      await cubit.quantumCheckOffered(upgradedId);
+
+      verify(() => mockChatRepo.rememberQuantumCheckOffered(upgradedId))
+          .called(1);
+      expect(cubit.state.quantumCheckOfferIds, isEmpty);
+      await cubit.close();
+    });
+
+    test('a chat checked on the new number is not offered', () async {
+      final cubit = build();
+      when(() => mockService.pqStatus(upgradedId)).thenAnswer(
+        (_) async => const CryptoCoreSuccess(
+          PqStatus(
+            state: PqChatState.protected,
+            fromStart: false,
+            refusesClassical: true,
+            epoch: 1,
+            checked: true,
+          ),
+        ),
+      );
+      await cubit.fetchChats();
+
+      expect(cubit.state.quantumCheckOfferIds, isEmpty);
+      await cubit.close();
+    });
+
+    test('refreshVerification picks up an upgrade that happened meanwhile',
+        () async {
+      final cubit = build();
+      when(() => mockService.pqStatus(oldPartnerId))
+          .thenAnswer((_) async => const CryptoCoreSuccess(_notReady));
+      await cubit.fetchChats();
+      when(() => mockService.pqStatus(oldPartnerId))
+          .thenAnswer((_) async => const CryptoCoreSuccess(_sending));
+      await cubit.refreshVerification();
+
+      expect(cubit.state.protectionOf[oldPartnerId], _sending);
+      await cubit.close();
+    });
+
+    test('only an upgraded, protected, unchecked chat is due', () {
+      expect(ChatGeneralDataListCubit.isQuantumCheckDue(_upgraded), isTrue);
+      expect(ChatGeneralDataListCubit.isQuantumCheckDue(_born), isFalse);
+      expect(ChatGeneralDataListCubit.isQuantumCheckDue(_sending), isFalse);
+      expect(ChatGeneralDataListCubit.isQuantumCheckDue(_notReady), isFalse);
+    });
+  });
+
   group('ChatGeneralDataListCubit.deleteChat', () {
     late MockMessageDataRepository mockMessages;
     late MockUserFileStore mockFiles;

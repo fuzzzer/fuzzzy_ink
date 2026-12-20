@@ -41,10 +41,10 @@ class ProvidedSafetyNumberPage extends StatelessWidget {
   });
 
   /// Saves the flag in the core, then refreshes every trust chip.
-  Future<bool> _mark(BuildContext context) async {
+  Future<bool> _mark(BuildContext context, {required bool verified}) async {
     final cubit = context.read<SafetyNumberCubit>();
     final listCubit = context.read<ChatGeneralDataListCubit>();
-    await cubit.toggleVerified();
+    await cubit.setVerified(verified: verified);
     if (cubit.state.status.isFailed) {
       if (context.mounted) {
         showInkToast(
@@ -60,7 +60,7 @@ class ProvidedSafetyNumberPage extends StatelessWidget {
   }
 
   Future<void> _same(BuildContext context) async {
-    if (!await _mark(context) || !context.mounted) return;
+    if (!await _mark(context, verified: true) || !context.mounted) return;
     context.pushReplacement(
       AppRouter.personChecked,
       extra: chatGeneralData,
@@ -68,7 +68,7 @@ class ProvidedSafetyNumberPage extends StatelessWidget {
   }
 
   Future<void> _unmark(BuildContext context) async {
-    if (!await _mark(context) || !context.mounted) return;
+    if (!await _mark(context, verified: false) || !context.mounted) return;
     showInkToast(
       context,
       message: context.fuzzzyInkLocalizations
@@ -109,7 +109,7 @@ class ProvidedSafetyNumberPage extends StatelessWidget {
         return FlowScaffold(
           qaId: 'safety',
           title: title,
-          footer: state.isVerified
+          footer: state.isVerified && !state.needsQuantumCheck
               ? FuzzzyButton(
                   qaId: 'safety.unmark',
                   label: localizations.safetyMarkNotChecked,
@@ -158,7 +158,7 @@ class ProvidedSafetyNumberPage extends StatelessWidget {
             // The digits compare only between equal versions of the
             // computation, so the version is always shown.
             Text(
-              localizations.safetyNumberVersion(number.version),
+              versionLine(localizations, number, state.protection),
               key: const ValueKey('safety_number_version'),
               textAlign: TextAlign.center,
               style: context.fuzzzyTextStyles.bodyS.copyWith(
@@ -166,7 +166,13 @@ class ProvidedSafetyNumberPage extends StatelessWidget {
               ),
             ),
             SizedBox(height: space.m),
-            if (state.isVerified)
+            if (state.needsQuantumCheck)
+              InkNotice(
+                kind: InkNoticeKind.warning,
+                text: localizations.safetyQuantumRecheck(name),
+                qaId: 'safety.quantumRecheck',
+              )
+            else if (state.isVerified)
               InkNotice(
                 kind: InkNoticeKind.ok,
                 text: localizations.safetyCheckedBefore(name),
@@ -184,5 +190,22 @@ class ProvidedSafetyNumberPage extends StatelessWidget {
         );
       },
     );
+  }
+
+  /// The words under the digits: the version, and what to do when the other
+  /// phone shows another one (`PQ_LAYER.md` §11.1). A chat created protected
+  /// treats a partner on version 1 as a warning sign, never as "wait".
+  static String versionLine(
+    FuzzzyInkLocalizations localizations,
+    SafetyNumber number,
+    PqStatus? protection,
+  ) {
+    return switch (number.version) {
+      1 => localizations.safetyNumberV1,
+      3 => protection?.fromStart ?? false
+          ? localizations.safetyNumberV3FromStart
+          : localizations.safetyNumberV3Upgraded,
+      _ => localizations.safetyNumberVersion(number.version),
+    };
   }
 }

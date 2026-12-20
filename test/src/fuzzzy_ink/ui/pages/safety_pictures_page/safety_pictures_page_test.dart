@@ -32,7 +32,8 @@ void main() {
 
   setUp(() {
     cubit = MockSafetyNumberCubit();
-    when(() => cubit.toggleVerified()).thenAnswer((_) async {});
+    when(() => cubit.setVerified(verified: any(named: 'verified')))
+        .thenAnswer((_) async {});
     when(() => cubit.markSamePictures()).thenAnswer((_) async => true);
     when(() => cubit.markDifferentPictures()).thenReturn(null);
     when(() => cubit.compareAgain()).thenReturn(null);
@@ -221,7 +222,7 @@ void main() {
       await tester.tap(find.text('Mark as not checked'));
       await tester.pump();
       await tester.pump();
-      verify(() => cubit.toggleVerified()).called(1);
+      verify(() => cubit.setVerified(verified: false)).called(1);
       verify(list.refreshVerification).called(1);
       await tester.pumpAndSettle(const Duration(seconds: 3));
     });
@@ -277,7 +278,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('to /chat/verify/number Alice'), findsOneWidget);
       verifyNever(() => cubit.markSamePictures());
-      verifyNever(() => cubit.toggleVerified());
+      verifyNever(
+        () => cubit.setVerified(verified: any(named: 'verified')),
+      );
     });
 
     testWidgets(
@@ -351,7 +354,9 @@ void main() {
       await tester.pumpAndSettle(const Duration(seconds: 3));
       verify(() => list.deleteChat(chatId: peopleChatId)).called(1);
       verifyNever(() => cubit.markSamePictures());
-      verifyNever(() => cubit.toggleVerified());
+      verifyNever(
+        () => cubit.setVerified(verified: any(named: 'verified')),
+      );
     });
 
     testWidgets('mismatch: the full number is the main way on', (tester) async {
@@ -389,5 +394,52 @@ void main() {
     }
     expect(find.text('Same numbers'), findsOneWidget);
     expect(find.text('Same pictures'), findsNothing);
+  });
+
+  // -----------------------------------------------------------------------
+  // Versions (PQ_LAYER.md §11.1) and the quantum re-check (§11.5)
+  // -----------------------------------------------------------------------
+  group('post-quantum', () {
+    final en = FuzzzyInkLocalizationsEn();
+
+    testWidgets('the pictures show their version, like the number',
+        (tester) async {
+      await pumpPictures(
+        tester,
+        state: SafetyNumberState(
+          status: StateStatus.success,
+          safetyNumber: const SafetyNumber(version: 3, digits: _digits),
+          safetyPictures: SafetyPictures(
+            version: 4,
+            status: SafetyPicturesStatus.ready,
+            indices: Uint8List.fromList(_indices),
+          ),
+        ),
+      );
+      expect(find.text(en.picturesVersion(4)), findsOneWidget);
+    });
+
+    testWidgets(
+        'an upgraded chat checked before: only the full number confirms the '
+        'quantum protection', (tester) async {
+      await pumpPictures(
+        tester,
+        state: SafetyNumberState(
+          status: StateStatus.success,
+          safetyNumber: const SafetyNumber(version: 3, digits: _digits),
+          safetyPictures: _pictures(SafetyPicturesStatus.ready),
+          isVerified: true,
+          protection: pqStatusOf(PqChatState.protected),
+        ),
+      );
+      expect(find.text(en.picturesVersion(2)), findsOneWidget);
+      expect(find.byKey(const Key('notice.pictures.quantumRecheck')), findsOne);
+      expect(find.text('Same pictures'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('notice.pictures.quantumRecheck')));
+      await tester.pumpAndSettle();
+      expect(find.text('to ${AppRouter.chatVerifyNumber} Alice'), findsOne);
+      verifyNever(() => cubit.markSamePictures());
+    });
   });
 }

@@ -17,6 +17,13 @@ const _safetyNumber = SafetyNumber(
   digits:
       '12345 67890 11111 22222 33333 44444 55555 66666 77777 88888 99999 00000',
 );
+const _classical = PqStatus(
+  state: PqChatState.partnerNotReady,
+  fromStart: false,
+  refusesClassical: false,
+  epoch: 0,
+  checked: false,
+);
 final _safetyPictures = SafetyPictures(
   version: 2,
   status: SafetyPicturesStatus.ready,
@@ -34,10 +41,13 @@ void main() {
         .thenAnswer((_) async => CryptoCoreSuccess(_safetyPictures));
     when(() => mockService.isVerified(_chatId))
         .thenAnswer((_) async => const CryptoCoreSuccess(false));
+    when(() => mockService.pqStatus(_chatId))
+        .thenAnswer((_) async => const CryptoCoreSuccess(_classical));
     when(
       () => mockService.markVerified(
         chatId: any(named: 'chatId'),
         verified: any(named: 'verified'),
+        version: any(named: 'version'),
       ),
     ).thenAnswer((_) async => const CryptoCoreSuccess(null));
   });
@@ -160,6 +170,7 @@ void main() {
         () => mockService.markVerified(
           chatId: any(named: 'chatId'),
           verified: any(named: 'verified'),
+          version: any(named: 'version'),
         ),
       );
     });
@@ -242,8 +253,16 @@ void main() {
       ],
       verify: (_) {
         verifyInOrder([
-          () => mockService.markVerified(chatId: _chatId, verified: true),
-          () => mockService.markVerified(chatId: _chatId, verified: false),
+          () => mockService.markVerified(
+                chatId: _chatId,
+                verified: true,
+                version: 1,
+              ),
+          () => mockService.markVerified(
+                chatId: _chatId,
+                verified: false,
+                version: 1,
+              ),
         ]);
       },
     );
@@ -255,6 +274,7 @@ void main() {
           () => mockService.markVerified(
             chatId: any(named: 'chatId'),
             verified: any(named: 'verified'),
+            version: any(named: 'version'),
           ),
         ).thenAnswer(
           (_) async => const CryptoCoreFailure(CryptoCoreFailureType.io),
@@ -270,5 +290,130 @@ void main() {
         failed.having((s) => s.isVerified, 'isVerified', false),
       ],
     );
+  });
+
+  // -----------------------------------------------------------------------
+  // The version on the screen (PQ_LAYER.md §12.1, §11.5)
+  // -----------------------------------------------------------------------
+  group('post-quantum', () {
+    const v3 = SafetyNumber(version: 3, digits: '1 2 3');
+    const upgraded = PqStatus(
+      state: PqChatState.protected,
+      fromStart: false,
+      refusesClassical: true,
+      epoch: 1,
+      checked: false,
+    );
+
+    setUp(() {
+      when(() => mockService.safetyNumber(_chatId))
+          .thenAnswer((_) async => const CryptoCoreSuccess(v3));
+      when(() => mockService.pqStatus(_chatId))
+          .thenAnswer((_) async => const CryptoCoreSuccess(upgraded));
+    });
+
+    test('load keeps the status for the words under the number', () async {
+      final cubit = build();
+      await cubit.load();
+      expect(cubit.state.protection, upgraded);
+    });
+
+    test('a status that cannot be read still shows the number', () async {
+      when(() => mockService.pqStatus(_chatId)).thenAnswer(
+        (_) async => const CryptoCoreFailure(CryptoCoreFailureType.internal),
+      );
+      final cubit = build();
+      await cubit.load();
+      expect(cubit.state.status, StateStatus.success);
+      expect(cubit.state.protection, isNull);
+    });
+
+    test(
+        'Same numbers passes the version the screen shows, then reads the '
+        'quantum check again', () async {
+      final cubit = build();
+      await cubit.load();
+      when(() => mockService.pqStatus(_chatId)).thenAnswer(
+        (_) async => const CryptoCoreSuccess(
+          PqStatus(
+            state: PqChatState.protected,
+            fromStart: false,
+            refusesClassical: true,
+            epoch: 1,
+            checked: true,
+          ),
+        ),
+      );
+      await cubit.setVerified(verified: true);
+
+      verify(
+        () => mockService.markVerified(
+          chatId: _chatId,
+          verified: true,
+          version: 3,
+        ),
+      ).called(1);
+      expect(cubit.state.isVerified, isTrue);
+      expect(cubit.state.protection!.checked, isTrue);
+      expect(cubit.state.needsQuantumCheck, isFalse);
+    });
+
+    test('the number the screen was built from wins over a newer one',
+        () async {
+      when(() => mockService.safetyNumber(_chatId)).thenAnswer(
+        (_) async => const CryptoCoreSuccess(_safetyNumber),
+      );
+      final cubit = build();
+      await cubit.load();
+      // A pasted message installs the layer underneath the open screen.
+      when(() => mockService.safetyNumber(_chatId))
+          .thenAnswer((_) async => const CryptoCoreSuccess(v3));
+      await cubit.setVerified(verified: true);
+
+      verify(
+        () => mockService.markVerified(
+          chatId: _chatId,
+          verified: true,
+          version: 1,
+        ),
+      ).called(1);
+    });
+
+    test('checked before the upgrade: the new number is still to compare',
+        () async {
+      when(() => mockService.isVerified(_chatId))
+          .thenAnswer((_) async => const CryptoCoreSuccess(true));
+      final cubit = build();
+      await cubit.load();
+      expect(cubit.state.needsQuantumCheck, isTrue);
+    });
+
+    test('a chat created protected never needs the re-check', () async {
+      when(() => mockService.isVerified(_chatId))
+          .thenAnswer((_) async => const CryptoCoreSuccess(true));
+      when(() => mockService.pqStatus(_chatId)).thenAnswer(
+        (_) async => const CryptoCoreSuccess(
+          PqStatus(
+            state: PqChatState.protected,
+            fromStart: true,
+            refusesClassical: true,
+            epoch: 1,
+            checked: false,
+          ),
+        ),
+      );
+      final cubit = build();
+      await cubit.load();
+      expect(cubit.state.needsQuantumCheck, isFalse);
+    });
+
+    test('Same pictures reads the quantum check again', () async {
+      when(() => mockService.markVerifiedByPictures(_chatId))
+          .thenAnswer((_) async => const CryptoCoreSuccess(null));
+      final cubit = build();
+      await cubit.load();
+      await cubit.markSamePictures();
+      verify(() => mockService.pqStatus(_chatId)).called(2);
+    });
   });
 }

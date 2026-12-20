@@ -6,6 +6,7 @@ import 'package:fuzzzy_ink/rust_bridge/api/core.dart' as rust_core;
 import 'package:fuzzzy_ink/rust_bridge/api/files.dart' as rust_files;
 import 'package:fuzzzy_ink/rust_bridge/api/formats.dart' as rust_formats;
 import 'package:fuzzzy_ink/rust_bridge/api/passwords.dart' as rust_passwords;
+import 'package:fuzzzy_ink/rust_bridge/api/pq.dart' as rust_pq;
 import 'package:fuzzzy_ink/rust_bridge/api/safety.dart' as rust_safety;
 import 'package:fuzzzy_ink/rust_bridge/api/vault.dart' as rust_vault;
 import 'package:fuzzzy_ink/rust_bridge/error.dart';
@@ -36,6 +37,18 @@ typedef SafetyPictures = rust_safety.SafetyPictures;
 /// invite: only the 60-digit number can be checked) or `commitMismatch`
 /// (someone may be in the middle: never show pictures, warn).
 typedef SafetyPicturesStatus = rust_safety.SafetyPicturesStatus;
+
+/// Where a chat stands with the post-quantum layer (`PQ_LAYER.md` §16):
+/// `state` ([PqChatState]), `fromStart` (created protected), `epoch`, and
+/// `checked` (the safety check was made on version 3 digits or version 4
+/// pictures). No key material.
+typedef PqStatus = rust_pq.PqStatus;
+
+/// `partnerNotReady` ("not quantum-protected yet"), `upgrading` (the offer
+/// is going out), `sendingProtected` (this phone's messages are protected,
+/// the partner's not yet) or `protected` (unprotected messages are refused).
+/// The app says "quantum-protected" only for `protected`.
+typedef PqChatState = rust_pq.PqChatState;
 
 /// The only importer of `package:fuzzzy_ink/rust_bridge/...` besides
 /// `initializer.dart`. Owns the single `CryptoCore` handle of the process and
@@ -216,6 +229,37 @@ class CryptoCoreService {
     return _guardedSync(
       () => rust_formats.invitationCarriesPictures(text: text),
     );
+  }
+
+  /// Whether a pasted invitation is the post-quantum kind (`0x08`). `false`
+  /// means an older Fuzzzy Ink made it: the chat starts classical and
+  /// upgrades itself once both apps have the layer. Not authenticated; for
+  /// the accept screen's note only.
+  CryptoCoreResponse<bool> invitationIsProtected(String text) {
+    return _guardedSync(
+      () => rust_formats.invitationIsProtected(text: text),
+    );
+  }
+
+  /// Whether a message blob ([text], with or without `Fuzz/`) was locked
+  /// with the post-quantum layer (`0x07`), or without it (`0x03`). Reads the
+  /// type byte only.
+  CryptoCoreResponse<bool> blobIsProtected(String text) {
+    final blob =
+        text.startsWith(fuzzIdentificator) ? text : '$fuzzIdentificator$text';
+    return _guardedSync(() => rust_formats.blobIsProtected(text: blob));
+  }
+
+  /// Whether the chat file at [inputPath] was locked with the post-quantum
+  /// layer (`0x0A`) or without it (`0x04`). Reads the first bytes only.
+  Future<CryptoCoreResponse<bool>> fileIsProtected(String inputPath) {
+    return _guarded(() => rust_formats.fileIsProtected(input: inputPath));
+  }
+
+  /// The chat's post-quantum status; a chat the store does not know is
+  /// `unknownChat`.
+  Future<CryptoCoreResponse<PqStatus>> pqStatus(String chatId) {
+    return _withCore((core) => core.pqStatus(chatId: chatId));
   }
 
   /// Recognises a pasted [text] for Open without spending anything — no
@@ -735,15 +779,13 @@ class CryptoCoreService {
   /// Records whether the user compared the safety number with the peer. The
   /// flag lives in the chat's core state, so it resets with the keys on a
   /// re-pair; a chat without a peer is `unknownChat`. [version] is the
-  /// `SafetyNumber.version` the screen showed when the user tapped (1 or 3);
-  /// a version the chat does not have is `internal`.
-  // TODO(post-quantum app step): every caller must pass the version of the
-  // SafetyNumber its screen was built from; the default 1 only keeps the
-  // build compiling and is refused for a chat created protected.
+  /// `SafetyNumber.version` the screen was built from when the user tapped
+  /// (1 or 3), never a freshly read one: only version 3 sets the quantum
+  /// check, and a version the chat does not have is `internal`.
   Future<CryptoCoreResponse<void>> markVerified({
     required String chatId,
     required bool verified,
-    int version = 1,
+    required int version,
   }) {
     return _withCore(
       (core) => core.markVerified(
@@ -1140,6 +1182,7 @@ class CryptoCoreService {
       'newer version' => CryptoCoreFailureType.newerVersion,
       'io' => CryptoCoreFailureType.io,
       'store locked' => CryptoCoreFailureType.storeLocked,
+      'unprotected' => CryptoCoreFailureType.unprotected,
       _ => CryptoCoreFailureType.internal,
     };
   }

@@ -15,6 +15,10 @@ class SafetyNumberState {
   final bool picturesFailed;
   final bool isVerified;
 
+  /// The chat's post-quantum status, for the words under the number and the
+  /// one quantum re-check; `null` if it could not be read.
+  final PqStatus? protection;
+
   /// The person tapped "Different pictures" on this visit (not saved).
   final bool picturesDifferent;
 
@@ -28,6 +32,7 @@ class SafetyNumberState {
     this.safetyPictures,
     this.picturesFailed = false,
     this.isVerified = false,
+    this.protection,
     this.picturesDifferent = false,
     this.saidMessageSent = false,
     this.failure,
@@ -39,6 +44,7 @@ class SafetyNumberState {
     SafetyPictures? safetyPictures,
     bool? picturesFailed,
     bool? isVerified,
+    PqStatus? protection,
     bool? picturesDifferent,
     bool? saidMessageSent,
     DefaultFailure? failure,
@@ -49,10 +55,24 @@ class SafetyNumberState {
       safetyPictures: safetyPictures ?? this.safetyPictures,
       picturesFailed: picturesFailed ?? this.picturesFailed,
       isVerified: isVerified ?? this.isVerified,
+      protection: protection ?? this.protection,
       picturesDifferent: picturesDifferent ?? this.picturesDifferent,
       saidMessageSent: saidMessageSent ?? this.saidMessageSent,
       failure: failure ?? this.failure,
     );
+  }
+
+  /// A chat that turned quantum protection on after it was checked: the
+  /// check covered who the person is, not the new keys. Comparing the
+  /// version 3 number confirms them (`PQ_LAYER.md` §11.5); the pictures
+  /// cannot.
+  bool get needsQuantumCheck {
+    final protection = this.protection;
+    return isVerified &&
+        safetyNumber?.version == 3 &&
+        protection != null &&
+        !protection.fromStart &&
+        !protection.checked;
   }
 
   @override

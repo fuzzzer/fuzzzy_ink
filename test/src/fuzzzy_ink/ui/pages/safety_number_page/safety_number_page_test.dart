@@ -22,7 +22,8 @@ void main() {
 
   setUp(() {
     cubit = MockSafetyNumberCubit();
-    when(() => cubit.toggleVerified()).thenAnswer((_) async {});
+    when(() => cubit.setVerified(verified: any(named: 'verified')))
+        .thenAnswer((_) async {});
   });
 
   Future<MockChatGeneralDataListCubit> pumpSafety(
@@ -84,7 +85,7 @@ void main() {
     await tester.tap(find.text('Same numbers'));
     await tester.pumpAndSettle();
 
-    verify(() => cubit.toggleVerified()).called(1);
+    verify(() => cubit.setVerified(verified: true)).called(1);
     verify(list.refreshVerification).called(1);
     expect(find.text('to /person/checked Alice'), findsOneWidget);
   });
@@ -133,7 +134,7 @@ void main() {
     await tester.tap(find.text('Mark as not checked'));
     await tester.pump();
     await tester.pump();
-    verify(() => cubit.toggleVerified()).called(1);
+    verify(() => cubit.setVerified(verified: false)).called(1);
     verify(list.refreshVerification).called(1);
     expect(find.text('Alice is now Not checked.'), findsOneWidget);
     await tester.pumpAndSettle(const Duration(seconds: 3));
@@ -145,5 +146,126 @@ void main() {
       state: const SafetyNumberState(status: StateStatus.failed),
     );
     expect(find.byKey(const Key('notice.safety.failed')), findsOneWidget);
+  });
+
+  // -----------------------------------------------------------------------
+  // Versions 1 and 3 (PQ_LAYER.md §11.1) and the quantum re-check (§11.5)
+  // -----------------------------------------------------------------------
+  group('post-quantum versions', () {
+    final en = FuzzzyInkLocalizationsEn();
+    const v1 = SafetyNumber(version: 1, digits: _digits);
+    const v3 = SafetyNumber(version: 3, digits: _digits);
+
+    SafetyNumberState stateOf(
+      SafetyNumber number,
+      PqStatus? protection, {
+      bool isVerified = false,
+    }) =>
+        SafetyNumberState(
+          status: StateStatus.success,
+          safetyNumber: number,
+          isVerified: isVerified,
+          protection: protection,
+        );
+
+    String versionLine(WidgetTester tester) => tester
+        .widget<Text>(find.byKey(const ValueKey('safety_number_version')))
+        .data!;
+
+    testWidgets('version 1: compare again if the other phone shows 3',
+        (tester) async {
+      await pumpSafety(
+        tester,
+        state: stateOf(v1, pqStatusOf(PqChatState.partnerNotReady)),
+      );
+      expect(versionLine(tester), en.safetyNumberV1);
+    });
+
+    testWidgets(
+        'version 3 on a chat created protected: version 1 on the other '
+        'phone is a warning, never "wait"', (tester) async {
+      await pumpSafety(
+        tester,
+        state: stateOf(v3, pqStatusOf(PqChatState.protected, fromStart: true)),
+      );
+      expect(versionLine(tester), en.safetyNumberV3FromStart);
+      expect(versionLine(tester), contains("don't mark it checked"));
+    });
+
+    testWidgets('version 3 on an upgraded chat: exchange a message, compare',
+        (tester) async {
+      await pumpSafety(
+        tester,
+        state: stateOf(v3, pqStatusOf(PqChatState.protected)),
+      );
+      expect(versionLine(tester), en.safetyNumberV3Upgraded);
+    });
+
+    test('version 3 with no status read takes the upgraded words', () {
+      expect(
+        ProvidedSafetyNumberPage.versionLine(en, v3, null),
+        en.safetyNumberV3Upgraded,
+      );
+      expect(
+        ProvidedSafetyNumberPage.versionLine(en, v1, null),
+        en.safetyNumberV1,
+      );
+    });
+
+    testWidgets(
+        'checked before the upgrade: asks to compare the new number and '
+        'offers Same numbers again', (tester) async {
+      final list = await pumpSafety(
+        tester,
+        state: stateOf(
+          v3,
+          pqStatusOf(PqChatState.protected),
+          isVerified: true,
+        ),
+      );
+      expect(find.byKey(const Key('notice.safety.quantumRecheck')), findsOne);
+      expect(find.text(en.safetyQuantumRecheck('Alice')), findsOneWidget);
+      expect(find.text('You checked Alice before.'), findsNothing);
+      expect(find.text('Mark as not checked'), findsNothing);
+
+      await tester.tap(find.text('Same numbers'));
+      await tester.pumpAndSettle();
+      verify(() => cubit.setVerified(verified: true)).called(1);
+      verify(list.refreshVerification).called(1);
+    });
+
+    testWidgets('checked on the new number: nothing more to do',
+        (tester) async {
+      await pumpSafety(
+        tester,
+        state: stateOf(
+          v3,
+          pqStatusOf(PqChatState.protected, checked: true),
+          isVerified: true,
+        ),
+      );
+      expect(
+        find.byKey(const Key('notice.safety.quantumRecheck')),
+        findsNothing,
+      );
+      expect(find.text('You checked Alice before.'), findsOneWidget);
+      expect(find.text('Mark as not checked'), findsOneWidget);
+    });
+
+    testWidgets('a chat created protected never asks for the re-check',
+        (tester) async {
+      await pumpSafety(
+        tester,
+        state: stateOf(
+          v3,
+          pqStatusOf(PqChatState.protected, fromStart: true),
+          isVerified: true,
+        ),
+      );
+      expect(
+        find.byKey(const Key('notice.safety.quantumRecheck')),
+        findsNothing,
+      );
+    });
   });
 }

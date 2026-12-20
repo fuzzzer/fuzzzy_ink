@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fuzzzy_ink/src/src.dart';
 import 'package:fuzzzy_ui_kit/fuzzzy_ui_kit.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class MockChatGeneralDataListCubit extends MockCubit<ChatGeneralDataListState>
@@ -149,6 +150,8 @@ MockChatGeneralDataListCubit chatListOf(
   List<ChatGeneralData> chats, {
   Set<String> unverified = const {},
   StateStatus status = StateStatus.success,
+  Map<String, PqStatus> protection = const {},
+  Set<String> quantumCheckOffers = const {},
 }) {
   final cubit = MockChatGeneralDataListCubit();
   whenListen(
@@ -158,7 +161,28 @@ MockChatGeneralDataListCubit chatListOf(
       status: status,
       chatList: chats,
       unverifiedChatIds: unverified,
+      protectionOf: protection,
+      quantumCheckOfferIds: quantumCheckOffers,
     ),
   );
+  when(cubit.refreshVerification).thenAnswer((_) async {});
+  when(() => cubit.quantumCheckOffered(any())).thenAnswer((_) async {});
   return cubit;
 }
+
+/// A chat's post-quantum status for the people screens.
+PqStatus pqStatusOf(
+  PqChatState state, {
+  bool fromStart = false,
+  bool checked = false,
+}) =>
+    PqStatus(
+      state: state,
+      fromStart: fromStart,
+      refusesClassical: state == PqChatState.protected,
+      epoch: switch (state) {
+        PqChatState.partnerNotReady || PqChatState.upgrading => 0,
+        _ => 1,
+      },
+      checked: checked,
+    );
