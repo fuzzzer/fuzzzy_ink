@@ -23,9 +23,27 @@ jobs:
         with: { toolchain: 1.98.1, components: "clippy, rustfmt" }
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with: { workspaces: "${{ env.CRATE }}" }
+      - name: libcrux build switches are unset
+        # PQ_LAYER.md §2: CI and release builds leave the four LIBCRUX_* switches unset, so libcrux-ml-kem picks
+        # its own code (NEON on aarch64, AVX2 behind a runtime CPU check on x86_64).
+        run: |
+          for name in LIBCRUX_DISABLE_SIMD128 LIBCRUX_DISABLE_SIMD256 LIBCRUX_ENABLE_SIMD128 LIBCRUX_ENABLE_SIMD256; do
+            if printenv "$name" > /dev/null; then echo "::error::$name is set"; exit 1; fi
+          done
       - run: cargo fmt --manifest-path $CRATE/Cargo.toml --all -- --check
       - run: cargo clippy --manifest-path $CRATE/Cargo.toml --all-targets --locked -- -D warnings
       - run: cargo test --manifest-path $CRATE/Cargo.toml --locked
+      - name: ML-KEM known answers on x86_64
+        # PQ_LAYER.md §2 and §18.1: the NIST ACVP ML-KEM-768 vectors, every committed vector and the layer's tests
+        # must pass on each shipping architecture before a release. This runner is the x86_64 one (Apple silicon
+        # covers aarch64 locally and in the macos job's build).
+        run: |
+          test "$(uname -m)" = x86_64
+          cargo test --manifest-path $CRATE/Cargo.toml --locked -- vectors:: pq::
+      - name: ML-KEM known answers on the portable path
+        # The same tests with both SIMD paths switched off, in a target folder of their own (PQ_LAYER.md §2).
+        env: { LIBCRUX_DISABLE_SIMD128: "1", LIBCRUX_DISABLE_SIMD256: "1", CARGO_TARGET_DIR: target-portable }
+        run: 'cargo test --manifest-path $CRATE/Cargo.toml --locked -- vectors:: pq::'
       - uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31
         with: { tool: "cargo-audit@0.22.2,cargo-cyclonedx@0.5.9" }
       - run: cargo audit --file $CRATE/Cargo.lock
@@ -244,6 +262,12 @@ jobs:
       matrix: { run: [1, 2] }
     runs-on: ubuntu-latest
     steps:
+      - name: libcrux build switches are unset
+        # PQ_LAYER.md §2: the released cores are built with the four LIBCRUX_* switches unset.
+        run: |
+          for name in LIBCRUX_DISABLE_SIMD128 LIBCRUX_DISABLE_SIMD256 LIBCRUX_ENABLE_SIMD128 LIBCRUX_ENABLE_SIMD256; do
+            if printenv "$name" > /dev/null; then echo "::error::$name is set"; exit 1; fi
+          done
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
       - run: sdkmanager "ndk;28.2.13676358"
