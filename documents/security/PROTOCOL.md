@@ -1,7 +1,7 @@
 # Fuzzzy Ink — Protocol Specification, format version 1
 
 **Status:** normative for the code in `rust/fuzzy_crypto_core` (crate `fuzzy_crypto_core` 0.1.0) on the
-`agent/chat-harden-rust-crypto-core` branch. Where this document and the code disagree, the code is the
+`feat/ink-post-quantum` branch. Where this document and the code disagree, the code is the
 truth and the document has a bug — file it. Every layout below is pinned by a machine-generated vector in
 [`vectors/`](vectors/README.md) that `cargo test` checks against the crate on every build.
 
@@ -9,7 +9,10 @@ truth and the document has a bug — file it. Every layout below is pinned by a 
 assumes knowledge of the app; everything here can be verified with `xxd`, a hex editor and the vectors.
 
 **Companion documents:** the threat model is `THREAT_MODEL.md` (F5-2, separate); the reasoning behind the
-design is `HARDENING_2026.md` (F5-5). This document only says *what the bytes are and what the code checks*.
+design is `HARDENING_2026.md` (F5-5); the post-quantum layer (ML-KEM-768 around every new Olm message) is
+specified in full in [`PQ_LAYER.md`](PQ_LAYER.md), which this document summarises in §18 and points to
+(`PQ§n`) wherever a section below gained a post-quantum case. This document only says *what the bytes are and
+what the code checks*.
 
 ---
 
@@ -20,7 +23,7 @@ design is `HARDENING_2026.md` (F5-5). This document only says *what the bytes ar
 - `‖` is byte concatenation. Hex is lowercase. `0x..×n` means the byte repeated `n` times.
 - "AEAD" means XChaCha20-Poly1305 (24-byte nonce, 16-byte tag, tag appended to the ciphertext); "KDF" means
   Argon2id; "Olm" means the Olm v1 double ratchet as vodozemac implements it (`SessionConfig::version_1()`).
-- Every error the core reports is one of 14 payload-free variants of `CoreError`
+- Every error the core reports is one of 15 payload-free variants of `CoreError`
   ([`error.rs#L11`](../../rust/fuzzy_crypto_core/src/error.rs#L11)); Appendix B lists them. Tables below name the
   variant a check produces.
 - Links of the form `file.rs#Lnn` point at the line that defines the constant or check in the crate at the
@@ -41,7 +44,10 @@ design is `HARDENING_2026.md` (F5-5). This document only says *what the bytes ar
 4. the device-local state: a master key wrapped under the master password (and, as a second wrap, under a
    printable recovery key), the store key and the vault key wrapped under the master key, sealed per-chat state
    files, sealed local copies of message plaintext, sealed vault items and sealed app settings;
-5. password-sealed blobs and files for the "Basics" tools that need no chat at all.
+5. password-sealed blobs and files for the "Basics" tools that need no chat at all;
+6. the post-quantum layer (§18, `PQ_LAYER.md`): an ML-KEM-768 outer encryption around every Olm message of
+   a chat created protected or upgraded in-band, with its own key schedule, re-key epochs and downgrade
+   refusal.
 
 **Non-goals.**
 
@@ -52,7 +58,8 @@ design is `HARDENING_2026.md` (F5-5). This document only says *what the bytes ar
 - No cross-chat identity: every chat has its own fresh key material on each device. Two chats between the
   same two people share nothing cryptographically (§3).
 - No group chats, no multi-device for one user, no key rotation of the identity keys of an existing chat.
-- No deniability claims and no post-quantum claims (Known limitations, §17).
+- No deniability claims. Post-quantum claims only as `PQ_LAYER.md` §19 states them: protected messages resist
+  record-now-decrypt-later; messages of a chat before it was protected stay classical (§17).
 - The Dart/Flutter layer above the crate (UI, database, clipboard handling) is out of scope here except
   where §13 draws the boundary between the two.
 
@@ -66,8 +73,8 @@ design is `HARDENING_2026.md` (F5-5). This document only says *what the bytes ar
 | **B, the accepter** | The device that pastes the invitation. It generates its own Olm account, creates the outbound session on A's one-time key, and publishes the **acceptance**. Direction byte `0x01 = B→A`. |
 | **Device / store** | One installation of the app. It owns exactly one *store*: a directory `<app support dir>/fuzzy_crypto_store/` ([`store.rs#L30`](../../rust/fuzzy_crypto_core/src/store.rs#L30)) of sealed state files and one 32-byte **store key**. A device is a store; the protocol has no other notion of identity. |
 | **chat_id** | A UUID v4 in its canonical lowercase text form, chosen by A's app when the chat is created. It names the chat on both devices and is a file-name component on disk, so it is validated by **shape** before any other use: exactly 36 bytes, `[0-9a-f]` everywhere except a `-` at offsets 8, 13, 18 and 23 ([`store.rs#L299`](../../rust/fuzzy_crypto_core/src/store.rs#L299)). The version and variant nibbles are *not* checked. Anything else is `Corrupt`. The wire codec itself only requires 1..=255 bytes of UTF-8; the shape check runs at every API entry that takes a chat id from Dart, and inside the crate a chat id read out of a blob is only ever *compared* with an already-validated one, never used as a path (the one function that hands a blob's chat id to Dart unvalidated, `peek_chat_id`, is discussed in §13). |
-| **Blob** | A binary message with the 6-byte envelope of §6.2, exchanged as `Fuzz/` text (§6.1). Types `0x01`–`0x05`. |
-| **Container** | A file with the `0x04` envelope (§9). Files are never turned into text. |
+| **Blob** | A binary message with the 6-byte envelope of §6.2, exchanged as `Fuzz/` text (§6.1). Types `0x01`–`0x09` (`0x04` is a file, never text). |
+| **Container** | A file with the `0x04` or the protected `0x0A` envelope (§9, §18). Files are never turned into text. |
 | **Storage-only blobs** | Types `0x10`, `0x11` and `0x20` never travel: the paste decoder refuses them ([`formats.rs#L66`](../../rust/fuzzy_crypto_core/src/formats.rs#L66)). |
 
 ---
@@ -91,6 +98,9 @@ source in the crate) and never leaves it in the clear (§13).
 | **History key** (32 random bytes) | one per **chat per device** | from chat creation to chat deletion | seals that chat's message history (§10.4) and nothing else (owner decision D-1). Drawn from the CSPRNG at the same moment as the chat's Olm account — `create_invitation` on A, `accept_invitation` on B — and stored as the `history_key` field of the chat's sealed state (§10.3, [`state.rs#L78`](../../rust/fuzzy_crypto_core/src/state.rs#L78)); it never crosses the wire, so A's and B's history keys for one chat are unrelated. It is **not** derived from the identity secret: vodozemac (0.10.0, and still 0.11.2) exposes no accessor for the account's Curve25519 secret (`Account::curve25519_key()` is the public key and `AccountPickle`'s fields are private), and a fresh random key gives the same property — one chat's key opens no other chat's history — without parsing vodozemac's private pickle layout in library code. Regenerating an invitation (§4.2) or deleting a chat (§10.3) replaces or destroys the key; no history exists before the first message, so nothing is orphaned by regeneration. Vector: `local_seal_chat` (fixed key `55×32`). |
 | **KEK** | derived | per unwrap | `Argon2id(password, salt, m, t, p)`, 32 bytes (§11). Wraps the master key (under the master password or the recovery key) and a vault key that has its own password; is the key of a password-sealed blob and of a password-mode file. |
 | **Vault key** (32 random bytes) | one per vault | for the life of the vault | seals vault items (§10.6). Wrapped under the master key by default, or under a password of the vault's own (§10.6). It opens no chat, and the store key opens no vault item. |
+| **ML-KEM-768 seed** (64 random bytes, `d ‖ z`) | the offering device, per offer | until the answer installs the epoch (or the offer loses the tie-break); the inviter's pairing seed until the `0x09` acceptance completes | the decapsulation key, rebuilt from the seed for the one call that needs it (`PQ§4.1`); the expanded key is never stored. Only in the sealed state (`pairing_seed`, `offer.seed`) |
+| **Outer root key `rk_e`** (32 bytes) | both, per chat | until the next epoch replaces it | the HKDF salt of the next epoch's secrets (`PQ§4.4`) — continuity across re-keys |
+| **Outer chain keys** (32 bytes, one per direction per epoch) | both, per chat | stepped per message; a sending chain until the next epoch, a receiving chain until pruned (`PQ§8.5`) | `ck_{n+1}, mk_n = HKDF(ck_n)` (`PQ§4.5`); each outer message key `mk_n` seals exactly one Olm message under a fresh random 24-byte nonce and is wiped; skipped ones are kept within the outer window (§18) |
 
 The identity keys of A and B are the only long-lived public values a peer ever learns; they are what the
 safety number (§5) commits to.
@@ -98,6 +108,14 @@ safety number (§5) commits to.
 ---
 
 ## 4. Pairing
+
+*Post-quantum (`PQ§6`):* this build writes the `0x08` invitation (§6.3) and answers it with the `0x09`
+acceptance (§6.4), which carries an ML-KEM-768 ciphertext against the invitation's encapsulation key; both
+sides install epoch 1 of the outer layer at pairing, so the first message is already protected. A `0x01` or
+`0x06` invitation is still answered with `0x02` exactly as below (a classical chat that upgrades in-band
+later). `complete_handshake` and `check_acceptance` pair the acceptance's type with the pending
+invitation's: `0x08` answered by `0x02` is `Unprotected`, `0x01`/`0x06` answered by `0x09` is `Corrupt`,
+both before any Olm work and with nothing written.
 
 The full flow, then each step's rules. All vodozemac calls use `SessionConfig::version_1()` (Olm v1:
 X25519 triple Diffie-Hellman pre-key exchange, HKDF-SHA256 ratchets, AES-256-CBC + HMAC-SHA256 truncated to
@@ -243,6 +261,15 @@ the invitation can build a real answer, which is exactly what the warning is for
 ---
 
 ## 5. Safety number and safety pictures
+
+*Post-quantum (`PQ§11`):* a chat that holds the outer layer's first transcript `bind = th_1` shows **version 3**
+of the number (version 1's digits over `SHA-512("FUZZZYINK_SAFETY_NUMBER_V3" ‖ 0x00 ‖ chat_id ‖ 0x00 ‖ low ‖
+high ‖ bind)`), and a chat created protected shows **version 4** of the pictures (commitment
+`SHA-256("FUZZZYINK_PICTURES_COMMIT_V4" ‖ 0x00 ‖ chat_id ‖ 0x00 ‖ ctx ‖ r)` with `ctx = SHA-256(a_curve25519 ‖
+a_ed25519 ‖ a_one_time_key ‖ kem_ek)`, pictures from `SHA-512("FUZZZYINK_SAFETY_PICTURES_V4" ‖ … ‖ bind ‖ r)`).
+`mark_verified(chat_id, verified, version)` takes the version the screen showed: 3 sets the quantum check
+(`verified_pq`), 1 never does, any other value — and 1 for a chat created protected — is `Internal`. Vectors:
+`safety_number_v3`, `safety_pictures_v4`.
 
 After the handshake both devices hold `A_ed25519` and `B_ed25519` — the exact keys that signed the blobs and
 that the handshake header bound to the 3DH. The safety check is a fingerprint of those two keys and the chat
@@ -474,7 +501,7 @@ discriminator (see §12).
 |---|---|---|---|
 | 0..4 | 4 | magic | `46 55 5a 5a` = `FUZZ` ([`formats.rs#L17`](../../rust/fuzzy_crypto_core/src/formats.rs#L17)) |
 | 4 | 1 | version | `0x01` ([`formats.rs#L19`](../../rust/fuzzy_crypto_core/src/formats.rs#L19)) |
-| 5 | 1 | type | `0x01` invitation · `0x06` invitation with the pictures commitment (§6.3) · `0x02` acceptance · `0x03` message · `0x04` file container · `0x05` password-sealed blob · `0x10` wrapped key (storage only) · `0x11` recovery box (storage only) · `0x20` local seal (storage only) ([`formats.rs#L37`](../../rust/fuzzy_crypto_core/src/formats.rs#L37)) |
+| 5 | 1 | type | `0x01` invitation · `0x06` invitation with the pictures commitment (§6.3) · `0x02` acceptance · `0x03` message · `0x04` file container · `0x05` password-sealed blob · `0x07` protected message · `0x08` post-quantum invitation · `0x09` post-quantum acceptance · `0x0A` protected file container (§18) · `0x10` wrapped key (storage only) · `0x11` recovery box (storage only) · `0x20` local seal (storage only) ([`formats.rs#L37`](../../rust/fuzzy_crypto_core/src/formats.rs#L37)) |
 | 6.. | | payload | per type |
 
 Envelope length 6 ([`formats.rs#L21`](../../rust/fuzzy_crypto_core/src/formats.rs#L21)). Any other magic,
@@ -523,6 +550,11 @@ pictures). Because the type byte is inside the signed range, `0x06` is its own s
 commitment and relabelling the blob `0x01` breaks the signature (and leaves 32 trailing bytes, `Corrupt`). An
 older build answers `NewerVersion` for `0x06` ("needs a newer Fuzzzy Ink"), as §12 intends for a new type byte.
 
+**Type `0x08` — the invitation this build writes** (`PQ§5.1`). The `0x06` fields with A's ML-KEM-768
+encapsulation key `kem_ek` (1184 bytes, `139..1323`) before the commitment, and the commitment is version 4
+(§5): `pictures_commit 1323..1355`, `sig 1355..1419` over bytes `0..1355`. 1419 bytes, 1892 base64url characters.
+The accepter checks `kem_ek` with the FIPS 203 modulus check (`Corrupt` if it fails). Vector: `invitation_pq`.
+
 ### 6.4 Acceptance `0x02`
 
 Vector: `acceptance` — B's Ed25519 seed `04×32`, Curve25519 secret `05×32`, a **5-byte placeholder** in
@@ -541,6 +573,10 @@ pre-key message and is 455 bytes.
 | 109..109+n | n | `prekey_msg` | vodozemac `PreKeyMessage::to_bytes()` — Olm's own encoding, containing B's identity key, B's base key, A's one-time key and the encrypted handshake header |
 | 109+n..173+n | 64 | `sig` | Ed25519(`b_ed25519`) over bytes `0..109+n` |
 
+**Type `0x09`** (`PQ§5.2`): the `0x02` fields with the ML-KEM-768 ciphertext `kem_ct` (1088 bytes, `107..1195`)
+before `prekey_len`; `sig` over every byte before it. 1543 bytes with a real 282-byte pre-key message. Vector:
+`acceptance_pq` (placeholder pre-key body, real ciphertext and signature).
+
 ### 6.5 Message `0x03`
 
 Vector: `message` (a 4-byte placeholder body; a real body is vodozemac's `Message::to_bytes()` or
@@ -555,6 +591,12 @@ Vector: `message` (a 4-byte placeholder body; a real body is vodozemac's `Messag
 Nothing else is in the clear — **no chat id, no counter, no sender**: a chat id on every message would be a
 cross-blob tracking identifier. The paste target is the open chat, and the inner header (§7) enforces the
 binding after decryption. The Olm plaintext of every message is an inner header.
+
+**The protected message `0x07`** (`PQ§5.3`), which every chat with an outer epoch sends instead: `flags 6`
+(bit 0 = a ciphertext follows; other bits `Corrupt`), `epoch u32 7..11` (≥ 1), `n u32 11..15`, a random
+`nonce 15..39`, `[kem_ct 39..1127]`, then `sealed` = AEAD(`mk_n`, nonce, AAD = every byte before it,
+`olm_type ‖ olm_body`), at least 18 bytes. The Olm ratchet key and chain index are no longer in the clear.
+Vectors: `message_protected`, `message_protected_answer`.
 
 ### 6.6 File container `0x04`
 
@@ -713,6 +755,18 @@ Vectors: `inner_header_handshake` (116 bytes), `inner_header_text` (body `hello`
 
 Trailing bytes are `Corrupt`.
 
+**The counter's bit 62** is the post-quantum capability flag (`PQ§7.1`): every message this build sends sets it
+(never the handshake). The window of §8.2 works on `seq = counter & (2⁶² − 1)`; bit 63 set is `Corrupt`. A
+1.1.7 build takes a flagged counter as a larger one and reads the message.
+
+**Version `0x03`** (`PQ§5.5`): version 1's fields, then `flags` (bit 0 `REVEAL`, 1 `SLOT`, 2 `OFFER`, 3
+`ANSWER`, others `Corrupt`) and, in that order, `pictures_secret 32` (REVEAL), `pq_epoch u32 ‖ pq_n u32 ‖
+pq_since u64` (SLOT), `answer_ct_hash 32` (ANSWER, needs SLOT), `offer_epoch u32 ‖ offer_ek 1184` (OFFER),
+`body_len`, `body`. The flag must be set in `counter`; content type `0x00` is `Corrupt`. Inside a protected
+blob `SLOT` is required and `ANSWER` exactly when the slot header carries a ciphertext; inside a classical blob
+it only carries the epoch 1 offer (`OFFER` set, `SLOT` and `ANSWER` clear, `offer_epoch = 1`). Vectors:
+`inner_header_pq_text`, `_pq_reveal`, `_pq_offer`, `_pq_answer`, `inner_header_classical_offer`.
+
 **Version `0x02` — the pictures reveal** ([`formats.rs#L607`](../../rust/fuzzy_crypto_core/src/formats.rs#L607)): exactly version 1's
 layout with one field inserted after `content_type`: `112..144 pictures_secret (32 bytes)`, then `body_len` and
 `body` at 144. Only A's messages in a chat paired through a `0x06` invitation use it (§5.2); every other Olm
@@ -743,6 +797,17 @@ after any rejection the file on disk is byte-identical and the ratchet has not a
 | 10 | The per-direction **counter window** accepts `counter` (§8.2) | `Replay` / `TooOld` |
 | 11 | Commit: the ratcheted session copy, `recv_highest`, `recv_seen_bitmap` — and the outcome of step 9a — are written into the state and the state file is sealed and written before the plaintext is returned | `Io` (nothing returned) |
 
+*Post-quantum additions (`PQ§9.2`, `PQ§9.3`).* A protected `0x07` (and the `0x0A` header) is checked in this
+order instead: slot header; a session and an epoch or own offer; the receiving chain of the slot's epoch (or
+the epoch an own offer creates, derived on a copy from the attached ciphertext; an epoch already passed
+without a chain is `TooOld`); the outer window (§18); the outer AEAD (`Corrupt`); then checks 2–9a above on
+the Olm message plus the version 3 rules, `pq_epoch`/`pq_n` equal to the slot, `pq_since` constant and ≤ `seq`,
+the answer hash; then the counter window; then one commit (Olm session, window, reveal, outer chain, a newly
+installed epoch, an offer applied, pruning last). For a classical blob, before step 2 a chat created
+protected answers `Unprotected`; after step 9 a `seq` at or after the partner's switch point (`peer_since`)
+answers `Unprotected`; a flagged counter records `peer_capable`; a version 3 offer is applied after the
+commit. Nothing is written on any refusal.
+
 Check 3 runs before checks 5–10 by design: Olm is the cryptographic authority; the inner header is the belt,
 the counter window the braces. Consequences a reviewer should expect: a cross-chat paste is `Corrupt` (step
 3), not `WrongChat`; a genuine replay is `Replay` from step 3 before the window is consulted.
@@ -753,6 +818,9 @@ recipient, our direction, `counter = send_counter`, and — for an inviter holdi
 (inner version `0x02`); `session.encrypt`; then `send_counter += 1` (overflow is
 `Internal`) and the ratcheted session are committed and the state file written **before** the blob is
 returned. A crash after the write loses at most a blob nobody has seen; a counter is never reused.
+Since the post-quantum layer the counter carries the capability flag (`seq | 2⁶²`), a chat with an outer epoch
+sends `0x07` with inner version 3 (`PQ§9.1`), and a classical chat whose partner showed the flag adds the
+epoch 1 offer in inner version 3; a device never sends a classical message once it has an epoch.
 
 ### 7.3 File-key body (content type `0x02`)
 
@@ -881,6 +949,14 @@ accept, never the reverse — strictly safer, but a product limit users must be 
 messages behind the newest one you already read (per direction) can no longer be unfuzzed*, on top of Olm's
 40-per-chain rule.
 
+### 8.2a The outer index window (post-quantum, `PQ§10`)
+
+A protected message carries its outer index `n` in the clear. Per receiving chain the state holds the chain
+key at `next` and the skipped message keys of the last 63 indexes; an index more than 2000 ahead is `TooOld`,
+one 64 or more behind the newest is `TooOld`, one already used is `Replay`. It is the counter window applied to
+the outer index, so the outer layer never refuses what §8.2 would accept. At most five receiving epochs are
+kept; an older epoch's chain is dropped once the newer chains together advanced 64 indexes (`PQ§8.5`).
+
 ### 8.3 What "generated but never sent" means
 
 A sender's counter and ratchet advance when the blob is *generated*, not when it is delivered. A blob the user
@@ -895,6 +971,11 @@ that the blob is unrecoverable by design: no key is kept for it anywhere.
 A file becomes a `0x04` container: the header of §6.6 followed by the plaintext sealed in chunks with the
 RustCrypto STREAM construction (`aead-stream` 0.6.0, `EncryptorBE32`/`DecryptorBE32` over
 `chacha20poly1305` 0.11.0). One chunk is in flight at a time; a file is never read into memory.
+A chat with an outer epoch writes the protected **`0x0A`** container instead (`PQ§5.4`): `chunk_size 6..10`,
+`nonce_prefix 10..29`, the slot header of `0x07` at `29..62` (or `29..1150` with a ciphertext), then `sealed_len
+u16 ‖ sealed`, the outer AEAD of the Olm message with the file key; the chunks, their nonces and AAD (the exact
+header bytes ‖ chunk index) are unchanged. The longest header read is 66 687 bytes. Vector:
+`file_header_protected`.
 
 ### 9.1 Chunk layout, nonce and AAD
 
@@ -1171,14 +1252,16 @@ the lock's public half only, which seals but does not open.
 
 `<chat_id>.state` is a `0x20` blob (§6.9): `AEAD(store key, random nonce, aad = "chat-state" ‖ chat_id,
 body)` ([`store.rs#L46`](../../rust/fuzzy_crypto_core/src/store.rs#L46), no separator — the chat id is fixed-length).
-Vector: `state_file` with its decrypted body in `state_file.body.json`.
+Vectors: `state_file` (a version 1 body, as builds before the post-quantum layer wrote it) and `state_file_pq`
+(version 2, a chat created protected with its `0x08` invitation pending), each with its decrypted body in
+`<name>.body.json`.
 
 The body is compact serde JSON of `ChatState` ([`state.rs#L57`](../../rust/fuzzy_crypto_core/src/state.rs#L57)) —
 fields in the table order below, no whitespace, no trailing newline; JSON is used *only* here, never on the wire:
 
 | Field | Type | Meaning |
 |---|---|---|
-| `format_version` | `u8` | `1` ([`state.rs#L16`](../../rust/fuzzy_crypto_core/src/state.rs#L16)); anything else `UnsupportedFormat` |
+| `format_version` | `u8` | `2` since the post-quantum layer ([`state.rs#L20`](../../rust/fuzzy_crypto_core/src/state.rs#L20)); `1` is read and migrated in memory (below); anything else `UnsupportedFormat` |
 | `role` | `"Inviter"` / `"Accepter"` | §2 |
 | `chat_id` | string | must equal the requested chat id (belt; the AAD already enforces it) — else `Corrupt` |
 | `account` | vodozemac `AccountPickle` | the chat's Olm account (private keys included) |
@@ -1194,6 +1277,16 @@ fields in the table order below, no whitespace, no trailing newline; JSON is use
 | `pictures_commit` | 32 bytes, **omitted when absent** | B: the commitment of the `0x06` invitation it accepted |
 | `pictures_mismatch` | bool, **omitted when false** | B: sticky — a revealed `r` did not open the commitment (§5.2) |
 | `verified_by_pictures` | bool, **omitted when false** | `verified` was set by "Same pictures" rather than the full number (§5.2); cleared by a later mismatch together with `verified` |
+| `pq` | object, **last**; required in version 2, absent in version 1 | the post-quantum state `PqState` (`PQ§12.1`): `born`, `peer_capable`, `epoch`, `rk`, `th`, `bind`, `send`, `recv`, `since_epoch`, `my_since`, `peer_since`, `pairing_seed`, `commit_ctx`, `offer`, `answer`, `verified_pq`, in that order; byte strings as JSON arrays of numbers. Its invariants are checked on load (`Corrupt`), including at most five receiving chains |
+
+**Version 2 and the migration of version 1** (`PQ§12.2`, `§12.3`). This build writes `format_version 2` with
+`pq` in every file it writes; a 1.1.7 build refuses that as `UnsupportedFormat` (its check), on purpose: the
+struct tolerates unknown fields, so without the bump an older build would silently drop `pq` and continue the
+chat unprotected — going back to an older app is unsupported for every chat this build has written. A version
+1 body is migrated in memory when it is loaded: an empty `pq`; a `recv_highest` with the capability flag (an
+old build accepted a flagged counter) has the flag removed and `peer_capable` set, the bitmap kept as it is;
+a flag in `send_counter` or bit 63 in `recv_highest` is `Corrupt`. Read-only calls write nothing; the migrated
+body is written with the chat's next mutation. A version 2 body without `pq` is `Corrupt`.
 
 The four pictures fields are optional in both directions: a state file written before them has none and loads
 with "absent / false" (such a chat answers `OldInvite`), and a chat that never uses them writes exactly the bytes
@@ -1448,6 +1541,13 @@ function; the KEK is a wiped 32-byte buffer; the AEAD object wipes its key on dr
   (old builds: `NewerVersion`); inner header version `0x02` is new and appears only inside chats that a `0x06`
   invitation created, whose accepter is therefore a build that reads it; the state fields are optional (§10.3).
   This build reads `0x01` invitations and inner version `0x01` exactly as before.
+- **The post-quantum layer (2026-12-21, `PQ_LAYER.md`) is not an envelope bump.** It adds the type bytes
+  `0x07`, `0x08`, `0x09`, `0x0A` (old builds: `NewerVersion`) and inner header version `0x03`, sent only to a
+  partner known to read it. The **state body version is bumped** to 2 (§10.3), because its layout changes and
+  an older build must not load it. Bit 62 of the inner `counter` became the capability flag in the
+  post-quantum layer; this narrows the meaning of a field without an envelope bump because every version-1
+  decoder accepts the flagged value as a larger counter, `PQ_LAYER.md` §7.1. Safety number version 3 and
+  pictures version 4 follow the rule above (shown, not refused).
 - **Argon2 parameters are data, not format** (§11): changing the values a build *writes* is not a bump.
 - **Text encoding.** Version 1 has exactly one text encoding, base64url without padding, and no encoding byte
   after `Fuzz/`. The design note that a base91 encoding could later be added as "encoding `0x02`" of the
@@ -1471,21 +1571,25 @@ is drawn so that **no key material ever crosses it**.
 **Crosses the FFI, Dart → Rust:** passwords and a typed recovery key (as strings; moved into wiped buffers
 immediately), the wrapped `0x10`/`0x11`/`0x20` key blobs (ciphertext; the recovery lock is a `0x20`), a history row's binding (direction byte and blob
 text), a vault item's id and version, a setting's name, `Fuzz/` blob texts and container paths (attacker-controlled input), chat ids
-(validated by shape on entry), plaintext the user typed (to be encrypted), file paths, the verified flag.
+(validated by shape on entry), plaintext the user typed (to be encrypted), file paths, the verified flag and the
+safety-number version that was on the screen.
 
 **Crosses the FFI, Rust → Dart:** `Fuzz/` blob texts and `0x10`/`0x11`/`0x20`/`0x05` blobs (ciphertext), a new recovery
 key's text, once, to be shown to the user (it is a password for the master key, like the master password the user
 types; the app never stores it), the plaintext the user asked to see (a decrypted message, an opened local seal, a decrypted vault item), the
-safety-number string, status enums, progress events, file names, and the 13 `CoreError` variants
+safety-number string, status enums (the post-quantum status `PqStatus` of `pq_status` among them: a state,
+whether the chat was created protected, whether it refuses classical messages, the epoch number and the
+quantum check — no key material), progress events, file names, and the 15 `CoreError` variants
 (payload-free — no OS error text, no path, no key or digit ever appears in an error).
 
 **Never crosses:** the master key, the store key, the KEK, the history keys, the vault key, the recovery lock's
 secret half and a box's ephemeral secret, file keys, Olm accounts and
-sessions, message keys, state-file bodies. They live inside four opaque handles the Dart side holds by
+sessions, message keys, state-file bodies, and nothing of the post-quantum layer: no ML-KEM seed, shared
+secret, root key, chain key or outer message key. They live inside four opaque handles the Dart side holds by
 reference only — `CryptoCore` (the unlocked store), `VaultKey`, `FileTicket` (a prepared file job with its
 key), `FileJob` (a pause/cancel word, no secret) — and every function that touches a key is asynchronous
 (runs on frb's thread pool). The only synchronous functions in the crate are `blob_type_of`, `vault_uses_own_password` (a type byte),
-`peek_chat_id`
+`invitation_is_protected` and `blob_is_protected` (a type byte each), `peek_chat_id`
 ([`api/formats.rs#L22`](../../rust/fuzzy_crypto_core/src/api/formats.rs#L22), [`#L41`](../../rust/fuzzy_crypto_core/src/api/formats.rs#L41))
 and the three `FileJob` controls ([`api/files.rs#L85`](../../rust/fuzzy_crypto_core/src/api/files.rs#L85)) — none
 touches a key. `peek_chat_id` reads the chat id out of an `0x01`/`0x02` blob **without** verifying its
@@ -1553,13 +1657,20 @@ the state file can read.
    past ones. The identity keys of a chat are long-lived and their compromise lets an attacker impersonate that
    party in *that* chat going forward (not read past messages). All of this is the threat model's subject, not
    this document's.
+8. **The outer layer adds the same property under keys from ML-KEM only** (`PQ§4.5`, `§4.8`, `§8.4`). Every
+   protected message has its own outer key `mk_n`, wiped after its one AEAD call; a sending chain key is
+   overwritten per message and wiped when the next epoch is installed; a nonce is drawn fresh per message, so
+   a restored older state never repeats a key and nonce pair. A copy of the state reads forward at the outer
+   layer until the first re-key whose offer was created after the copy (one more epoch if the copy held an
+   outstanding offer or the pairing seed); re-keys run every 50 (inviter) / 60 (accepter) messages and need
+   one message each way. Against an attacker who can break X25519 this re-key is the only healing.
 
 ---
 
 ## 15. Reference crates and versions
 
 In `rust/fuzzy_crypto_core/Cargo.toml` the cryptographic crates `vodozemac`, `chacha20poly1305`, `aead-stream`,
-`argon2` and the FFI crate `flutter_rust_bridge` are exact (`=`) pins; `sha2`, `zeroize`, `getrandom`,
+`argon2`, `libcrux-ml-kem`, `hkdf` and the FFI crate `flutter_rust_bridge` are exact (`=`) pins; `sha2`, `zeroize`, `getrandom`,
 `subtle`, `base64`, `serde`, `serde_json` and `thiserror` are caret ranges. **The real pin is `Cargo.lock`**,
 which resolves every crate to the version below, and CI builds `--locked`, so a different resolution cannot
 build without a lock-file change. Toolchain: Rust 1.98.1 (`rust-toolchain.toml`), Flutter 3.41.7 / Dart 3.11.5
@@ -1571,7 +1682,9 @@ build without a lock-file change. Toolchain: Rust 1.98.1 (`rust-toolchain.toml`)
 | `chacha20poly1305` | 0.11.0 (`zeroize`) | XChaCha20-Poly1305 for every AEAD use (§6.7–6.9, §9) | RustCrypto AEADs; NCC Group audit of the `chacha20poly1305` crate, 2020, no significant findings (report linked from the crate README: https://github.com/RustCrypto/AEADs/tree/master/chacha20poly1305). vodozemac 0.11.2 uses the same 0.11.0 |
 | `aead-stream` | 0.6.0 (`alloc`) | the STREAM construction (BE32 nonce layout) of §9.1 | RustCrypto AEADs (same repository); implements the STREAM construction of Hoang, Reyhanitabar, Rogaway, Vizár (2015) |
 | `argon2` | 0.6.0 (`zeroize`) | Argon2id of §11 | RustCrypto password-hashes; RFC 9106; parameters per OWASP Password Storage Cheat Sheet |
-| `sha2` | 0.11.3 | SHA-512 for the safety number and the safety pictures, SHA-256 for the pictures commitment (§5); SHA-256 for the recovery key's check byte and for the X9.63 KDF of the recovery lock and box (§6.10, §10.2) — the crate's only direct hash uses. The crate calls no HKDF of its own: the `hkdf` dependency became callerless when the store-derived local key was replaced by per-chat history keys (§3, §10.4) and was removed from `Cargo.toml`, the lock and the SBOM; the only HKDF in the core is inside vodozemac's ratchet | RustCrypto hashes (vodozemac 0.11.2 uses the same `sha2` 0.11.3, and `hkdf` 0.13.0 for its ratchet) |
+| `sha2` | 0.11.3 | SHA-512 for the safety number and the safety pictures, SHA-256 for the pictures commitment (§5); SHA-256 for the recovery key's check byte and for the X9.63 KDF of the recovery lock and box (§6.10, §10.2); SHA-512 for the post-quantum transcripts and safety versions 3 and 4, SHA-256 for the version 4 commitment and the answer hash (§18); the hash under `hkdf` | RustCrypto hashes (vodozemac 0.11.2 uses the same `sha2` 0.11.3) |
+| `libcrux-ml-kem` | 0.0.13 (`default-features = false`, `features = ["mlkem768"]`) | ML-KEM-768 (FIPS 203) of the post-quantum layer: key generation from a 64-byte seed, encapsulation with caller randomness, decapsulation, `validate_public_key` (§18, `PQ§2`) | Cryspen; formally verified with hax and F\* (panic freedom, functional correctness against FIPS 203, secret independence of the portable code); the implementation libsignal ships. Its helpers `libcrux-sha3` 0.0.13, `libcrux-intrinsics` 0.0.11, `libcrux-secrets` 0.0.9 are past every RustSec advisory filed against them. Checked here against the NIST ACVP ML-KEM-768 vectors on aarch64 (NEON) and on the portable path |
+| `hkdf` | 0.13.0 | HKDF-SHA-512, the one KDF of the post-quantum key schedule (`PQ§4.2`): epoch secrets and chain steps. Already in the lock through vodozemac's ratchet, now a direct dependency | RustCrypto KDFs (RFC 5869) |
 | `subtle` | 2.6.1 | constant-time comparisons (§4.4, §7.2) | dalek-cryptography |
 | `zeroize` | 1.9.2 (`zeroize_derive`) | wiped buffers and structs (§13) | RustCrypto utils |
 | `getrandom` | 0.4.3 (`sys_rng`) | the only randomness source: nonces, salts, keys, one-time-key seeds (vodozemac draws its keys through `rand` 0.10.5 on the same `getrandom` 0.4.3) | rust-random |
@@ -1646,8 +1759,12 @@ Stated so a reviewer does not have to discover them.
     writes — so it can neither corrupt a chat's state nor reuse a counter or a message key. Handles in one
     process share the lock (since 2026-10-26).
 11. **`.part` after a process kill** (§9.3) stays on disk until the next job over the same output.
-12. **No post-quantum component, no deniability claim, no multi-device, no key rotation** of a chat's identity
-    keys (delete and re-pair instead).
+12. **Post-quantum protection covers protected messages only** (§18, `PQ_LAYER.md` §19): messages sent before a
+    chat was protected — and the first message in each direction after both apps were updated — stay
+    classical and a future quantum computer could open a recording of them; an upgraded chat's first key
+    exchange is authenticated by classical cryptography only until the version 3 number is compared; the
+    vault's recovery box stays X25519 (a later project). No deniability claim, no multi-device, no key
+    rotation of a chat's identity keys (delete and re-pair instead).
 13. **An Ed25519 identity key is per chat for the life of that chat.** Its compromise allows impersonation in
     that chat from then on; it does not reveal past message keys (§14).
 14. **A copy of the sealed state plus the store key reads forward until the peer ratchets** (§14.3). Whoever
@@ -1671,10 +1788,40 @@ Stated so a reviewer does not have to discover them.
 
 ---
 
+## 18. The post-quantum layer (summary of `PQ_LAYER.md`)
+
+`PQ_LAYER.md` is normative for the layer; this is its map onto the sections above.
+
+- **Construction** (`PQ§4`): every Olm message of a protected chat is sealed again,
+  `AEAD(mk_n, random nonce, header bytes, olm_type ‖ olm_body)`, with `mk_n` from a per-direction hash chain
+  (HKDF-SHA-512) whose epoch keys come from an ML-KEM-768 shared secret, the previous root key and a
+  transcript hash over both identities, the epoch, the previous transcript, the key and the ciphertext. No
+  Olm secret enters the outer keys and nothing of the outer keys enters Olm: reading a message needs both
+  layers broken.
+- **New chats** pair through `0x08` / `0x09` (§4, §6.3, §6.4) and are protected from the first message.
+- **Existing chats** upgrade in-band (`PQ§7`): the counter's capability flag (§7.1) tells the partner this
+  build reads inner version 3; the next classical message carries an ML-KEM key (`OFFER`), the answer comes
+  back as a protected message carrying the ciphertext; the inviter's offer wins a tie. From the partner's
+  switch point on, classical messages are `Unprotected`; earlier ones still open within the windows.
+- **Re-keys** (`PQ§8`): after 50 (inviter) / 60 (accepter) protected messages in an epoch the device offers
+  the next epoch on every 4th message until answered; the answerer switches at once and repeats the
+  ciphertext until the offerer writes back. At most five receiving epochs are kept (§8.2a).
+- **Files** (§9): the `0x0A` container, same chunks.
+- **Safety** (§5): number version 3, pictures version 4.
+- **State** (§10.3): body version 2 with `pq`, migration of version 1.
+- **API** (`PQ§16`, §13): `pq_status`, `invitation_is_protected`, `blob_is_protected`, `file_is_protected`;
+  `mark_verified` takes the version on the screen; `CoreError::Unprotected`.
+- **Sizes** (measured): invitation 1419 bytes, acceptance 1543, an ordinary protected text message about 248
+  (B→A, `hello`), one carrying an offer or an answer about 1.4 kB, a protected file header 321 bytes (1441
+  with a ciphertext).
+
+---
+
 ## Appendix A — Test vectors
 
-`documents/security/vectors/` holds 27 vectors (60 files) as `.hex` (bytes, 32 per line — `xxd -r -p name.hex | xxd`),
-`.txt` (the `Fuzz/` form of wire blobs) and `.json` (inputs), plus `state_file.body.json`. They are
+`documents/security/vectors/` holds 46 vectors (101 files) as `.hex` (bytes, 32 per line — `xxd -r -p name.hex | xxd`),
+`.txt` (the `Fuzz/` form of wire blobs) and `.json` (inputs), plus `state_file.body.json` and
+`state_file_pq.body.json`. They are
 generated by `rust/fuzzy_crypto_core/src/vectors.rs` from fixed inputs through the production code paths
 (randomness injected through the crate's `*_with` hooks) and **checked on every `cargo test`**: the test
 `vectors::committed_vectors_match` fails if any byte of any vector differs from what the build produces, or
@@ -1716,6 +1863,30 @@ and the independent derivation it was checked against.
 | `safety_pictures` | §5.2 | 14 chars | keys `00..1f`, `ff..e0`, `r = 77×32` |
 | `invitation_committed` | §6.3 | 235 | A's fixed account, `r = 77×32`, real Ed25519 signature |
 | `inner_header_text_reveal` | §7.1 | 153 | `inner_header_text` with `r = 77×32` (inner version `0x02`) |
+| `mlkem768_kat` | §18 | 2304 | ML-KEM-768 on seed `a1×64`, randomness `b2×32`: `ek ‖ ct ‖ ss` |
+| `invitation_pq` | §6.3, `PQ§5.1` | 1419 | A's fixed account, KEM seed `a1×64`, `r = 77×32`, real signature |
+| `acceptance_pq` | §6.4, `PQ§5.2` | 1266 | B's fixed account, real ciphertext (`b2×32`), placeholder pre-key body, real signature |
+| `pq_transcript_pairing` | `PQ§4.3` | 64 | `th_1` over the two vectors above |
+| `pq_transcript_rekey` | `PQ§4.3` | 2368 | re-key seed `c3×64`, randomness `d4×32`: `ek ‖ ct ‖ ss ‖ th_2` |
+| `pq_epoch_secrets` | `PQ§4.4` | 192 | `rk`, `ck_AB`, `ck_BA` of epochs 1 and 2 |
+| `pq_chain_steps` | `PQ§4.5` | 192 | three steps from `ck_AB` of epoch 1 |
+| `inner_header_pq_text` / `_pq_reveal` / `_pq_offer` / `_pq_answer` | §7.1, `PQ§5.5` | 138 / 170 / 1326 / 170 | inner version `0x03`, flagged counter 7, body `hello` |
+| `inner_header_classical_offer` | §7.1, `PQ§5.5` | 1310 | the epoch 1 offer of a classical message |
+| `message_protected` | §6.5, `PQ§5.3` | 60 | epoch 1, `n` 0, nonce `e5×24`, placeholder Olm body, real AEAD |
+| `message_protected_answer` | §6.5, `PQ§5.3` | 1148 | epoch 2 with the re-key ciphertext, real AEAD |
+| `file_header_protected` | §9, `PQ§5.4` | 84 | prefix `90..a2`, epoch 1, `n` 1, nonce `e5×24`, placeholder Olm body |
+| `safety_number_v3` | §5, `PQ§11.1` | 72 chars | keys `00..1f`, `ff..e0`, `bind = th_1` |
+| `safety_pictures_v4` | §5, `PQ§11.2` | 15 chars | same, `r = 77×32` |
+| `state_file_pq` (+ `.body.json`) | §10.3 | 6577 | version 2: A's fixed account, `0x08` invitation pending, KEM seed `a1×64`, `r = 77×32` |
+
+The post-quantum vectors were re-derived independently from their `.json` inputs (Python `hashlib`,
+`cryptography` for Ed25519, X25519 and HKDF-SHA-512, `pycryptodome` for XChaCha20-Poly1305, `kyber-py` as a
+second ML-KEM-768 implementation): 19 of 19 matched. **NIST:** `vectors/nist_acvp_ml_kem_768/ml_kem_768.json`
+is an excerpt of the NIST ACVP ML-KEM-768 vectors (vsId 42: keyGen tcId 26, 27; encapsulation 26, 27;
+decapsulation 86 valid and 87 implicit rejection; encapsulation key check 139 valid and 136 invalid), never
+regenerated; `vectors::mlkem768_matches_nist_acvp` checks the crate against it on every `cargo test`, and it
+was also run with `LIBCRUX_DISABLE_SIMD128` and `LIBCRUX_DISABLE_SIMD256` set (the portable path).
+`committed_vectors_match` skips that folder too.
 
 **What the published app saved.** `vectors/published_1_1_7/` is not generated by this build: it holds what the crypto
 core of the published Fuzzzy Ink 1.1.7 (vodozemac 0.10.0) wrote through its own API for two paired devices — their
@@ -1749,6 +1920,7 @@ a file job's terminal event carries.
 | `UnknownChat` | `unknown chat` | no state for that chat id; or (safety number or pictures) no peer key yet |
 | `Io` | `io` | a file-system failure; the OS text stays inside the crate |
 | `Cancelled` | `cancelled` | a file job was cancelled (surfaces as `is_cancelled`, never as a message) |
+| `Unprotected` | `unprotected` | a classical message, file or acceptance where only protected ones are accepted: a chat created protected, a classical message from the partner's switch point on, or a `0x02` acceptance answering a `0x08` invitation (`PQ§9.4`); a refused downgrade, never folded into `Corrupt` |
 | `Internal` | `internal` | an invariant the core relies on did not hold, or a call the UI must not make (encrypt on an unconnected chat, re-accept, a second run of a ticket) |
 
 ## Appendix C — Constants index
@@ -1760,12 +1932,12 @@ a file job's terminal event carries.
 | envelope version | `0x01` | [`formats.rs#L19`](../../rust/fuzzy_crypto_core/src/formats.rs#L19) |
 | envelope length | 6 | [`formats.rs#L21`](../../rust/fuzzy_crypto_core/src/formats.rs#L21) |
 | signature length | 64 | [`formats.rs#L23`](../../rust/fuzzy_crypto_core/src/formats.rs#L23) |
-| type bytes | `01 02 03 04 05 06 10 11 20` | [`formats.rs#L37`](../../rust/fuzzy_crypto_core/src/formats.rs#L37) |
+| type bytes | `01 02 03 04 05 06 07 08 09 0A 10 11 20` | [`formats.rs#L37`](../../rust/fuzzy_crypto_core/src/formats.rs#L37) |
 | key modes | chat `0x01`, password `0x02` | [`formats.rs#L482`](../../rust/fuzzy_crypto_core/src/formats.rs#L482) |
 | chunk size written / accepted | 1 048 576 / 65 536..=16 777 216 | [`formats.rs#L25`](../../rust/fuzzy_crypto_core/src/formats.rs#L25) |
 | wrapped-key ciphertext length | 48 | [`formats.rs#L31`](../../rust/fuzzy_crypto_core/src/formats.rs#L31) |
 | Poly1305 tag length | 16 | [`formats.rs#L687`](../../rust/fuzzy_crypto_core/src/formats.rs#L687) |
-| inner header version | `0x01`; `0x02` with the pictures reveal | [`formats.rs#L602`](../../rust/fuzzy_crypto_core/src/formats.rs#L602) |
+| inner header version | `0x01`; `0x02` with the pictures reveal; `0x03` post-quantum | [`formats.rs#L602`](../../rust/fuzzy_crypto_core/src/formats.rs#L602) |
 | direction bytes | A→B `0x00`, B→A `0x01` | [`formats.rs#L562`](../../rust/fuzzy_crypto_core/src/formats.rs#L562) |
 | content types | `0x00 0x01 0x02` | [`formats.rs#L580`](../../rust/fuzzy_crypto_core/src/formats.rs#L580) |
 | Argon2id parameters written | m 65 536 KiB, t 4, p 1 | [`store.rs#L32`](../../rust/fuzzy_crypto_core/src/store.rs#L32) |
@@ -1785,12 +1957,21 @@ a file job's terminal event carries.
 | `0x05` AAD length | 31 | [`passwords.rs#L18`](../../rust/fuzzy_crypto_core/src/passwords.rs#L18) |
 | store directory | `fuzzy_crypto_store` | [`store.rs#L30`](../../rust/fuzzy_crypto_core/src/store.rs#L30) |
 | state file extensions | `.state`, `.state.tmp` | [`store.rs#L51`](../../rust/fuzzy_crypto_core/src/store.rs#L51) |
-| state body version | 1 | [`state.rs#L16`](../../rust/fuzzy_crypto_core/src/state.rs#L16) |
+| state body version | 2 (1 read and migrated) | [`state.rs#L20`](../../rust/fuzzy_crypto_core/src/state.rs#L20) |
 | counter window | 64 | [`counters.rs#L22`](../../rust/fuzzy_crypto_core/src/counters.rs#L22) |
 | safety-number version / domain / groups / bytes / modulus | 1 / `FUZZZYINK_SAFETY_NUMBER_V1` / 12 / 5 / 100 000 | [`safety.rs#L35`](../../rust/fuzzy_crypto_core/src/safety.rs#L35) |
 | safety-pictures version / digest domain / commit domain / pictures | 2 / `FUZZZYINK_SAFETY_PICTURES_V2` / `FUZZZYINK_PICTURES_COMMIT_V2` (SHA-256 over chat id, A's key and `r`) / 4 of 256 | [`safety.rs#L49`](../../rust/fuzzy_crypto_core/src/safety.rs#L49) |
 | committed invitation type / length | `0x06` / 235 | [`formats.rs#L39`](../../rust/fuzzy_crypto_core/src/formats.rs#L39) |
 | original name limit (after cleaning) | 120 bytes, extension kept up to 16 | [`files.rs#L277`](../../rust/fuzzy_crypto_core/src/files.rs#L277) |
-| longest header read | 65 568 | [`files.rs#L53`](../../rust/fuzzy_crypto_core/src/files.rs#L53) |
+| longest header read | 66 687 (the `0x0A` header with a ciphertext) | [`files.rs#L57`](../../rust/fuzzy_crypto_core/src/files.rs#L57) |
 | pause poll | 50 ms | [`files.rs#L50`](../../rust/fuzzy_crypto_core/src/files.rs#L50) |
 | Olm skipped keys / gap / chains | 40 / 2000 / 5 | `vodozemac-0.11.2/src/olm/session/receiver_chain.rs` lines 50, 31; `session/mod.rs` line 55 |
+| ML-KEM-768 sizes: encapsulation key / ciphertext / seed / shared secret | 1184 / 1088 / 64 / 32 | [`formats.rs#L55`](../../rust/fuzzy_crypto_core/src/formats.rs#L55), [`pq.rs#L22`](../../rust/fuzzy_crypto_core/src/pq.rs#L22) |
+| post-quantum type bytes | protected message `0x07`, invitation `0x08`, acceptance `0x09`, protected file `0x0A` | [`formats.rs#L43`](../../rust/fuzzy_crypto_core/src/formats.rs#L43) |
+| inner version 3 flags | `REVEAL 0x01`, `SLOT 0x02`, `OFFER 0x04`, `ANSWER 0x08` | [`formats.rs#L848`](../../rust/fuzzy_crypto_core/src/formats.rs#L848) |
+| capability flag / `seq` mask | `1 << 62` / `(1 << 62) − 1` | [`formats.rs#L850`](../../rust/fuzzy_crypto_core/src/formats.rs#L850) |
+| outer window / gap / receiving epochs | 64 / 2000 / 5 | [`pq.rs#L28`](../../rust/fuzzy_crypto_core/src/pq.rs#L28) |
+| re-key thresholds inviter / accepter, offer resend | 50 / 60, every 4th message | [`pq.rs#L34`](../../rust/fuzzy_crypto_core/src/pq.rs#L34) |
+| outer nonce | 24 random bytes per message | [`formats.rs#L59`](../../rust/fuzzy_crypto_core/src/formats.rs#L59) |
+| post-quantum domains | `FUZZZYINK_PQ_PAIRING_V1`, `FUZZZYINK_PQ_REKEY_V1`, `FUZZZYINK_PQ_EPOCH_V1`, `FUZZZYINK_PQ_STEP_V1` | [`pq.rs#L40`](../../rust/fuzzy_crypto_core/src/pq.rs#L40) |
+| safety number version 3 / pictures version 4 domains | `FUZZZYINK_SAFETY_NUMBER_V3` / `FUZZZYINK_SAFETY_PICTURES_V4`, `FUZZZYINK_PICTURES_COMMIT_V4` | [`safety.rs#L61`](../../rust/fuzzy_crypto_core/src/safety.rs#L61) |

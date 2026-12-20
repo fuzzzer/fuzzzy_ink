@@ -16,7 +16,9 @@ which rewrites every file and asserts that a second generation is byte-identical
 - `<name>.json` — every input the vector was built from (keys, seeds, salts, nonces, chat id, text) and the
   AAD/KDF rule that applies. Secrets in these files are public test constants (`01×32`, `pw`, …), never
   production material.
-- `state_file.body.json` — the decrypted body of `state_file.hex`.
+- `state_file.body.json`, `state_file_pq.body.json` — the decrypted bodies of `state_file.hex` (state body
+  version 1, as every build before the post-quantum layer wrote it; `store::tests::pq::state_file_vector_loads_and_migrates`
+  loads and migrates it) and `state_file_pq.hex` (version 2).
 
 ## Common inputs
 
@@ -34,6 +36,7 @@ which rewrites every file and asserts that a second generation is byte-identical
 | local-seal nonce | `44×24` |
 | file key (fixed-key container), file-key body | `42×32` |
 | file nonce prefix / file salt | `90 91 … a2` (19 bytes) / `a0 a1 … af` (16 bytes) |
+| post-quantum (`PQ_LAYER.md` §18.1) | pairing KEM seed `a1×64`, its encapsulation randomness `b2×32`; re-key seed `c3×64`, randomness `d4×32`; outer nonce `e5×24`; `r = 77×32` |
 
 ## The vectors
 
@@ -66,6 +69,32 @@ which rewrites every file and asserts that a second generation is byte-identical
 | `safety_pictures` | safety check version 2: `SHA-512("FUZZZYINK_SAFETY_PICTURES_V2" ‖ 0 ‖ chat id ‖ 0 ‖ min ‖ max ‖ r)` → first 4 bytes; keys `00…1f` / `ff…e0`, `r = 77×32` → `234 131 133 2`; commit `SHA-256("FUZZZYINK_PICTURES_COMMIT_V2" ‖ 0 ‖ chat id ‖ 0 ‖ A's key ‖ r)` (the commitment itself is in `invitation_committed`) | 14 chars | 2026-12-04 app worker: stdlib `hashlib` from PROTOCOL §5.2 only (`golden_pictures_commit.py`) — identical, order-independent; the same script pins the flipped-input values in `safety::tests::safety_pictures` |
 | `invitation_committed` | type `0x06` invitation: the `invitation` fields plus the 32-byte commitment of `r = 77×32` (bound to the chat id and A's key) before the signature | 235 | 2026-12-04 app worker: python `cryptography` Ed25519/X25519 from the three seeds and PROTOCOL §6.3 (`golden_committed_invitation.py`) — byte-identical, signature included |
 | `inner_header_text_reveal` | inner version `0x02`: `inner_header_text` with `r = 77×32` after `content_type` | 153 | 2026-12-04 app worker: hand-assembled from PROTOCOL §7.1 in Python — identical |
+| `mlkem768_kat` | ML-KEM-768 through the crate's production calls: `ek` of seed `a1×64` ‖ `ct` and `ss` of `encaps(ek, b2×32)`; `decaps(keygen(seed).dk, ct) = ss` asserted | 2304 | 2026-12-21 Rust core builder: `kyber-py` 1.2 (a second, pure-Python ML-KEM-768: `key_derive`, `_encaps_internal`, `decaps`) — identical. The crate also matches the NIST ACVP excerpt (below) |
+| `invitation_pq` | type `0x08`: the `0x06` fields with `kem_ek` (1184) before the version 4 commitment (`SHA-256("FUZZZYINK_PICTURES_COMMIT_V4" ‖ 0 ‖ chat id ‖ 0 ‖ ctx ‖ r)`, `ctx = SHA-256(a_curve ‖ a_ed ‖ a_otk ‖ kem_ek)`), real signature; and its text form | 1419 | 2026-12-21: python `cryptography` Ed25519/X25519 from the seeds, `kyber-py` for `kem_ek`, `hashlib` — byte-identical, signature and text included |
+| `acceptance_pq` | type `0x09`: the `0x02` fields with `kem_ct` (1088) before `prekey_len`; placeholder pre-key body `a1a2a3a4a5`, real ciphertext and signature (1543 bytes with a real 282-byte pre-key message) | 1266 | 2026-12-21: python `cryptography` + `kyber-py` — byte-identical |
+| `pq_transcript_pairing` | `th_1 = SHA-512("FUZZZYINK_PQ_PAIRING_V1" ‖ 0 ‖ u32 len I ‖ I ‖ u32 len R ‖ R)` over the signed parts of the two vectors above | 64 | 2026-12-21: `hashlib` — identical |
+| `pq_transcript_rekey` | re-key `ek` (seed `c3×64`) ‖ `ct` (`d4×32`) ‖ `ss` ‖ `th_2` over chat id, both identity key pairs, offerer A, epoch 2, `th_1` | 2368 | 2026-12-21: `kyber-py` + `hashlib` — identical |
+| `pq_epoch_secrets` | `rk ‖ ck_AB ‖ ck_BA` of epoch 1 (salt 32 zero bytes) and epoch 2 (salt `rk_1`): HKDF-SHA-512, info `"FUZZZYINK_PQ_EPOCH_V1" ‖ 0 ‖ th` | 192 | 2026-12-21: `cryptography` HKDF-SHA-512 — identical |
+| `pq_chain_steps` | `mk_0 ‖ ck_1 ‖ mk_1 ‖ ck_2 ‖ mk_2 ‖ ck_3` from `ck_AB` of epoch 1: HKDF-SHA-512, no salt, info `"FUZZZYINK_PQ_STEP_V1"` | 192 | 2026-12-21: `cryptography` — identical |
+| `inner_header_pq_text`, `_pq_reveal`, `_pq_offer`, `_pq_answer`, `inner_header_classical_offer` | inner version `0x03` with the flags and fields of PQ_LAYER §5.5; counter `0x4000000000000007`, body `hello` | 138 / 170 / 1326 / 170 / 1310 | 2026-12-21: hand-assembled in Python from §5.5 — identical |
+| `message_protected` | type `0x07`, epoch 1, `n` 0, nonce `e5×24`: XChaCha20-Poly1305 under `mk_0`, AAD = bytes `0..39`, plaintext `01 ‖ deadbeef` (placeholder Olm body); and its text form | 60 | 2026-12-21: pycryptodome `ChaCha20_Poly1305` (24-byte nonce) — identical |
+| `message_protected_answer` | type `0x07`, epoch 2 with the re-key ciphertext, under the first key of `ck_BA` of epoch 2, AAD = bytes `0..1127` | 1148 | 2026-12-21: pycryptodome — identical |
+| `file_header_protected` | type `0x0A`: chunk size, prefix, slot (epoch 1, `n` 1, nonce `e5×24`), `sealed_len ‖ sealed` under `mk_1`, AAD = bytes `0..62`, plaintext `00 ‖ f1f2f3` | 84 | 2026-12-21: pycryptodome — identical |
+| `safety_number_v3` | `SHA-512("FUZZZYINK_SAFETY_NUMBER_V3" ‖ 0 ‖ chat id ‖ 0 ‖ min ‖ max ‖ bind)` → 12 groups; keys `00…1f` / `ff…e0`, `bind = th_1` | 72 chars | 2026-12-21: `hashlib` — identical |
+| `safety_pictures_v4` | `SHA-512("FUZZZYINK_SAFETY_PICTURES_V4" ‖ 0 ‖ chat id ‖ 0 ‖ min ‖ max ‖ bind ‖ r)` → first 4 bytes | 15 chars | 2026-12-21: `hashlib` — identical |
+| `state_file_pq` | state body version 2 of A's chat created protected, its `0x08` invitation pending (`born`, the pairing seed, `r`): `pq` written last | 6577 | 2026-12-21: pycryptodome opens it to the committed body; the JSON checked for version 2, `pq` last, the seed |
+
+The 2026-12-21 derivations ran one Python script (`hashlib`, `cryptography` 51, `pycryptodome` 4.8, `kyber-py`
+1.2, in an isolated environment) over the committed `.json` inputs: 19 of 19 identical. It is recorded in the
+post-quantum task's Rust core receipt, not in the repository.
+
+**NIST ACVP (`nist_acvp_ml_kem_768/ml_kem_768.json`).** An excerpt of the NIST ACVP-Server ML-KEM vectors
+(vsId 42; ML-KEM-768 keyGen tcId 26 and 27, encapsulation 26 and 27, decapsulation 86 valid and 87 modified
+ciphertext, encapsulation key check 139 valid and 136 invalid). Evidence, never regenerated, skipped by
+`committed_vectors_match`; `vectors::mlkem768_matches_nist_acvp` checks the crate against it on every
+`cargo test` (keyGen `d ‖ z → ek, dk`, encapsulation `ek, m → c, k`, decapsulation `dk, c → k` with implicit
+rejection, the FIPS 203 modulus check). Run on aarch64 with NEON and with `LIBCRUX_DISABLE_SIMD128`/`256` set
+(the portable path); the x86_64 run is CI's.
 
 "F<n>-<m> reviewer" refers to the independent review of that feature (recorded in the project's build log);
 "F5-1" refers to the derivation done while writing `PROTOCOL.md`. In every case the Python was written from
@@ -75,7 +104,9 @@ the specification tables, not from the Rust.
 
 vodozemac draws randomness (base key, ratchet key) inside `create_outbound_session` and `encrypt` with no
 injection point, so no vector contains a real Olm message: the acceptance, the message and the chat-mode
-file header carry placeholders where the Olm body goes. The Olm message encoding is vodozemac's own
+file header carry placeholders where the Olm body goes. For the same reason `state_file_pq` is a chat created
+protected whose invitation is still pending, not a freshly accepted one (an accepter's state holds an Olm session
+vodozemac created with its own randomness). The Olm message encoding is vodozemac's own
 (audited) format and is outside `PROTOCOL.md`'s scope; the layouts *around* it — the length prefixes, the
 signed range, the header bytes that become every chunk's AAD — are what these vectors pin.
 
