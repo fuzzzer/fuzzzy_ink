@@ -580,13 +580,14 @@ void main() {
           (await b.safetyNumber(_chatId) as CryptoCoreSuccess<SafetyNumber>)
               .data;
       expect(numberA, numberB);
-      expect(numberA.version, 1);
+      // A chat created protected: number version 3, pictures version 4.
+      expect(numberA.version, 3);
       expect(numberA.digits, matches(RegExp(r'^\d{5}( \d{5}){11}$')));
 
       final picturesA = (await service.safetyPictures(_chatId)
               as CryptoCoreSuccess<SafetyPictures>)
           .data;
-      expect(picturesA.version, 2);
+      expect(picturesA.version, 4);
       expect(picturesA.status, SafetyPicturesStatus.ready);
       expect(picturesA.indices, hasLength(4));
       expect(
@@ -611,7 +612,11 @@ void main() {
       expect(picturesB.indices, picturesA.indices);
 
       expect(
-        await service.markVerified(chatId: _chatId, verified: true),
+        await service.markVerified(
+          chatId: _chatId,
+          verified: true,
+          version: numberA.version,
+        ),
         isA<CryptoCoreSuccess<void>>(),
       );
       expect(
@@ -635,7 +640,11 @@ void main() {
       );
       expect(
         _failureOf(
-          await service.markVerified(chatId: _chatId, verified: false),
+          await service.markVerified(
+            chatId: _chatId,
+            verified: false,
+            version: numberA.version,
+          ),
         ),
         CryptoCoreFailureType.storeLocked,
       );

@@ -615,8 +615,9 @@ void main() {
       expect(sent.last.isComplete, isTrue);
       expect(sent.last.errorMessage, isNull);
       final sealed = File(sealedPath).readAsBytesSync();
-      // FUZZ · 01 · 04 · key_mode 01 (chat).
-      expect(sealed.sublist(0, 7), [0x46, 0x55, 0x5A, 0x5A, 0x01, 0x04, 0x01]);
+      // FUZZ · 01 · 0A: a chat created protected sends the protected
+      // container (post-quantum layer).
+      expect(sealed.sublist(0, 6), [0x46, 0x55, 0x5A, 0x5A, 0x01, 0x0A]);
 
       // Receive side: prepare (Olm decrypt + checks) yields the original name,
       // then stream the plaintext.

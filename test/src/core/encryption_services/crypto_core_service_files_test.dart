@@ -283,8 +283,9 @@ void main() {
       _expectWellFormed(sent);
       expect(sent.last.isComplete, isTrue);
       expect(sent.last.errorMessage, isNull);
-      final header = File(sealedPath).openSync().readSync(7);
-      expect(header, [0x46, 0x55, 0x5A, 0x5A, 0x01, 0x04, 0x01]);
+      // A chat created protected sends the protected container 0x0A.
+      final header = File(sealedPath).openSync().readSync(6);
+      expect(header, [0x46, 0x55, 0x5A, 0x5A, 0x01, 0x0A]);
 
       final inbox = Directory(b.pathOf('Alice'))..createSync();
       final received = _dataOf(
