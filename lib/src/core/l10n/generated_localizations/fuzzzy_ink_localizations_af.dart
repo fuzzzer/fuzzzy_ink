@@ -2466,4 +2466,94 @@ class FuzzzyInkLocalizationsAf extends FuzzzyInkLocalizations {
   @override
   String get incomingFileUnreadable =>
       'Kon nie daardie lêer lees nie. Maak dit weer oop van waar dit is.';
+
+  @override
+  String get protectionFromStart =>
+      'Kwantumbeskerm van die eerste boodskap af.';
+
+  @override
+  String get protectionOnLead => 'Kwantumbeskerm.';
+
+  @override
+  String get protectionOnRest => 'Vroeëre boodskappe bly soos hulle was.';
+
+  @override
+  String get protectionSendingLead => 'Jou boodskappe is kwantumbeskerm.';
+
+  @override
+  String protectionSendingRest(String name) {
+    return '$name s\'n sal ook wees sodra hulle een van joune oopmaak.';
+  }
+
+  @override
+  String get protectionUpgradingLead => 'Kwantumbeskerming word aangeskakel.';
+
+  @override
+  String protectionUpgradingRest(String name) {
+    return 'Dit is aan sodra jy \'n boodskap stuur en $name antwoord.';
+  }
+
+  @override
+  String get protectionNotYetLead => 'Nog nie kwantumbeskerm nie.';
+
+  @override
+  String protectionNotYetRest(String name) {
+    return 'Alles werk steeds. Dit skakel vanself aan sodra $name die nuutste Fuzzzy Ink het en julle elkeen \'n boodskap stuur.';
+  }
+
+  @override
+  String get quantumCheckOfferLead => 'Kwantumbeskerming is aan.';
+
+  @override
+  String get quantumCheckOfferAction =>
+      'Vergelyk die nuwe nommer om dit te bevestig.';
+
+  @override
+  String get quantumCheckOfferDismiss => 'Nie nou nie';
+
+  @override
+  String get safetyNumberV1 =>
+      'Weergawe 1. As die ander foon weergawe 3 wys, stuur elkeen \'n boodskap en vergelyk dan weer. As dit geen weergawe wys nie, werk eers albei apps by.';
+
+  @override
+  String get safetyNumberV3FromStart =>
+      'Weergawe 3. Die ander foon moet ook weergawe 3 wys. As dit weergawe 1 wys, moenie dit as nagegaan merk nie: iemand is dalk tussenin. Verwyder hulle en voeg hulle weer by.';
+
+  @override
+  String get safetyNumberV3Upgraded =>
+      'Weergawe 3. As die ander foon nog weergawe 1 wys, stuur elkeen \'n boodskap en vergelyk dan weer. Merk dit eers as nagegaan wanneer albei weergawe 3 en dieselfde nommers wys.';
+
+  @override
+  String safetyQuantumRecheck(String name) {
+    return 'Jy het $name nagegaan voordat kwantumbeskerming aan was. Vergelyk hierdie nommers nog een keer om dit te bevestig.';
+  }
+
+  @override
+  String picturesVersion(int version) {
+    return 'Weergawe $version. Albei fone moet dieselfde weergawe wys.';
+  }
+
+  @override
+  String picturesQuantumRecheck(String name) {
+    return 'Jy het $name nagegaan voordat kwantumbeskerming aan was. Vergelyk die volle nommer om dit te bevestig.';
+  }
+
+  @override
+  String get openErrorUnprotectedTitle => 'Nie kwantumbeskerm nie';
+
+  @override
+  String openErrorUnprotectedLine(String name) {
+    return 'Boodskappe met $name is nou kwantumbeskerm, so hierdie een is nie oopgemaak nie. Vra $name om dit weer te sluit.';
+  }
+
+  @override
+  String get fileUnprotected =>
+      'Hierdie lêer is nie kwantumbeskerm nie, so dit is nie oopgemaak nie. Vra hulle om dit weer te stuur.';
+
+  @override
+  String get gotInviteNotProtected =>
+      'Hierdie uitnodiging is van \'n ouer Fuzzzy Ink. Julle begin sonder kwantumbeskerming; dit skakel vanself aan sodra hulle bywerk.';
+
+  @override
+  String get itemNotQuantumProtected => 'Nie kwantumbeskerm nie';
 }

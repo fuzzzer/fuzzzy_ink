@@ -2473,4 +2473,94 @@ class FuzzzyInkLocalizationsZu extends FuzzzyInkLocalizations {
   @override
   String get incomingFileUnreadable =>
       'Akukwazekanga ukufunda lelo fayela. Liphinde ulivule lapho likhona.';
+
+  @override
+  String get protectionFromStart =>
+      'Kuvikelwe nge-quantum kusukela kumlayezo wokuqala.';
+
+  @override
+  String get protectionOnLead => 'Kuvikelwe nge-quantum.';
+
+  @override
+  String get protectionOnRest => 'Imilayezo yangaphambili ihlala injalo.';
+
+  @override
+  String get protectionSendingLead => 'Imilayezo yakho ivikelwe nge-quantum.';
+
+  @override
+  String protectionSendingRest(String name) {
+    return 'Eka-$name izovikelwa nayo uma evula owodwa wemilayezo yakho.';
+  }
+
+  @override
+  String get protectionUpgradingLead => 'Ukuvikelwa kwe-quantum kuyavulwa.';
+
+  @override
+  String protectionUpgradingRest(String name) {
+    return 'Kuzovuleka uma uthumela umlayezo bese $name ephendula.';
+  }
+
+  @override
+  String get protectionNotYetLead => 'Akukavikelwa nge-quantum.';
+
+  @override
+  String protectionNotYetRest(String name) {
+    return 'Konke kusasebenza. Kuzovuleka ngokwako uma $name esene-Fuzzzy Ink entsha kakhulu futhi ngamunye wenu ethumele umlayezo.';
+  }
+
+  @override
+  String get quantumCheckOfferLead => 'Ukuvikelwa kwe-quantum kuvuliwe.';
+
+  @override
+  String get quantumCheckOfferAction =>
+      'Qhathanisa inombolo entsha ukuze ukuqinisekise.';
+
+  @override
+  String get quantumCheckOfferDismiss => 'Hhayi manje';
+
+  @override
+  String get safetyNumberV1 =>
+      'Inguqulo 1. Uma enye ifoni ibonisa inguqulo 3, ngamunye makathumele umlayezo, bese niqhathanisa futhi. Uma ingaboni nguqulo, qala ubuyekeze zombili ama-app.';
+
+  @override
+  String get safetyNumberV3FromStart =>
+      'Inguqulo 3. Enye ifoni nayo kumele ibonise inguqulo 3. Uma ibonisa inguqulo 1, ungakumaki njengokuhloliwe: kungenzeka kukhona umuntu ophakathi. Basuse bese ubengeza futhi.';
+
+  @override
+  String get safetyNumberV3Upgraded =>
+      'Inguqulo 3. Uma enye ifoni isabonisa inguqulo 1, ngamunye makathumele umlayezo, bese niqhathanisa futhi. Kumake njengokuhloliwe kuphela uma zombili zibonisa inguqulo 3 nezinombolo ezifanayo.';
+
+  @override
+  String safetyQuantumRecheck(String name) {
+    return 'Wamhlola $name ngaphambi kokuthi ukuvikelwa kwe-quantum kuvulwe. Qhathanisa lezi zinombolo futhi ukuze ukuqinisekise.';
+  }
+
+  @override
+  String picturesVersion(int version) {
+    return 'Inguqulo $version. Zombili izingcingo kumele zibonise inguqulo efanayo.';
+  }
+
+  @override
+  String picturesQuantumRecheck(String name) {
+    return 'Wamhlola $name ngaphambi kokuthi ukuvikelwa kwe-quantum kuvulwe. Qhathanisa inombolo ephelele ukuze ukuqinisekise.';
+  }
+
+  @override
+  String get openErrorUnprotectedTitle => 'Akuvikelwe nge-quantum';
+
+  @override
+  String openErrorUnprotectedLine(String name) {
+    return 'Imilayezo no-$name manje ivikelwe nge-quantum, ngakho lona awuvulwanga. Cela $name awukhiye futhi.';
+  }
+
+  @override
+  String get fileUnprotected =>
+      'Leli fayela alivikelwe nge-quantum, ngakho alivulwanga. Bacele balithumele futhi.';
+
+  @override
+  String get gotInviteNotProtected =>
+      'Lesi simemo sivela ku-Fuzzzy Ink endala. Niqala ngaphandle kokuvikelwa kwe-quantum; kuzovuleka ngokwako uma sebebuyekezile.';
+
+  @override
+  String get itemNotQuantumProtected => 'Akuvikelwe nge-quantum';
 }

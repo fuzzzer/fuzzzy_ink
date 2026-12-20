@@ -2470,4 +2470,94 @@ class FuzzzyInkLocalizationsSw extends FuzzzyInkLocalizations {
   @override
   String get incomingFileUnreadable =>
       'Imeshindwa kusoma faili hiyo. Ifungue tena kutoka mahali ilipo.';
+
+  @override
+  String get protectionFromStart =>
+      'Imelindwa kikwantamu tangu ujumbe wa kwanza.';
+
+  @override
+  String get protectionOnLead => 'Imelindwa kikwantamu.';
+
+  @override
+  String get protectionOnRest => 'Jumbe za awali zinabaki kama zilivyokuwa.';
+
+  @override
+  String get protectionSendingLead => 'Jumbe zako zimelindwa kikwantamu.';
+
+  @override
+  String protectionSendingRest(String name) {
+    return 'Za $name zitalindwa pia mara atakapofungua mojawapo ya zako.';
+  }
+
+  @override
+  String get protectionUpgradingLead => 'Ulinzi wa kikwantamu unawashwa.';
+
+  @override
+  String protectionUpgradingRest(String name) {
+    return 'Utawaka mara utakapotuma ujumbe na $name akajibu.';
+  }
+
+  @override
+  String get protectionNotYetLead => 'Bado haijalindwa kikwantamu.';
+
+  @override
+  String protectionNotYetRest(String name) {
+    return 'Kila kitu bado kinafanya kazi. Utawaka wenyewe mara $name atakapokuwa na Fuzzzy Ink mpya zaidi na kila mmoja wenu atume ujumbe.';
+  }
+
+  @override
+  String get quantumCheckOfferLead => 'Ulinzi wa kikwantamu umewashwa.';
+
+  @override
+  String get quantumCheckOfferAction =>
+      'Linganisha nambari mpya ili kuuthibitisha.';
+
+  @override
+  String get quantumCheckOfferDismiss => 'Si sasa';
+
+  @override
+  String get safetyNumberV1 =>
+      'Toleo 1. Simu nyingine ikionyesha toleo 3, kila mmoja atume ujumbe, kisha linganisheni tena. Isipoonyesha toleo lolote, sasisheni programu zote mbili kwanza.';
+
+  @override
+  String get safetyNumberV3FromStart =>
+      'Toleo 3. Simu nyingine lazima ionyeshe toleo 3 pia. Ikionyesha toleo 1, usiweke alama ya kukaguliwa: huenda mtu yuko katikati. Mwondoe kisha umwongeze tena.';
+
+  @override
+  String get safetyNumberV3Upgraded =>
+      'Toleo 3. Simu nyingine ikiwa bado inaonyesha toleo 1, kila mmoja atume ujumbe, kisha linganisheni tena. Weka alama ya kukaguliwa tu zote mbili zinapoonyesha toleo 3 na nambari sawa.';
+
+  @override
+  String safetyQuantumRecheck(String name) {
+    return 'Ulimkagua $name kabla ulinzi wa kikwantamu haujawashwa. Linganisha nambari hizi mara moja zaidi ili kuuthibitisha.';
+  }
+
+  @override
+  String picturesVersion(int version) {
+    return 'Toleo $version. Simu zote mbili lazima zionyeshe toleo moja.';
+  }
+
+  @override
+  String picturesQuantumRecheck(String name) {
+    return 'Ulimkagua $name kabla ulinzi wa kikwantamu haujawashwa. Linganisha nambari kamili ili kuuthibitisha.';
+  }
+
+  @override
+  String get openErrorUnprotectedTitle => 'Haijalindwa kikwantamu';
+
+  @override
+  String openErrorUnprotectedLine(String name) {
+    return 'Jumbe na $name sasa zimelindwa kikwantamu, kwa hivyo huu haukufunguliwa. Mwombe $name aufunge tena.';
+  }
+
+  @override
+  String get fileUnprotected =>
+      'Faili hii haijalindwa kikwantamu, kwa hivyo haikufunguliwa. Waombe waitume tena.';
+
+  @override
+  String get gotInviteNotProtected =>
+      'Mwaliko huu unatoka kwa Fuzzzy Ink ya zamani. Mnaanza bila ulinzi wa kikwantamu; utawaka wenyewe mara watakaposasisha.';
+
+  @override
+  String get itemNotQuantumProtected => 'Haijalindwa kikwantamu';
 }

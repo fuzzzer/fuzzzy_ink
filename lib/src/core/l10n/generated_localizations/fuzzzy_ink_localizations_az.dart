@@ -2445,4 +2445,93 @@ class FuzzzyInkLocalizationsAz extends FuzzzyInkLocalizations {
   @override
   String get incomingFileUnreadable =>
       'Bu faylı oxumaq alınmadı. Onu olduğu yerdən yenidən açın.';
+
+  @override
+  String get protectionFromStart => 'İlk mesajdan kvant qorumalıdır.';
+
+  @override
+  String get protectionOnLead => 'Kvant qorumalıdır.';
+
+  @override
+  String get protectionOnRest => 'Əvvəlki mesajlar olduğu kimi qalır.';
+
+  @override
+  String get protectionSendingLead => 'Mesajlarınız kvant qorumalıdır.';
+
+  @override
+  String protectionSendingRest(String name) {
+    return '$name sizin mesajlarınızdan birini açan kimi onun mesajları da qorunacaq.';
+  }
+
+  @override
+  String get protectionUpgradingLead => 'Kvant qoruması işə düşür.';
+
+  @override
+  String protectionUpgradingRest(String name) {
+    return 'Siz mesaj göndərib $name cavab verən kimi aktiv olacaq.';
+  }
+
+  @override
+  String get protectionNotYetLead => 'Hələ kvant qorumalı deyil.';
+
+  @override
+  String protectionNotYetRest(String name) {
+    return 'Hər şey yenə işləyir. $name Fuzzzy Ink-in ən yeni versiyasını quraşdırıb hər biriniz bir mesaj göndərən kimi qoruma özü işə düşəcək.';
+  }
+
+  @override
+  String get quantumCheckOfferLead => 'Kvant qoruması aktivdir.';
+
+  @override
+  String get quantumCheckOfferAction =>
+      'Təsdiqləmək üçün yeni nömrəni müqayisə edin.';
+
+  @override
+  String get quantumCheckOfferDismiss => 'İndi yox';
+
+  @override
+  String get safetyNumberV1 =>
+      'Versiya 1. Digər telefonda versiya 3 görünürsə, hər biriniz bir mesaj göndərin, sonra yenidən müqayisə edin. Heç bir versiya görünmürsə, əvvəlcə hər iki tətbiqi yeniləyin.';
+
+  @override
+  String get safetyNumberV3FromStart =>
+      'Versiya 3. Digər telefonda da versiya 3 görünməlidir. Versiya 1 görünürsə, yoxlanılmış kimi qeyd etməyin: kimsə aranızda ola bilər. Onu silib yenidən əlavə edin.';
+
+  @override
+  String get safetyNumberV3Upgraded =>
+      'Versiya 3. Digər telefonda hələ versiya 1 görünürsə, hər biriniz bir mesaj göndərin, sonra yenidən müqayisə edin. Yalnız hər ikisində versiya 3 və eyni nömrələr görünəndə yoxlanılmış kimi qeyd edin.';
+
+  @override
+  String safetyQuantumRecheck(String name) {
+    return '$name kvant qoruması işə düşməzdən əvvəl yoxlanılıb. Təsdiqləmək üçün bu nömrələri bir daha müqayisə edin.';
+  }
+
+  @override
+  String picturesVersion(int version) {
+    return 'Versiya $version. Hər iki telefonda eyni versiya görünməlidir.';
+  }
+
+  @override
+  String picturesQuantumRecheck(String name) {
+    return '$name kvant qoruması işə düşməzdən əvvəl yoxlanılıb. Təsdiqləmək üçün tam nömrəni müqayisə edin.';
+  }
+
+  @override
+  String get openErrorUnprotectedTitle => 'Kvant qorumalı deyil';
+
+  @override
+  String openErrorUnprotectedLine(String name) {
+    return '$name ilə mesajlar artıq kvant qorumalıdır, ona görə bu mesaj açılmadı. $name adlı şəxsdən onu yenidən kilidləməsini xahiş edin.';
+  }
+
+  @override
+  String get fileUnprotected =>
+      'Bu fayl kvant qorumalı deyil, ona görə açılmadı. Onu yenidən göndərmələrini xahiş edin.';
+
+  @override
+  String get gotInviteNotProtected =>
+      'Bu dəvət Fuzzzy Ink-in köhnə versiyasındandır. Kvant qoruması olmadan başlayırsınız; qarşı tərəf tətbiqi yeniləyən kimi qoruma özü işə düşəcək.';
+
+  @override
+  String get itemNotQuantumProtected => 'Kvant qorumalı deyil';
 }

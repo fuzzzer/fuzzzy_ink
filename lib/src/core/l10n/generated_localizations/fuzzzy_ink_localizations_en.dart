@@ -2437,4 +2437,92 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
   @override
   String get incomingFileUnreadable =>
       'Couldn\'t read that file. Open it again from where it is.';
+
+  @override
+  String get protectionFromStart => 'Quantum-protected from the first message.';
+
+  @override
+  String get protectionOnLead => 'Quantum-protected.';
+
+  @override
+  String get protectionOnRest => 'Earlier messages stay as they were.';
+
+  @override
+  String get protectionSendingLead => 'Your messages are quantum-protected.';
+
+  @override
+  String protectionSendingRest(String name) {
+    return '$name\'s will be once they open one of yours.';
+  }
+
+  @override
+  String get protectionUpgradingLead => 'Quantum protection is turning on.';
+
+  @override
+  String protectionUpgradingRest(String name) {
+    return 'It\'s on once you send a message and $name replies.';
+  }
+
+  @override
+  String get protectionNotYetLead => 'Not quantum-protected yet.';
+
+  @override
+  String protectionNotYetRest(String name) {
+    return 'Everything still works. It turns on by itself once $name has the newest Fuzzzy Ink and you each send a message.';
+  }
+
+  @override
+  String get quantumCheckOfferLead => 'Quantum protection is on.';
+
+  @override
+  String get quantumCheckOfferAction => 'Compare the new number to confirm it.';
+
+  @override
+  String get quantumCheckOfferDismiss => 'Not now';
+
+  @override
+  String get safetyNumberV1 =>
+      'Version 1. If the other phone shows version 3, each send a message, then compare again. If it shows no version, update both apps first.';
+
+  @override
+  String get safetyNumberV3FromStart =>
+      'Version 3. The other phone must show version 3 too. If it shows version 1, don\'t mark it checked: someone may be in between. Remove them and add them again.';
+
+  @override
+  String get safetyNumberV3Upgraded =>
+      'Version 3. If the other phone still shows version 1, each send a message, then compare again. Mark it checked only when both show version 3 and the same numbers.';
+
+  @override
+  String safetyQuantumRecheck(String name) {
+    return 'You checked $name before quantum protection was on. Compare these numbers once more to confirm it.';
+  }
+
+  @override
+  String picturesVersion(int version) {
+    return 'Version $version. Both phones must show the same version.';
+  }
+
+  @override
+  String picturesQuantumRecheck(String name) {
+    return 'You checked $name before quantum protection was on. Compare the full number to confirm it.';
+  }
+
+  @override
+  String get openErrorUnprotectedTitle => 'Not quantum-protected';
+
+  @override
+  String openErrorUnprotectedLine(String name) {
+    return 'Messages with $name are quantum-protected now, so this one wasn\'t opened. Ask $name to lock it again.';
+  }
+
+  @override
+  String get fileUnprotected =>
+      'This file isn\'t quantum-protected, so it wasn\'t opened. Ask them to send it again.';
+
+  @override
+  String get gotInviteNotProtected =>
+      'This invite is from an older Fuzzzy Ink. You start without quantum protection; it turns on by itself once they update.';
+
+  @override
+  String get itemNotQuantumProtected => 'Not quantum-protected';
 }

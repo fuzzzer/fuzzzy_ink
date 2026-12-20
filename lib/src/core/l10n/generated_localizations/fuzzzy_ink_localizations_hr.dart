@@ -2463,4 +2463,92 @@ class FuzzzyInkLocalizationsHr extends FuzzzyInkLocalizations {
   @override
   String get incomingFileUnreadable =>
       'Tu datoteku nije moguće pročitati. Ponovno je otvori s mjesta gdje se nalazi.';
+
+  @override
+  String get protectionFromStart => 'Kvantno zaštićeno od prve poruke.';
+
+  @override
+  String get protectionOnLead => 'Kvantno zaštićeno.';
+
+  @override
+  String get protectionOnRest => 'Ranije poruke ostaju kakve su bile.';
+
+  @override
+  String get protectionSendingLead => 'Tvoje poruke su kvantno zaštićene.';
+
+  @override
+  String protectionSendingRest(String name) {
+    return 'Poruke osobe $name bit će zaštićene čim otvori jednu od tvojih.';
+  }
+
+  @override
+  String get protectionUpgradingLead => 'Kvantna zaštita se uključuje.';
+
+  @override
+  String protectionUpgradingRest(String name) {
+    return 'Uključena je čim pošalješ poruku i osoba $name odgovori.';
+  }
+
+  @override
+  String get protectionNotYetLead => 'Još nije kvantno zaštićeno.';
+
+  @override
+  String protectionNotYetRest(String name) {
+    return 'Sve i dalje radi. Zaštita se uključuje sama čim osoba $name bude imala najnoviji Fuzzzy Ink i svatko od vas pošalje poruku.';
+  }
+
+  @override
+  String get quantumCheckOfferLead => 'Kvantna zaštita je uključena.';
+
+  @override
+  String get quantumCheckOfferAction => 'Usporedi novi broj da je potvrdiš.';
+
+  @override
+  String get quantumCheckOfferDismiss => 'Ne sada';
+
+  @override
+  String get safetyNumberV1 =>
+      'Verzija 1. Ako drugi telefon prikazuje verziju 3, neka svatko pošalje poruku, pa ponovno usporedite. Ako ne prikazuje nijednu verziju, prvo ažurirajte obje aplikacije.';
+
+  @override
+  String get safetyNumberV3FromStart =>
+      'Verzija 3. I drugi telefon mora prikazivati verziju 3. Ako prikazuje verziju 1, ne označavaj kao provjereno: netko je možda upao između vas. Ukloni osobu i ponovno je dodaj.';
+
+  @override
+  String get safetyNumberV3Upgraded =>
+      'Verzija 3. Ako drugi telefon još prikazuje verziju 1, neka svatko pošalje poruku, pa ponovno usporedite. Označi kao provjereno tek kad oba prikazuju verziju 3 i iste brojeve.';
+
+  @override
+  String safetyQuantumRecheck(String name) {
+    return 'Osobu $name provjerio si prije nego što je kvantna zaštita uključena. Usporedi ove brojeve još jednom da je potvrdiš.';
+  }
+
+  @override
+  String picturesVersion(int version) {
+    return 'Verzija $version. Oba telefona moraju prikazivati istu verziju.';
+  }
+
+  @override
+  String picturesQuantumRecheck(String name) {
+    return 'Osobu $name provjerio si prije nego što je kvantna zaštita uključena. Usporedi cijeli broj da je potvrdiš.';
+  }
+
+  @override
+  String get openErrorUnprotectedTitle => 'Nije kvantno zaštićeno';
+
+  @override
+  String openErrorUnprotectedLine(String name) {
+    return 'Poruke s osobom $name sada su kvantno zaštićene, pa ova nije otvorena. Zamoli osobu $name da je ponovno zaključa.';
+  }
+
+  @override
+  String get fileUnprotected =>
+      'Ova datoteka nije kvantno zaštićena, pa nije otvorena. Zamoli da je ponovno pošalju.';
+
+  @override
+  String get gotInviteNotProtected =>
+      'Ova je pozivnica iz starije verzije aplikacije Fuzzzy Ink. Počinjete bez kvantne zaštite; ona se uključuje sama čim druga osoba ažurira aplikaciju.';
+
+  @override
+  String get itemNotQuantumProtected => 'Nije kvantno zaštićeno';
 }

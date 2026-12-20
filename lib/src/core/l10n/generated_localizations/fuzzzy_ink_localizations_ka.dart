@@ -2452,4 +2452,95 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
   @override
   String get incomingFileUnreadable =>
       'ფაილის წაკითხვა ვერ მოხერხდა. ხელახლა გახსენით იქიდან, სადაც არის.';
+
+  @override
+  String get protectionFromStart =>
+      'კვანტურად დაცულია პირველივე შეტყობინებიდან.';
+
+  @override
+  String get protectionOnLead => 'კვანტურად დაცულია.';
+
+  @override
+  String get protectionOnRest =>
+      'ადრინდელი შეტყობინებები ისე რჩება, როგორც იყო.';
+
+  @override
+  String get protectionSendingLead => 'თქვენი შეტყობინებები კვანტურად დაცულია.';
+
+  @override
+  String protectionSendingRest(String name) {
+    return 'მეორე მხარის შეტყობინებებიც დაცული იქნება, როცა თქვენს რომელიმე შეტყობინებას გახსნის ($name).';
+  }
+
+  @override
+  String get protectionUpgradingLead => 'კვანტური დაცვა ირთვება.';
+
+  @override
+  String protectionUpgradingRest(String name) {
+    return 'ჩაირთვება, როცა შეტყობინებას გაგზავნით და პასუხს მიიღებთ ($name).';
+  }
+
+  @override
+  String get protectionNotYetLead => 'ჯერ კვანტურად არ არის დაცული.';
+
+  @override
+  String protectionNotYetRest(String name) {
+    return 'ყველაფერი ჩვეულებრივ მუშაობს. დაცვა თავისით ჩაირთვება, როცა მეორე მხარეს ($name) Fuzzzy Ink-ის უახლესი ვერსია ექნება და თითო შეტყობინებას გაცვლით.';
+  }
+
+  @override
+  String get quantumCheckOfferLead => 'კვანტური დაცვა ჩართულია.';
+
+  @override
+  String get quantumCheckOfferAction =>
+      'დასადასტურებლად შეადარეთ ახალი ციფრები.';
+
+  @override
+  String get quantumCheckOfferDismiss => 'ახლა არა';
+
+  @override
+  String get safetyNumberV1 =>
+      'ვერსია 1. თუ მეორე ტელეფონზე ვერსია 3 ჩანს, თითო შეტყობინება გაცვალეთ და თავიდან შეადარეთ. თუ ვერსია საერთოდ არ ჩანს, ჯერ ორივე აპი განაახლეთ.';
+
+  @override
+  String get safetyNumberV3FromStart =>
+      'ვერსია 3. მეორე ტელეფონზეც ვერსია 3 უნდა ჩანდეს. თუ ვერსია 1 ჩანს, შემოწმებულად ნუ მონიშნავთ: შესაძლოა, შუაში ვიღაც დგას. წაშალეთ და თავიდან დაამატეთ.';
+
+  @override
+  String get safetyNumberV3Upgraded =>
+      'ვერსია 3. თუ მეორე ტელეფონზე ისევ ვერსია 1 ჩანს, თითო შეტყობინება გაცვალეთ და თავიდან შეადარეთ. შემოწმებულად მხოლოდ მაშინ მონიშნეთ, როცა ორივეზე ვერსია 3 და ერთნაირი ციფრები ჩანს.';
+
+  @override
+  String safetyQuantumRecheck(String name) {
+    return '$name შემოწმებული გყავთ კვანტური დაცვის ჩართვამდე. დასადასტურებლად ეს ციფრები კიდევ ერთხელ შეადარეთ.';
+  }
+
+  @override
+  String picturesVersion(int version) {
+    return 'ვერსია $version. ორივე ტელეფონზე ერთი და იგივე ვერსია უნდა ჩანდეს.';
+  }
+
+  @override
+  String picturesQuantumRecheck(String name) {
+    return '$name შემოწმებული გყავთ კვანტური დაცვის ჩართვამდე. დასადასტურებლად შეადარეთ ყველა ციფრი.';
+  }
+
+  @override
+  String get openErrorUnprotectedTitle => 'კვანტურად დაცული არ არის';
+
+  @override
+  String openErrorUnprotectedLine(String name) {
+    return 'ამ ადამიანთან ($name) ახლა მხოლოდ კვანტურად დაცული შეტყობინებები იხსნება, ამიტომ ეს არ გაიხსნა. სთხოვეთ, ხელახლა ჩაკეტოს.';
+  }
+
+  @override
+  String get fileUnprotected =>
+      'ეს ფაილი კვანტურად დაცული არ არის, ამიტომ არ გაიხსნა. სთხოვეთ, ხელახლა გამოგიგზავნოთ.';
+
+  @override
+  String get gotInviteNotProtected =>
+      'ეს მოწვევა Fuzzzy Ink-ის ძველი ვერსიიდანაა. კვანტური დაცვის გარეშე დაიწყებთ, ის კი თავისით ჩაირთვება, როცა მეორე მხარე აპს განაახლებს.';
+
+  @override
+  String get itemNotQuantumProtected => 'კვანტურად დაცული არ არის';
 }

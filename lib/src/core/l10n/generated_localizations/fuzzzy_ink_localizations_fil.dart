@@ -2484,4 +2484,94 @@ class FuzzzyInkLocalizationsFil extends FuzzzyInkLocalizations {
   @override
   String get incomingFileUnreadable =>
       'Hindi nabasa ang file na iyan. Buksan ito ulit mula sa kinaroroonan nito.';
+
+  @override
+  String get protectionFromStart => 'Quantum-protected mula sa unang mensahe.';
+
+  @override
+  String get protectionOnLead => 'Quantum-protected.';
+
+  @override
+  String get protectionOnRest =>
+      'Mananatili ang mga naunang mensahe gaya ng dati.';
+
+  @override
+  String get protectionSendingLead => 'Quantum-protected ang mga mensahe mo.';
+
+  @override
+  String protectionSendingRest(String name) {
+    return 'Magiging protektado rin ang kay $name kapag nabuksan nila ang isa sa mga mensahe mo.';
+  }
+
+  @override
+  String get protectionUpgradingLead => 'Binubuksan ang quantum protection.';
+
+  @override
+  String protectionUpgradingRest(String name) {
+    return 'Bukas na ito kapag nagpadala ka ng mensahe at sumagot si $name.';
+  }
+
+  @override
+  String get protectionNotYetLead => 'Hindi pa quantum-protected.';
+
+  @override
+  String protectionNotYetRest(String name) {
+    return 'Gumagana pa rin ang lahat. Kusa itong bubukas kapag nasa pinakabagong Fuzzzy Ink na si $name at nakapagpadala na kayo ng tig-isang mensahe.';
+  }
+
+  @override
+  String get quantumCheckOfferLead => 'Bukas na ang quantum protection.';
+
+  @override
+  String get quantumCheckOfferAction =>
+      'Ikumpara ang bagong numero para makumpirma ito.';
+
+  @override
+  String get quantumCheckOfferDismiss => 'Hindi muna';
+
+  @override
+  String get safetyNumberV1 =>
+      'Bersyon 1. Kung bersyon 3 ang nasa kabilang phone, magpadala kayo ng tig-isang mensahe, saka magkumpara ulit. Kung walang bersyon, i-update muna ang dalawang app.';
+
+  @override
+  String get safetyNumberV3FromStart =>
+      'Bersyon 3. Dapat bersyon 3 din ang nasa kabilang phone. Kung bersyon 1 ito, huwag itong markahang nasuri: baka may nakapagitna. Alisin at idagdag sila ulit.';
+
+  @override
+  String get safetyNumberV3Upgraded =>
+      'Bersyon 3. Kung bersyon 1 pa rin ang nasa kabilang phone, magpadala kayo ng tig-isang mensahe, saka magkumpara ulit. Markahan lang itong nasuri kapag bersyon 3 at parehong numero ang nasa dalawa.';
+
+  @override
+  String safetyQuantumRecheck(String name) {
+    return 'Nasuri mo si $name bago bumukas ang quantum protection. Ikumpara ulit ang mga numerong ito para makumpirma ito.';
+  }
+
+  @override
+  String picturesVersion(int version) {
+    return 'Bersyon $version. Dapat parehong bersyon ang nasa dalawang phone.';
+  }
+
+  @override
+  String picturesQuantumRecheck(String name) {
+    return 'Nasuri mo si $name bago bumukas ang quantum protection. Ikumpara ang buong numero para makumpirma ito.';
+  }
+
+  @override
+  String get openErrorUnprotectedTitle => 'Hindi quantum-protected';
+
+  @override
+  String openErrorUnprotectedLine(String name) {
+    return 'Quantum-protected na ang mga mensahe ninyo ni $name, kaya hindi ito binuksan. Hilingin kay $name na i-lock ito ulit.';
+  }
+
+  @override
+  String get fileUnprotected =>
+      'Hindi quantum-protected ang file na ito, kaya hindi ito binuksan. Hilingin na ipadala ito ulit.';
+
+  @override
+  String get gotInviteNotProtected =>
+      'Galing sa mas lumang Fuzzzy Ink ang imbitasyong ito. Magsisimula kayo nang walang quantum protection; kusa itong bubukas kapag nag-update sila.';
+
+  @override
+  String get itemNotQuantumProtected => 'Hindi quantum-protected';
 }

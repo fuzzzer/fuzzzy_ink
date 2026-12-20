@@ -2847,5 +2847,132 @@
   "incomingFileUnreadable": "Couldn't read that file. Open it again from where it is.",
   "@incomingFileUnreadable": {
     "description": "A .fuzz file another app opened in Fuzzzy Ink could not be read (gone, or no permission)."
+  },
+  "protectionFromStart": "Quantum-protected from the first message.",
+  "@protectionFromStart": {
+    "description": "Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals."
+  },
+  "protectionOnLead": "Quantum-protected.",
+  "@protectionOnLead": {
+    "description": "Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals."
+  },
+  "protectionOnRest": "Earlier messages stay as they were.",
+  "@protectionOnRest": {
+    "description": "Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals."
+  },
+  "protectionSendingLead": "Your messages are quantum-protected.",
+  "@protectionSendingLead": {
+    "description": "Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals."
+  },
+  "protectionSendingRest": "{name}'s will be once they open one of yours.",
+  "@protectionSendingRest": {
+    "description": "Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "protectionUpgradingLead": "Quantum protection is turning on.",
+  "@protectionUpgradingLead": {
+    "description": "Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals."
+  },
+  "protectionUpgradingRest": "It's on once you send a message and {name} replies.",
+  "@protectionUpgradingRest": {
+    "description": "Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "protectionNotYetLead": "Not quantum-protected yet.",
+  "@protectionNotYetLead": {
+    "description": "Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals."
+  },
+  "protectionNotYetRest": "Everything still works. It turns on by itself once {name} has the newest Fuzzzy Ink and you each send a message.",
+  "@protectionNotYetRest": {
+    "description": "Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "quantumCheckOfferLead": "Quantum protection is on.",
+  "@quantumCheckOfferLead": {
+    "description": "Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals."
+  },
+  "quantumCheckOfferAction": "Compare the new number to confirm it.",
+  "@quantumCheckOfferAction": {
+    "description": "Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals."
+  },
+  "quantumCheckOfferDismiss": "Not now",
+  "@quantumCheckOfferDismiss": {
+    "description": "Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals."
+  },
+  "safetyNumberV1": "Version 1. If the other phone shows version 3, each send a message, then compare again. If it shows no version, update both apps first.",
+  "@safetyNumberV1": {
+    "description": "Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals."
+  },
+  "safetyNumberV3FromStart": "Version 3. The other phone must show version 3 too. If it shows version 1, don't mark it checked: someone may be in between. Remove them and add them again.",
+  "@safetyNumberV3FromStart": {
+    "description": "Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals."
+  },
+  "safetyNumberV3Upgraded": "Version 3. If the other phone still shows version 1, each send a message, then compare again. Mark it checked only when both show version 3 and the same numbers.",
+  "@safetyNumberV3Upgraded": {
+    "description": "Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals."
+  },
+  "safetyQuantumRecheck": "You checked {name} before quantum protection was on. Compare these numbers once more to confirm it.",
+  "@safetyQuantumRecheck": {
+    "description": "Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "picturesVersion": "Version {version}. Both phones must show the same version.",
+  "@picturesVersion": {
+    "description": "Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.",
+    "placeholders": {
+      "version": {
+        "type": "int"
+      }
+    }
+  },
+  "picturesQuantumRecheck": "You checked {name} before quantum protection was on. Compare the full number to confirm it.",
+  "@picturesQuantumRecheck": {
+    "description": "Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "openErrorUnprotectedTitle": "Not quantum-protected",
+  "@openErrorUnprotectedTitle": {
+    "description": "Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals."
+  },
+  "openErrorUnprotectedLine": "Messages with {name} are quantum-protected now, so this one wasn't opened. Ask {name} to lock it again.",
+  "@openErrorUnprotectedLine": {
+    "description": "Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fileUnprotected": "This file isn't quantum-protected, so it wasn't opened. Ask them to send it again.",
+  "@fileUnprotected": {
+    "description": "Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals."
+  },
+  "gotInviteNotProtected": "This invite is from an older Fuzzzy Ink. You start without quantum protection; it turns on by itself once they update.",
+  "@gotInviteNotProtected": {
+    "description": "Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals."
+  },
+  "itemNotQuantumProtected": "Not quantum-protected",
+  "@itemNotQuantumProtected": {
+    "description": "Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals."
   }
 }

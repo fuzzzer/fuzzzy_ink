@@ -4297,6 +4297,144 @@ abstract class FuzzzyInkLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t read that file. Open it again from where it is.'**
   String get incomingFileUnreadable;
+
+  /// Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.
+  ///
+  /// In en, this message translates to:
+  /// **'Quantum-protected from the first message.'**
+  String get protectionFromStart;
+
+  /// Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.
+  ///
+  /// In en, this message translates to:
+  /// **'Quantum-protected.'**
+  String get protectionOnLead;
+
+  /// Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier messages stay as they were.'**
+  String get protectionOnRest;
+
+  /// Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.
+  ///
+  /// In en, this message translates to:
+  /// **'Your messages are quantum-protected.'**
+  String get protectionSendingLead;
+
+  /// Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}\'s will be once they open one of yours.'**
+  String protectionSendingRest(String name);
+
+  /// Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.
+  ///
+  /// In en, this message translates to:
+  /// **'Quantum protection is turning on.'**
+  String get protectionUpgradingLead;
+
+  /// Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.
+  ///
+  /// In en, this message translates to:
+  /// **'It\'s on once you send a message and {name} replies.'**
+  String protectionUpgradingRest(String name);
+
+  /// Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.
+  ///
+  /// In en, this message translates to:
+  /// **'Not quantum-protected yet.'**
+  String get protectionNotYetLead;
+
+  /// Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything still works. It turns on by itself once {name} has the newest Fuzzzy Ink and you each send a message.'**
+  String protectionNotYetRest(String name);
+
+  /// Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.
+  ///
+  /// In en, this message translates to:
+  /// **'Quantum protection is on.'**
+  String get quantumCheckOfferLead;
+
+  /// Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare the new number to confirm it.'**
+  String get quantumCheckOfferAction;
+
+  /// Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.
+  ///
+  /// In en, this message translates to:
+  /// **'Not now'**
+  String get quantumCheckOfferDismiss;
+
+  /// Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.
+  ///
+  /// In en, this message translates to:
+  /// **'Version 1. If the other phone shows version 3, each send a message, then compare again. If it shows no version, update both apps first.'**
+  String get safetyNumberV1;
+
+  /// Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.
+  ///
+  /// In en, this message translates to:
+  /// **'Version 3. The other phone must show version 3 too. If it shows version 1, don\'t mark it checked: someone may be in between. Remove them and add them again.'**
+  String get safetyNumberV3FromStart;
+
+  /// Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.
+  ///
+  /// In en, this message translates to:
+  /// **'Version 3. If the other phone still shows version 1, each send a message, then compare again. Mark it checked only when both show version 3 and the same numbers.'**
+  String get safetyNumberV3Upgraded;
+
+  /// Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.
+  ///
+  /// In en, this message translates to:
+  /// **'You checked {name} before quantum protection was on. Compare these numbers once more to confirm it.'**
+  String safetyQuantumRecheck(String name);
+
+  /// Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.
+  ///
+  /// In en, this message translates to:
+  /// **'Version {version}. Both phones must show the same version.'**
+  String picturesVersion(int version);
+
+  /// Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.
+  ///
+  /// In en, this message translates to:
+  /// **'You checked {name} before quantum protection was on. Compare the full number to confirm it.'**
+  String picturesQuantumRecheck(String name);
+
+  /// Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.
+  ///
+  /// In en, this message translates to:
+  /// **'Not quantum-protected'**
+  String get openErrorUnprotectedTitle;
+
+  /// Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages with {name} are quantum-protected now, so this one wasn\'t opened. Ask {name} to lock it again.'**
+  String openErrorUnprotectedLine(String name);
+
+  /// Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.
+  ///
+  /// In en, this message translates to:
+  /// **'This file isn\'t quantum-protected, so it wasn\'t opened. Ask them to send it again.'**
+  String get fileUnprotected;
+
+  /// Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.
+  ///
+  /// In en, this message translates to:
+  /// **'This invite is from an older Fuzzzy Ink. You start without quantum protection; it turns on by itself once they update.'**
+  String get gotInviteNotProtected;
+
+  /// Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.
+  ///
+  /// In en, this message translates to:
+  /// **'Not quantum-protected'**
+  String get itemNotQuantumProtected;
 }
 
 class _FuzzzyInkLocalizationsDelegate

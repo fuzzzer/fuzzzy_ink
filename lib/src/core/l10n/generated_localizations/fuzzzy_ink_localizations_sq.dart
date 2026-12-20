@@ -2464,4 +2464,95 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
   @override
   String get incomingFileUnreadable =>
       'Ai skedar nuk u lexua. Hape sërish nga vendi ku ndodhet.';
+
+  @override
+  String get protectionFromStart =>
+      'I mbrojtur kuantikisht që nga mesazhi i parë.';
+
+  @override
+  String get protectionOnLead => 'I mbrojtur kuantikisht.';
+
+  @override
+  String get protectionOnRest => 'Mesazhet e mëparshme mbeten siç ishin.';
+
+  @override
+  String get protectionSendingLead =>
+      'Mesazhet e tua janë të mbrojtura kuantikisht.';
+
+  @override
+  String protectionSendingRest(String name) {
+    return 'Edhe ato të $name do të jenë, sapo të hapë një nga të tutë.';
+  }
+
+  @override
+  String get protectionUpgradingLead => 'Mbrojtja kuantike po aktivizohet.';
+
+  @override
+  String protectionUpgradingRest(String name) {
+    return 'Aktivizohet sapo të dërgosh një mesazh dhe $name të përgjigjet.';
+  }
+
+  @override
+  String get protectionNotYetLead => 'Ende jo i mbrojtur kuantikisht.';
+
+  @override
+  String protectionNotYetRest(String name) {
+    return 'Gjithçka funksionon si më parë. Aktivizohet vetë sapo $name të ketë Fuzzzy Ink më të ri dhe secili prej jush të dërgojë një mesazh.';
+  }
+
+  @override
+  String get quantumCheckOfferLead => 'Mbrojtja kuantike është aktive.';
+
+  @override
+  String get quantumCheckOfferAction =>
+      'Krahaso numrin e ri për ta konfirmuar.';
+
+  @override
+  String get quantumCheckOfferDismiss => 'Jo tani';
+
+  @override
+  String get safetyNumberV1 =>
+      'Versioni 1. Nëse telefoni tjetër shfaq versionin 3, dërgoni secili një mesazh, pastaj krahasoni sërish. Nëse nuk shfaq asnjë version, përditësoni më parë të dy aplikacionet.';
+
+  @override
+  String get safetyNumberV3FromStart =>
+      'Versioni 3. Edhe telefoni tjetër duhet të shfaqë versionin 3. Nëse shfaq versionin 1, mos e shëno si të kontrolluar: dikush mund të jetë në mes. Hiqe dhe shtoje sërish.';
+
+  @override
+  String get safetyNumberV3Upgraded =>
+      'Versioni 3. Nëse telefoni tjetër shfaq ende versionin 1, dërgoni secili një mesazh, pastaj krahasoni sërish. Shënoje si të kontrolluar vetëm kur të dy shfaqin versionin 3 dhe të njëjtët numra.';
+
+  @override
+  String safetyQuantumRecheck(String name) {
+    return 'E ke kontrolluar $name para se të aktivizohej mbrojtja kuantike. Krahasoji edhe një herë këta numra për ta konfirmuar.';
+  }
+
+  @override
+  String picturesVersion(int version) {
+    return 'Versioni $version. Të dy telefonat duhet të shfaqin të njëjtin version.';
+  }
+
+  @override
+  String picturesQuantumRecheck(String name) {
+    return 'E ke kontrolluar $name para se të aktivizohej mbrojtja kuantike. Krahaso numrin e plotë për ta konfirmuar.';
+  }
+
+  @override
+  String get openErrorUnprotectedTitle => 'Jo i mbrojtur kuantikisht';
+
+  @override
+  String openErrorUnprotectedLine(String name) {
+    return 'Mesazhet me $name tani janë të mbrojtura kuantikisht, prandaj ky nuk u hap. Kërkoji $name ta kyçë sërish.';
+  }
+
+  @override
+  String get fileUnprotected =>
+      'Ky skedar nuk është i mbrojtur kuantikisht, prandaj nuk u hap. Kërkoju ta dërgojnë sërish.';
+
+  @override
+  String get gotInviteNotProtected =>
+      'Kjo ftesë është nga një Fuzzzy Ink më i vjetër. Filloni pa mbrojtje kuantike; ajo aktivizohet vetë sapo ta përditësojnë.';
+
+  @override
+  String get itemNotQuantumProtected => 'Jo i mbrojtur kuantikisht';
 }
