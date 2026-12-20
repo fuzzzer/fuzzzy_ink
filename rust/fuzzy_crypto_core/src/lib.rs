@@ -12,6 +12,8 @@ pub mod master;
 pub mod messages;
 pub mod pairing;
 pub mod passwords;
+#[cfg(test)]
+mod published_state;
 pub mod safety;
 pub mod state;
 pub mod store;

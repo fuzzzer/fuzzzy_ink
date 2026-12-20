@@ -1,0 +1,35 @@
+{
+  "a": {
+    "chats": [
+      "5d1c0b2a-3e4f-4a5b-9c6d-7e8f9a0b1c11",
+      "5d1c0b2a-3e4f-4a5b-9c6d-7e8f9a0b1c22"
+    ],
+    "password": "fixture-password-a",
+    "role": "inviter"
+  },
+  "b": {
+    "chats": [
+      "5d1c0b2a-3e4f-4a5b-9c6d-7e8f9a0b1c11"
+    ],
+    "password": "fixture-password-b",
+    "role": "accepter"
+  },
+  "chat_id": "5d1c0b2a-3e4f-4a5b-9c6d-7e8f9a0b1c11",
+  "generated_by": "Fuzzzy Ink 1.1.7 crypto core (commit 3752940, vodozemac 0.10.0), published_fixture_gen.rs",
+  "history_row_a1": {
+    "content": "a1: hello from A",
+    "row": "01 ‖ Fuzz/RlVaWgEDAQMKIOPORfta26mC3HZC16_jeyY4-9lrIijODIVMR5b7jQByEAAisAE49EkNBIXlESUxHHj4K_RzxitUnWNNgaxaj8gOfeMqaxYXwNpHy4KO70G7Tdg7Qf2a7zfwTQfjlSxwk5Bl5H_YYtDpwxYjXgAcZ0IYfeFNSa7WxavINUCXAZS6Um0CZaVm0nIpN_XruDmiwqUqh4h_HL3zY6IVM_29xBx8D4_gPIqm_RZUGYywmftzDX5hiWsAIVEXTOUvyRWf9pPlNfLya2d_jk6Riy-cCsqMBo5FYM2uEJphp3wi"
+  },
+  "invited_chat_id": "5d1c0b2a-3e4f-4a5b-9c6d-7e8f9a0b1c22",
+  "kept_file_b_to_a": {
+    "content": "A photo stand-in, sent B to A, opened and kept by A.\n",
+    "name": "photo.txt"
+  },
+  "pending_a2_skipped": "a2: opened late, out of order",
+  "pending_a5": "a5: waiting for B",
+  "pending_b3": "b3: waiting for A",
+  "pending_file_a_to_b": {
+    "content": "Notes saved by Fuzzzy Ink 1.1.7, sent A to B, never opened.\n",
+    "name": "notes.txt"
+  }
+}

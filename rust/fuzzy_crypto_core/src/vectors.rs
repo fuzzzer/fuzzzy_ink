@@ -43,6 +43,9 @@ use crate::vault;
 /// Where the vectors live, relative to the crate: `<repo>/documents/security/vectors`.
 const VECTORS_DIR: &str = "../../documents/security/vectors";
 const WRITE_ENV: &str = "FUZZY_WRITE_VECTORS";
+/// State and blobs written by the published 1.1.7 build (`published_state.rs`):
+/// evidence of what an older build saved, never produced by this generator.
+const PUBLISHED_FIXTURE_DIR: &str = "published_1_1_7";
 
 const CHAT_ID: &str = "6f1e9b2c-3d4a-4f5b-8c6d-7e8f9a0b1c2d";
 const PASSWORD: &[u8] = b"pw";
@@ -863,7 +866,7 @@ fn committed_vectors_match() {
                 .to_string_lossy()
                 .into_owned()
         })
-        .filter(|name| name != "README.md")
+        .filter(|name| name != "README.md" && name != PUBLISHED_FIXTURE_DIR)
         .collect();
     for stray in on_disk.iter().filter(|name| !owned.contains(name.as_str())) {
         failures.push(format!("{stray}: not produced by the generator"));
