@@ -1018,10 +1018,13 @@ was on the screen: `mark_verified(chat_id, verified, version: u8)`.
 - `verified = true`, `version == 1`: `verified = true`; `verified_pq` is left as it was. This is the case of
   a screen opened on version 1 digits while a pasted message installed epoch 1 underneath it: the check
   counts for the identity keys only and never sets the quantum check.
-- `verified = false` (any valid `version`): both flags cleared.
+- `verified = false` (any valid `version`, the "Different" answer included): both flags cleared.
 - `mark_verified_by_pictures` keeps its signature: it sets `verified_pq` for a chat born protected (the
   version 4 inputs are fixed at pairing and cannot change under the screen) and not otherwise.
-- A late pictures mismatch that withdraws a pictures check clears `verified_pq` too.
+- A late pictures mismatch that withdraws a pictures check clears `verified_pq` too. A check made with the
+  full number stays, `verified_pq` with it (the published 1.1.7 rule, P§5.2: the number covers both keys
+  fully and is the stronger check). So a negative result never leaves a stale quantum-checked mark.
+  Test: `safety::tests::v4::a_negative_result_clears_the_quantum_check` (coordinator ruling 2026-12-21).
 
 Test: `safety::tests::v3::a_check_made_on_version_1_digits_never_sets_the_quantum_check`.
 
@@ -1465,7 +1468,7 @@ encapsulation randomness `b2×32`; `r = 77×32`; re-key seed `c3×64`, re-key ra
 | `message_protected`, `message_protected_answer` | §5.3 with a placeholder Olm body (as the `message` vector), real AEAD |
 | `file_header_protected` | §5.4 |
 | `safety_number_v3`, `safety_pictures_v4` | §11, including the commitment |
-| `state_file_pq` (+ `.body.json`) | §12: a chat born protected, freshly accepted |
+| `state_file_pq` (+ `.body.json`) | §12: a chat born protected whose `0x08` invitation is pending (inviter, `born`, the pairing seed, `r`). Built as the inviter, not a freshly accepted accepter, because an accepter's state holds an Olm session vodozemac creates with its own randomness, which no vector can pin (the same reason `state_file` is a pending inviter; coordinator ruling 2026-12-21). The freshly accepted case is covered by the test `store::tests::pq::a_freshly_accepted_protected_chat_saves_reloads_and_keeps_working` |
 
 Every existing vector stays byte-identical. `state_file` (a version 1 body) is now built by a test-only
 legacy constructor and additionally asserted to **load** and migrate. Each new vector is re-derived once

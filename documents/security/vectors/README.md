@@ -105,8 +105,10 @@ the specification tables, not from the Rust.
 vodozemac draws randomness (base key, ratchet key) inside `create_outbound_session` and `encrypt` with no
 injection point, so no vector contains a real Olm message: the acceptance, the message and the chat-mode
 file header carry placeholders where the Olm body goes. For the same reason `state_file_pq` is a chat created
-protected whose invitation is still pending, not a freshly accepted one (an accepter's state holds an Olm session
-vodozemac created with its own randomness). The Olm message encoding is vodozemac's own
+protected whose invitation is still pending, not a freshly accepted one as `PQ_LAYER.md` §18.1 first asked (an
+accepter's state holds an Olm session vodozemac created with its own randomness). The freshly accepted case is the
+test `store::tests::pq::a_freshly_accepted_protected_chat_saves_reloads_and_keeps_working`: saved, reloaded on
+both sides after every message, working both ways and through a re-key. The Olm message encoding is vodozemac's own
 (audited) format and is outside `PROTOCOL.md`'s scope; the layouts *around* it — the length prefixes, the
 signed range, the header bytes that become every chunk's AAD — are what these vectors pin.
 

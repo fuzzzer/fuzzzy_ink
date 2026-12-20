@@ -349,3 +349,40 @@ fn published_1_1_7_states_load_and_migrate() {
         let _ = fs::remove_dir_all(&dir);
     }
 }
+
+/// Stands in for a `state_file_pq` vector of a freshly accepted chat (an
+/// accepter's Olm session is drawn by vodozemac and cannot be pinned): a chat
+/// created protected, saved right after B accepted, reloaded on both sides,
+/// keeps working both ways and through a re-key.
+#[test]
+fn a_freshly_accepted_protected_chat_saves_reloads_and_keeps_working() {
+    let mut a = Device::new();
+    let mut b = Device::new();
+    let invitation = a.core.create_invitation(CHAT_X.into()).unwrap();
+    let acceptance = b.core.accept_invitation(CHAT_X.into(), invitation).unwrap();
+    b.reopen();
+    let on_b = b.state(CHAT_X);
+    assert_eq!(on_b.format_version, STATE_FORMAT_VERSION);
+    let pq = on_b.pq().unwrap();
+    assert!(pq.born && pq.epoch == 1 && pq.commit_ctx.is_some() && pq.pairing_seed.is_none());
+    a.core
+        .complete_handshake(CHAT_X.into(), acceptance)
+        .unwrap();
+    a.reopen();
+    for round in 0..60 {
+        let from_b = b.send(CHAT_X, "b");
+        b.reopen();
+        assert_eq!(a.recv(CHAT_X, &from_b).as_deref(), Ok("b"), "round {round}");
+        a.reopen();
+        let from_a = a.send(CHAT_X, "a");
+        a.reopen();
+        assert_eq!(b.recv(CHAT_X, &from_a).as_deref(), Ok("a"), "round {round}");
+        b.reopen();
+    }
+    let (on_a, on_b) = (
+        a.state(CHAT_X).pq().unwrap().epoch,
+        b.state(CHAT_X).pq().unwrap().epoch,
+    );
+    assert!(on_a >= 2, "re-keys ran across reloads");
+    assert_eq!(on_a, on_b);
+}

@@ -150,3 +150,33 @@ fn one_guess_flow_with_a_substituted_key() {
         crate::safety::safety_number(&b).unwrap()
     );
 }
+
+/// A negative result never leaves a stale quantum check (PQ_LAYER.md §12.1):
+/// "Different" (`mark_verified(false)`) clears both flags; a late pictures
+/// mismatch withdraws a pictures check together with `verified_pq`, while a
+/// check made with the full number stays (the published 1.1.7 rule).
+#[test]
+fn a_negative_result_clears_the_quantum_check() {
+    for by_number in [false, true] {
+        let (mut a, mut b) = born_pair(CHAT_X);
+        exchange(&mut a, &mut b, "reveals r");
+        if by_number {
+            crate::safety::mark_verified(&mut b, true, 3).unwrap();
+        } else {
+            mark_verified_by_pictures(&mut b).unwrap();
+        }
+        assert!(b.verified && b.pq().unwrap().verified_pq);
+        let mut wrong = a.pictures_secret.unwrap();
+        wrong[0] ^= 1;
+        a.pictures_secret = Some(wrong);
+        exchange(&mut a, &mut b, "a wrong r");
+        assert_eq!(safety_pictures(&b).unwrap(), PicturesState::CommitMismatch);
+        assert_eq!(b.verified, by_number, "a number check stays");
+        assert_eq!(b.pq().unwrap().verified_pq, by_number);
+        crate::safety::mark_verified(&mut b, false, 3).unwrap();
+        assert!(
+            !b.verified && !b.pq().unwrap().verified_pq,
+            "Different clears both"
+        );
+    }
+}
