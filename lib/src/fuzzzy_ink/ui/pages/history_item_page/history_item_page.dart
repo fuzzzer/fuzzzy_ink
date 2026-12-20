@@ -90,9 +90,24 @@ String _when(BuildContext context, MessageData message, {required bool sent}) {
   final localizations = context.fuzzzyInkLocalizations;
   final day = HistoryFormat.dayLabel(context, message.sentAt);
   final time = HistoryFormat.timeLabel(context, message.sentAt);
-  return sent
+  final when = sent
       ? localizations.itemYouLockedWhen(day, time)
       : localizations.itemOpenedWhen(day, time);
+  return _isUnprotectedText(message)
+      ? '$when · ${localizations.itemNotQuantumProtected}'
+      : when;
+}
+
+/// A text row whose blob was locked without quantum protection: messages
+/// from before a chat was protected stay as they were, and the app says so
+/// (PQ_LAYER.md §1, §7.4). Reads the blob's type byte only.
+bool _isUnprotectedText(MessageData message) {
+  if (!message.type.isText || !sl.isRegistered<CryptoCoreService>()) {
+    return false;
+  }
+  final res =
+      sl.get<CryptoCoreService>().blobIsProtected(message.encryptedMessage);
+  return res is CryptoCoreSuccess<bool> && !res.data;
 }
 
 /// The phone's save dialog for [filePath]; true once saved. Only a failure

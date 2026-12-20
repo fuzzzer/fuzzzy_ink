@@ -9,6 +9,8 @@ import '../../../../../helpers/people_harness.dart';
 
 class _MockUserFileStore extends Mock implements UserFileStore {}
 
+class _MockCrypto extends Mock implements CryptoCoreService {}
+
 class _FakeSecureClipboard extends SecureClipboard {
   final writes = <String>[];
 
@@ -168,5 +170,45 @@ void main() {
       find.text("Save gives you a normal copy. Then it's yours."),
       findsOneWidget,
     );
+  });
+
+  group('quantum protection of the row (PQ_LAYER.md §1, §7.4)', () {
+    late _MockCrypto crypto;
+
+    setUp(() {
+      crypto = _MockCrypto();
+      sl.safeRegisterSingleton<CryptoCoreService>(crypto);
+    });
+
+    tearDown(() => sl.unregister<CryptoCoreService>());
+
+    for (final isSent in [true, false]) {
+      testWidgets('a text locked before protection says so (sent $isSent)',
+          (tester) async {
+        when(() => crypto.blobIsProtected('AwECsealed'))
+            .thenReturn(const CryptoCoreSuccess(false));
+        await pumpItem(tester, _message(isSent: isSent));
+        expect(
+          find.textContaining('Today · 09:20 · Not quantum-protected'),
+          findsOneWidget,
+        );
+      });
+    }
+
+    testWidgets('a protected text says nothing more', (tester) async {
+      when(() => crypto.blobIsProtected('AwECsealed'))
+          .thenReturn(const CryptoCoreSuccess(true));
+      await pumpItem(tester, _message(isSent: true));
+      expect(find.text('You locked this · Today · 09:20'), findsOneWidget);
+      expect(find.textContaining('quantum'), findsNothing);
+    });
+
+    testWidgets('a type that cannot be read says nothing more', (tester) async {
+      when(() => crypto.blobIsProtected(any())).thenReturn(
+        const CryptoCoreFailure(CryptoCoreFailureType.unsupportedFormat),
+      );
+      await pumpItem(tester, _message(isSent: false));
+      expect(find.text('Opened Today · 09:20'), findsOneWidget);
+    });
   });
 }
