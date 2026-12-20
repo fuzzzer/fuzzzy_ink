@@ -1082,9 +1082,6 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
   String get shareCopyTextHint => 'ყველგან ჩაკეტილი რჩება';
 
   @override
-  String get shareTooBig => 'ძალიან დიდია. ფაილად გაგზავნეთ.';
-
-  @override
   String get shareCopiedStaysLocked => 'დაკოპირდა. ჩაკეტილი რჩება.';
 
   @override

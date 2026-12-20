@@ -1089,9 +1089,6 @@ class FuzzzyInkLocalizationsAf extends FuzzzyInkLocalizations {
   String get shareCopyTextHint => 'Bly oral gesluit';
 
   @override
-  String get shareTooBig => 'Te groot. Stuur dit as \'n lêer.';
-
-  @override
   String get shareCopiedStaysLocked => 'Gekopieer. Dit bly gesluit.';
 
   @override

@@ -1088,9 +1088,6 @@ class FuzzzyInkLocalizationsBs extends FuzzzyInkLocalizations {
   String get shareCopyTextHint => 'Ostaje zaključano bilo gdje';
 
   @override
-  String get shareTooBig => 'Preveliko. Pošaljite kao fajl.';
-
-  @override
   String get shareCopiedStaysLocked => 'Kopirano. Ostaje zaključano.';
 
   @override

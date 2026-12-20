@@ -1090,9 +1090,6 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
   String get shareCopyTextHint => 'Mbetet i kyçur kudo';
 
   @override
-  String get shareTooBig => 'Shumë i madh. Dërgoje si skedar.';
-
-  @override
   String get shareCopiedStaysLocked => 'U kopjua. Mbetet i kyçur.';
 
   @override

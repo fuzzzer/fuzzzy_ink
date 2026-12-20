@@ -1076,9 +1076,6 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
   String get shareCopyTextHint => 'Stays locked anywhere';
 
   @override
-  String get shareTooBig => 'Too big. Send it as a file.';
-
-  @override
   String get shareCopiedStaysLocked => 'Copied. It stays locked.';
 
   @override

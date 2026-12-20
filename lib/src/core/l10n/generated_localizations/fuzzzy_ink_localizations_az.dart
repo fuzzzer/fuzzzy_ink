@@ -1080,9 +1080,6 @@ class FuzzzyInkLocalizationsAz extends FuzzzyInkLocalizations {
   String get shareCopyTextHint => 'Hər yerdə kilidli qalır';
 
   @override
-  String get shareTooBig => 'Çox böyükdür. Fayl kimi göndərin.';
-
-  @override
   String get shareCopiedStaysLocked => 'Kopyalandı. Kilidli qalır.';
 
   @override

@@ -1098,9 +1098,6 @@ class FuzzzyInkLocalizationsFil extends FuzzzyInkLocalizations {
   String get shareCopyTextHint => 'Naka-lock saanman';
 
   @override
-  String get shareTooBig => 'Masyadong malaki. Ipadala ito bilang file.';
-
-  @override
   String get shareCopiedStaysLocked => 'Nakopya. Mananatili itong naka-lock.';
 
   @override

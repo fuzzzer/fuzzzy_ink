@@ -1134,10 +1134,6 @@
   "@shareCopyTextHint": {
     "description": "Fuzzzy Ink redesign (DESIGN.md copy table)."
   },
-  "shareTooBig": "Too big. Send it as a file.",
-  "@shareTooBig": {
-    "description": "Fuzzzy Ink redesign (DESIGN.md copy table)."
-  },
   "shareCopiedStaysLocked": "Copied. It stays locked.",
   "@shareCopiedStaysLocked": {
     "description": "Fuzzzy Ink redesign (DESIGN.md copy table)."

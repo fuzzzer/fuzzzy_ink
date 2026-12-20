@@ -210,15 +210,17 @@ class _ShareSheetBodyState extends State<_ShareSheetBody> {
             hint: localizations.shareSendLinkHint,
             onTap: () => pick(_Pick.link),
           ),
-        _ShareRow(
-          qaId: 'share.qr',
-          icon: Icons.qr_code_2,
-          title: localizations.shareShowQr,
-          hint: content.canShowQrCode
-              ? localizations.shareShowQrHint
-              : localizations.shareTooBig,
-          onTap: content.canShowQrCode ? () => pick(_Pick.qrCode) : null,
-        ),
+        // Too long to scan from a screen (the new pairing blobs, and the
+        // few messages that carry a key change): no QR option at all; the
+        // link, the file and the text still go (PQ_LAYER.md §15).
+        if (content.canShowQrCode)
+          _ShareRow(
+            qaId: 'share.qr',
+            icon: Icons.qr_code_2,
+            title: localizations.shareShowQr,
+            hint: localizations.shareShowQrHint,
+            onTap: () => pick(_Pick.qrCode),
+          ),
         if (ShareHelper.canShareFiles)
           _ShareRow(
             qaId: 'share.file',

@@ -126,7 +126,7 @@ void main() {
       expect(find.text('Only Nino can open it.'), findsOneWidget);
     });
 
-    testWidgets('without a link: no link row, the QR row is off and says why',
+    testWidgets('without a link: no link row and no QR row; file and text',
         (tester) async {
       await tester.pumpWidget(
         _host(
@@ -139,14 +139,42 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Send a link'), findsNothing);
-      expect(find.text('Too big. Send it as a file.'), findsOneWidget);
-
-      // The QR row is off: tapping it changes nothing.
-      await tester.tap(find.text('Show a QR code'));
-      await tester.pumpAndSettle();
-      expect(find.byType(QrCodeView), findsNothing);
-      expect(find.text('Show a QR code'), findsOneWidget);
+      expect(find.text('Show a QR code'), findsNothing);
+      expect(find.text('Copy as text'), findsOneWidget);
     });
+
+    // The post-quantum invite (about 1900 characters) and acceptance (about
+    // 2060) are too long to scan from a screen (PQ_LAYER.md §15): the QR
+    // option disappears, the link, the file and the text stay.
+    for (final (kind, content) in [
+      (
+        'invite',
+        SealedShareContent.invitation('Fuzz/RlVaWgEI${'A' * 1880}'),
+      ),
+      (
+        'acceptance',
+        SealedShareContent.acceptance('Fuzz/RlVaWgEJ${'A' * 2045}'),
+      ),
+    ]) {
+      testWidgets('a post-quantum $kind: link, file and text, no QR code',
+          (tester) async {
+        expect(content.link, isNotNull);
+        expect(content.canShowQrCode, isFalse);
+        await tester.pumpWidget(_host(content));
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Send a link'), findsOneWidget);
+        expect(find.text('Show a QR code'), findsNothing);
+        expect(find.byKey(const Key('share.qr')), findsNothing);
+        expect(
+          find.text('Send as a file'),
+          ShareHelper.canShareFiles ? findsOneWidget : findsNothing,
+        );
+        expect(find.text('Copy as text'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     testWidgets(
         'the QR code option closes the sheet and shows the code full screen',

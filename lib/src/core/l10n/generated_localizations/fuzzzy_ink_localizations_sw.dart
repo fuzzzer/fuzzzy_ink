@@ -1095,9 +1095,6 @@ class FuzzzyInkLocalizationsSw extends FuzzzyInkLocalizations {
   String get shareCopyTextHint => 'Hubaki imefungwa popote';
 
   @override
-  String get shareTooBig => 'Ni kubwa mno. Ituma kama faili.';
-
-  @override
   String get shareCopiedStaysLocked => 'Imenakiliwa. Inabaki imefungwa.';
 
   @override

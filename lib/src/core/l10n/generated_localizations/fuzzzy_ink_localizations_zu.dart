@@ -1090,9 +1090,6 @@ class FuzzzyInkLocalizationsZu extends FuzzzyInkLocalizations {
   String get shareCopyTextHint => 'Uhlala ukhiyiwe noma kuphi';
 
   @override
-  String get shareTooBig => 'Kukhulu kakhulu. Kuthumele njengefayela.';
-
-  @override
   String get shareCopiedStaysLocked => 'Kukopishiwe. Kuhlala kukhiyiwe.';
 
   @override

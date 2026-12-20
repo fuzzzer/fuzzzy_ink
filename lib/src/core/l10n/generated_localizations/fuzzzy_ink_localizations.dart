@@ -2027,12 +2027,6 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Too big. Send it as a file.'**
-  String get shareTooBig;
-
-  /// Fuzzzy Ink redesign (DESIGN.md copy table).
-  ///
-  /// In en, this message translates to:
   /// **'Copied. It stays locked.'**
   String get shareCopiedStaysLocked;
 
