@@ -1,0 +1,14 @@
+{
+  "a_curve25519": "ce8d3ad1ccb633ec7b70c17814a5c76ecd029685050d344745ba05870e587d59",
+  "a_ed25519": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+  "b_curve25519": "50a61409b1ddd0325e9b16b700e719e9772c07000b1bd7786e907c653d20495d",
+  "b_ed25519": "ca93ac1705187071d67b83c7ff0efe8108e8ec4530575d7726879333dbdabe7c",
+  "chat_id": "6f1e9b2c-3d4a-4f5b-8c6d-7e8f9a0b1c2d",
+  "epoch": 2,
+  "kem_seed": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+  "layout": "kem_ek (1184) | kem_ct (1088) | ss (32) | th_2 (64)",
+  "m": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
+  "offerer": "0x00 (A)",
+  "rule": "SHA-512(\"FUZZZYINK_PQ_REKEY_V1\" | 0x00 | u8(len chat_id) | chat_id | A_ed25519 | A_curve25519 | B_ed25519 | B_curve25519 | offerer | u32(epoch) | th_prev | kem_ek | kem_ct)",
+  "th_prev": "pq_transcript_pairing.hex"
+}

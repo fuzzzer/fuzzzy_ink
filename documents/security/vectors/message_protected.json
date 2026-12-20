@@ -1,0 +1,7 @@
+{
+  "aad": "the blob's bytes 0..39 (envelope | flags | epoch | n | nonce)",
+  "key": "mk_0 (pq_chain_steps.hex bytes 0..32)",
+  "nonce": "e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5",
+  "plaintext": "olm_type 0x01 | olm_body de ad be ef (placeholder, as in message.hex)",
+  "type": "0x07, A->B, epoch 1, n 0, no ciphertext"
+}

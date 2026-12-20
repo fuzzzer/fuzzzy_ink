@@ -1,0 +1,5 @@
+{
+  "I": "invitation_pq.hex bytes 0 .. len-64",
+  "R": "acceptance_pq.hex bytes 0 .. len-64",
+  "rule": "SHA-512(\"FUZZZYINK_PQ_PAIRING_V1\" | 0x00 | u32(len I) | I | u32(len R) | R)"
+}

@@ -46,6 +46,9 @@ const WRITE_ENV: &str = "FUZZY_WRITE_VECTORS";
 /// State and blobs written by the published 1.1.7 build (`published_state.rs`):
 /// evidence of what an older build saved, never produced by this generator.
 const PUBLISHED_FIXTURE_DIR: &str = "published_1_1_7";
+/// An excerpt of the NIST ACVP ML-KEM-768 vectors: evidence, never produced
+/// by this generator (checked by [`mlkem768_matches_nist_acvp`]).
+const ACVP_FIXTURE_DIR: &str = "nist_acvp_ml_kem_768";
 
 const CHAT_ID: &str = "6f1e9b2c-3d4a-4f5b-8c6d-7e8f9a0b1c2d";
 const PASSWORD: &[u8] = b"pw";
@@ -573,7 +576,7 @@ fn all_vectors() -> Vec<Vector> {
     // --- state file ---------------------------------------------------------
 
     // A version 1 body, as every build before the post-quantum layer wrote it
-    // (the test `state_file_vector_loads_and_migrates` opens it).
+    // (`store::tests::pq::state_file_vector_loads_and_migrates` opens it).
     let mut state = ChatState::new_legacy(
         Role::Inviter,
         CHAT_ID.to_string(),
@@ -774,7 +777,524 @@ fn all_vectors() -> Vec<Vector> {
         extra: None,
     });
 
+    vectors.extend(pq_vectors(&a, a_one_time_key, &b));
     vectors
+}
+
+// ---------------------------------------------------------------------------
+// The post-quantum layer (PQ_LAYER.md §18.1)
+// ---------------------------------------------------------------------------
+
+/// The pairing KEM seed `a1×64`, its encapsulation randomness `b2×32`, the
+/// re-key seed `c3×64` and randomness `d4×32`, the outer nonce `e5×24`.
+const KEM_SEED_A1: [u8; 64] = [0xa1; 64];
+const KEM_M_B2: [u8; 32] = [0xb2; 32];
+const REKEY_SEED_C3: [u8; 64] = [0xc3; 64];
+const REKEY_M_D4: [u8; 32] = [0xd4; 32];
+const OUTER_NONCE_E5: [u8; 24] = [0xe5; 24];
+
+fn pq_vectors(a: &Account, a_one_time_key: Curve25519PublicKey, b: &Account) -> Vec<Vector> {
+    use crate::formats::{
+        InnerOffer, InnerPq, InnerSlot, Invitation, PqSlot, ProtectedMessage, COUNTER_CAP_FLAG,
+    };
+    use crate::pq;
+
+    let a_ed = ed25519(a);
+    let b_ed = ed25519(b);
+    let a_curve = a.curve25519_key().to_bytes();
+    let b_curve = b.curve25519_key().to_bytes();
+    let mut vectors = Vec::new();
+
+    // --- ML-KEM-768 on the fixed seeds (the NIST check is its own test) ------
+    let ek = pq::kem_ek(&KEM_SEED_A1).expect("ek");
+    let (ct, ss) = pq::kem_encaps_with(&ek, &Zeroizing::new(KEM_M_B2)).expect("encaps");
+    let ss_decaps = pq::kem_decaps(&KEM_SEED_A1, &ct).expect("decaps");
+    assert_eq!(*ss, *ss_decaps);
+    let mut kat = ek.clone();
+    kat.extend_from_slice(&ct);
+    kat.extend_from_slice(&*ss);
+    vectors.push(Vector::bytes(
+        "mlkem768_kat",
+        kat,
+        json!({
+            "parameter_set": "ML-KEM-768 (FIPS 203), libcrux-ml-kem 0.0.13",
+            "seed": hex(&KEM_SEED_A1),
+            "seed_layout": "d (32) | z (32), the FIPS 203 ML-KEM.KeyGen_internal inputs",
+            "m": hex(&KEM_M_B2),
+            "layout": "ek (1184) | ct (1088) | ss (32); decaps(keygen(seed).dk, ct) = ss",
+            "nist_acvp": "nist_acvp_ml_kem_768/ml_kem_768.json: vsId 42, keyGen tgId 2 tcId 26 and 27, \
+                          encapsulation tgId 2 tcId 26 and 27, decapsulation tgId 5 tcId 86 (valid) \
+                          and 87 (modified ciphertext, implicit rejection), encapsulationKeyCheck \
+                          tgId 10 tcId 139 (valid) and 136 (invalid); checked by \
+                          vectors::mlkem768_matches_nist_acvp",
+        }),
+    ));
+
+    // --- pairing blobs -------------------------------------------------------
+    let ctx = safety::commit_ctx(&a_curve, &a_ed, &a_one_time_key.to_bytes(), &ek);
+    let commit = safety::pictures_commit_v4(CHAT_ID, &ctx, &PICTURES_SECRET_77);
+    let invitation =
+        pairing::invitation_blob(a, CHAT_ID, a_one_time_key, Some(commit), Some(ek.clone()))
+            .expect("0x08");
+    assert_eq!(invitation.len(), 1419);
+    vectors.push(Vector::blob(
+        "invitation_pq",
+        invitation.clone(),
+        json!({
+            "type": "0x08 (post-quantum invitation)",
+            "chat_id": CHAT_ID,
+            "a_ed25519_seed": hex(&[A_SEEDS.0; 32]),
+            "a_curve25519_secret": hex(&[A_SEEDS.1; 32]),
+            "a_one_time_key_secret": hex(&[A_SEEDS.2; 32]),
+            "kem_seed": hex(&KEM_SEED_A1),
+            "kem_ek": "mlkem768_kat.hex bytes 0..1184",
+            "pictures_secret": hex(&PICTURES_SECRET_77),
+            "commit_ctx": hex(&ctx),
+            "commit_ctx_rule": "SHA-256(a_curve25519 | a_ed25519 | a_one_time_key | kem_ek)",
+            "pictures_commit": hex(&commit),
+            "commit": "SHA-256(\"FUZZZYINK_PICTURES_COMMIT_V4\" | 0x00 | chat_id | 0x00 | commit_ctx | pictures_secret)",
+            "signature": "Ed25519(a_ed25519_seed) over bytes[0 .. len-64], envelope included",
+        }),
+    ));
+
+    let mut acceptance = Acceptance {
+        chat_id: CHAT_ID.to_string(),
+        b_curve25519: b_curve,
+        b_ed25519: b_ed,
+        kem_ct: Some(ct.clone()),
+        prekey_msg: PREKEY_PLACEHOLDER.to_vec(),
+        signature: [0; SIGNATURE_LEN],
+    };
+    acceptance.signature = b.sign(acceptance.to_be_signed().expect("tbs")).to_bytes();
+    let acceptance_blob = acceptance.encode().expect("0x09");
+    vectors.push(Vector::blob(
+        "acceptance_pq",
+        acceptance_blob.clone(),
+        json!({
+            "type": "0x09 (post-quantum acceptance)",
+            "chat_id": CHAT_ID,
+            "b_ed25519_seed": hex(&[B_SEEDS.0; 32]),
+            "b_curve25519_secret": hex(&[B_SEEDS.1; 32]),
+            "kem_ct": "mlkem768_kat.hex bytes 1184..2272: encaps(invitation_pq.kem_ek, m = b2 x 32)",
+            "prekey_msg": hex(&PREKEY_PLACEHOLDER),
+            "prekey_msg_note": "placeholder, as in acceptance.hex; a real one is 282 bytes",
+            "signature": "Ed25519(b_ed25519_seed) over bytes[0 .. len-64], envelope included",
+        }),
+    ));
+
+    // --- transcripts and epoch secrets ----------------------------------------
+    let signed_i = &invitation[..invitation.len() - SIGNATURE_LEN];
+    let signed_r = &acceptance_blob[..acceptance_blob.len() - SIGNATURE_LEN];
+    let th_1 = pq::th_pairing(signed_i, signed_r).expect("th_1");
+    vectors.push(Vector::bytes(
+        "pq_transcript_pairing",
+        th_1.to_vec(),
+        json!({
+            "rule": "SHA-512(\"FUZZZYINK_PQ_PAIRING_V1\" | 0x00 | u32(len I) | I | u32(len R) | R)",
+            "I": "invitation_pq.hex bytes 0 .. len-64",
+            "R": "acceptance_pq.hex bytes 0 .. len-64",
+        }),
+    ));
+
+    let rekey_ek = pq::kem_ek(&REKEY_SEED_C3).expect("rekey ek");
+    let (rekey_ct, rekey_ss) =
+        pq::kem_encaps_with(&rekey_ek, &Zeroizing::new(REKEY_M_D4)).expect("rekey encaps");
+    let ids = pq::ChatIds {
+        chat_id: CHAT_ID,
+        a_ed25519: a_ed,
+        a_curve25519: a_curve,
+        b_ed25519: b_ed,
+        b_curve25519: b_curve,
+    };
+    let th_2 = pq::th_rekey(&ids, 0x00, 2, Some(&th_1), &rekey_ek, &rekey_ct).expect("th_2");
+    let mut rekey_bytes = rekey_ek.clone();
+    rekey_bytes.extend_from_slice(&rekey_ct);
+    rekey_bytes.extend_from_slice(&*rekey_ss);
+    rekey_bytes.extend_from_slice(&th_2);
+    vectors.push(Vector::bytes(
+        "pq_transcript_rekey",
+        rekey_bytes,
+        json!({
+            "rule": "SHA-512(\"FUZZZYINK_PQ_REKEY_V1\" | 0x00 | u8(len chat_id) | chat_id | A_ed25519 | \
+                     A_curve25519 | B_ed25519 | B_curve25519 | offerer | u32(epoch) | th_prev | kem_ek | kem_ct)",
+            "chat_id": CHAT_ID,
+            "a_ed25519": hex(&a_ed),
+            "a_curve25519": hex(&a_curve),
+            "b_ed25519": hex(&b_ed),
+            "b_curve25519": hex(&b_curve),
+            "offerer": "0x00 (A)",
+            "epoch": 2,
+            "th_prev": "pq_transcript_pairing.hex",
+            "kem_seed": hex(&REKEY_SEED_C3),
+            "m": hex(&REKEY_M_D4),
+            "layout": "kem_ek (1184) | kem_ct (1088) | ss (32) | th_2 (64)",
+        }),
+    ));
+
+    let (rk_1, ab_1, ba_1) = pq::epoch_secrets(None, &ss, &th_1).expect("epoch 1");
+    let (rk_2, ab_2, ba_2) = pq::epoch_secrets(Some(&rk_1), &rekey_ss, &th_2).expect("epoch 2");
+    let mut epoch_bytes = Vec::new();
+    for key in [&rk_1, &ab_1, &ba_1, &rk_2, &ab_2, &ba_2] {
+        epoch_bytes.extend_from_slice(&**key);
+    }
+    vectors.push(Vector::bytes(
+        "pq_epoch_secrets",
+        epoch_bytes,
+        json!({
+            "rule": "ms = HKDF-SHA-512(salt = rk_prev, ikm = ss, info = \"FUZZZYINK_PQ_EPOCH_V1\" | 0x00 | th, L = 96); \
+                     rk = ms[0..32], ck_AB = ms[32..64], ck_BA = ms[64..96]",
+            "epoch_1": "rk_prev = 32 zero bytes, ss = mlkem768_kat.hex bytes 2272..2304, th = pq_transcript_pairing.hex",
+            "epoch_2": "rk_prev = rk of epoch 1, ss and th from pq_transcript_rekey.hex",
+            "layout": "rk_1 | ck_AB_1 | ck_BA_1 | rk_2 | ck_AB_2 | ck_BA_2 (32 bytes each)",
+        }),
+    ));
+
+    let mut ck = *ab_1;
+    let mut chain_bytes = Vec::new();
+    let mut message_keys = Vec::new();
+    for _ in 0..3 {
+        let (next, mk) = pq::step(&ck).expect("step");
+        chain_bytes.extend_from_slice(&*mk);
+        chain_bytes.extend_from_slice(&*next);
+        message_keys.push(*mk);
+        ck = *next;
+    }
+    vectors.push(Vector::bytes(
+        "pq_chain_steps",
+        chain_bytes,
+        json!({
+            "rule": "out = HKDF-SHA-512(salt = none (64 zero bytes), ikm = ck_n, info = \"FUZZZYINK_PQ_STEP_V1\", L = 64); \
+                     ck_n+1 = out[0..32], mk_n = out[32..64]",
+            "ck_0": "ck_AB of epoch 1 (pq_epoch_secrets.hex bytes 32..64)",
+            "layout": "mk_0 | ck_1 | mk_1 | ck_2 | mk_2 | ck_3",
+        }),
+    ));
+
+    // --- inner headers version 3 ----------------------------------------------
+    let header = |direction, sender, recipient, secret, pq| InnerHeader {
+        chat_id: CHAT_ID.to_string(),
+        sender_ed25519: sender,
+        recipient_ed25519: recipient,
+        direction,
+        counter: COUNTER_CAP_FLAG | 7,
+        content_type: ContentType::Text,
+        pictures_secret: secret,
+        pq: Some(pq),
+        body: b"hello".to_vec(),
+    };
+    let slot_1 = InnerSlot {
+        epoch: 1,
+        n: 0,
+        since: 0,
+    };
+    let common = json!({
+        "chat_id": CHAT_ID,
+        "counter": "0x4000000000000007 (capability flag | seq 7)",
+        "content_type": "0x01 text",
+        "body": "hello",
+    });
+    let inner_cases = [
+        (
+            "inner_header_pq_text",
+            header(Direction::AToB, a_ed, b_ed, None, InnerPq {
+                slot: Some(slot_1),
+                answer_ct_hash: None,
+                offer: None,
+            }),
+            "A->B, flags SLOT; pq_epoch 1, pq_n 0, pq_since 0",
+        ),
+        (
+            "inner_header_pq_reveal",
+            header(Direction::AToB, a_ed, b_ed, Some(PICTURES_SECRET_77), InnerPq {
+                slot: Some(slot_1),
+                answer_ct_hash: None,
+                offer: None,
+            }),
+            "A->B, flags REVEAL | SLOT; pictures_secret 77 x 32",
+        ),
+        (
+            "inner_header_pq_offer",
+            header(Direction::AToB, a_ed, b_ed, None, InnerPq {
+                slot: Some(slot_1),
+                answer_ct_hash: None,
+                offer: Some(InnerOffer {
+                    epoch: 2,
+                    ek: rekey_ek.clone(),
+                }),
+            }),
+            "A->B, flags SLOT | OFFER; offer_epoch 2, offer_ek = pq_transcript_rekey.hex bytes 0..1184",
+        ),
+        (
+            "inner_header_pq_answer",
+            header(Direction::BToA, b_ed, a_ed, None, InnerPq {
+                slot: Some(InnerSlot {
+                    epoch: 2,
+                    n: 0,
+                    since: 0,
+                }),
+                answer_ct_hash: Some(pq::ct_hash(&rekey_ct)),
+                offer: None,
+            }),
+            "B->A, flags SLOT | ANSWER; pq_epoch 2, pq_n 0, pq_since 0, answer_ct_hash = SHA-256(kem_ct of pq_transcript_rekey)",
+        ),
+        (
+            "inner_header_classical_offer",
+            header(Direction::AToB, a_ed, b_ed, None, InnerPq {
+                slot: None,
+                answer_ct_hash: None,
+                offer: Some(InnerOffer {
+                    epoch: 1,
+                    ek: rekey_ek.clone(),
+                }),
+            }),
+            "A->B inside a classical 0x03, flags OFFER; offer_epoch 1, offer_ek = pq_transcript_rekey.hex bytes 0..1184",
+        ),
+    ];
+    for (name, inner, note) in inner_cases {
+        let mut inputs = common.clone();
+        inputs["inner_version"] = json!("0x03");
+        inputs["fields"] = json!(note);
+        vectors.push(Vector::bytes(name, inner.encode().expect("v3"), inputs));
+    }
+
+    // --- protected message and file header --------------------------------------
+    let slot = PqSlot {
+        epoch: 1,
+        n: 0,
+        nonce: OUTER_NONCE_E5,
+        kem_ct: None,
+    };
+    let aad = ProtectedMessage::aad_for(&slot).expect("aad");
+    let sealed = pq::seal_outer(
+        &message_keys[0],
+        &OUTER_NONCE_E5,
+        &aad,
+        OlmType::Normal,
+        &OLM_BODY_PLACEHOLDER,
+    )
+    .expect("seal");
+    vectors.push(Vector::blob(
+        "message_protected",
+        ProtectedMessage { slot, sealed }.encode().expect("0x07"),
+        json!({
+            "type": "0x07, A->B, epoch 1, n 0, no ciphertext",
+            "key": "mk_0 (pq_chain_steps.hex bytes 0..32)",
+            "nonce": hex(&OUTER_NONCE_E5),
+            "aad": "the blob's bytes 0..39 (envelope | flags | epoch | n | nonce)",
+            "plaintext": "olm_type 0x01 | olm_body de ad be ef (placeholder, as in message.hex)",
+        }),
+    ));
+
+    let (_, mk_ba_2) = pq::step(&ba_2).expect("step");
+    let slot = PqSlot {
+        epoch: 2,
+        n: 0,
+        nonce: OUTER_NONCE_E5,
+        kem_ct: Some(rekey_ct.clone()),
+    };
+    let aad = ProtectedMessage::aad_for(&slot).expect("aad");
+    let sealed = pq::seal_outer(
+        &mk_ba_2,
+        &OUTER_NONCE_E5,
+        &aad,
+        OlmType::Normal,
+        &OLM_BODY_PLACEHOLDER,
+    )
+    .expect("seal");
+    vectors.push(Vector::blob(
+        "message_protected_answer",
+        ProtectedMessage { slot, sealed }.encode().expect("0x07"),
+        json!({
+            "type": "0x07, B->A, epoch 2, n 0, KEM_CT with the re-key ciphertext (pq_transcript_rekey.hex bytes 1184..2272)",
+            "key": "mk_0 of ck_BA of epoch 2: HKDF-SHA-512(none, ck_BA_2, \"FUZZZYINK_PQ_STEP_V1\", 64)[32..64]",
+            "nonce": hex(&OUTER_NONCE_E5),
+            "aad": "the blob's bytes 0..1127",
+            "plaintext": "olm_type 0x01 | olm_body de ad be ef (placeholder)",
+        }),
+    ));
+
+    let slot = PqSlot {
+        epoch: 1,
+        n: 1,
+        nonce: OUTER_NONCE_E5,
+        kem_ct: None,
+    };
+    let aad = FileHeader::protected_aad(CHUNK_SIZE, &NONCE_PREFIX_90, &slot).expect("aad");
+    let sealed = pq::seal_outer(
+        &message_keys[1],
+        &OUTER_NONCE_E5,
+        &aad,
+        OlmType::PreKey,
+        &FILE_OLM_BODY_PLACEHOLDER,
+    )
+    .expect("seal");
+    vectors.push(Vector::bytes(
+        "file_header_protected",
+        FileHeader {
+            chunk_size: CHUNK_SIZE,
+            nonce_prefix: NONCE_PREFIX_90,
+            key_mode: FileKeyMode::Protected { slot, sealed },
+        }
+        .encode()
+        .expect("0x0A"),
+        json!({
+            "type": "0x0A, A->B, epoch 1, n 1, no ciphertext",
+            "chunk_size": CHUNK_SIZE,
+            "nonce_prefix": hex(&NONCE_PREFIX_90),
+            "key": "mk_1 (pq_chain_steps.hex bytes 64..96)",
+            "nonce": hex(&OUTER_NONCE_E5),
+            "aad": "the header's bytes 0..62 (envelope | chunk_size | nonce_prefix | flags | epoch | n | nonce)",
+            "plaintext": "olm_type 0x00 | olm_body f1 f2 f3 (placeholder, as in file_header_chat.hex)",
+        }),
+    ));
+
+    // --- safety versions 3 and 4 ---------------------------------------------------
+    vectors.push(Vector {
+        name: "safety_number_v3",
+        bytes: None,
+        text: Some(safety::safety_number_v3_for(
+            CHAT_ID,
+            &SAFETY_KEY_A,
+            &SAFETY_KEY_B,
+            &th_1,
+        )),
+        inputs: json!({
+            "version": safety::SAFETY_NUMBER_VERSION_PQ,
+            "chat_id": CHAT_ID,
+            "key_1": hex(&SAFETY_KEY_A),
+            "key_2": hex(&SAFETY_KEY_B),
+            "bind": "pq_transcript_pairing.hex",
+            "digest": "SHA-512(\"FUZZZYINK_SAFETY_NUMBER_V3\" | 0x00 | chat_id | 0x00 | min(key_1, key_2) | max(key_1, key_2) | bind)",
+            "encoding": "as safety_number.txt",
+        }),
+        extra: None,
+    });
+    vectors.push(Vector {
+        name: "safety_pictures_v4",
+        bytes: None,
+        text: Some(
+            safety::safety_pictures_v4_for(
+                CHAT_ID,
+                &SAFETY_KEY_A,
+                &SAFETY_KEY_B,
+                &th_1,
+                &PICTURES_SECRET_77,
+            )
+            .iter()
+            .map(|index| index.to_string())
+            .collect::<Vec<_>>()
+            .join(" "),
+        ),
+        inputs: json!({
+            "version": safety::SAFETY_PICTURES_VERSION_PQ,
+            "chat_id": CHAT_ID,
+            "key_1": hex(&SAFETY_KEY_A),
+            "key_2": hex(&SAFETY_KEY_B),
+            "bind": "pq_transcript_pairing.hex",
+            "pictures_secret": hex(&PICTURES_SECRET_77),
+            "pictures_commit": hex(&commit),
+            "commit": "as in invitation_pq.json",
+            "digest": "SHA-512(\"FUZZZYINK_SAFETY_PICTURES_V4\" | 0x00 | chat_id | 0x00 | min | max | bind | pictures_secret)",
+            "encoding": "the first 4 digest bytes, space-joined in decimal",
+        }),
+        extra: None,
+    });
+
+    // --- state file version 2 ---------------------------------------------------------
+    let mut state = ChatState::new(
+        Role::Inviter,
+        CHAT_ID.to_string(),
+        a.pickle(),
+        a_ed,
+        HISTORY_KEY_55,
+    );
+    state.last_invitation = Some(invitation.clone());
+    state.pictures_secret = Some(PICTURES_SECRET_77);
+    {
+        let pq = state.pq_mut().expect("pq");
+        pq.born = true;
+        pq.pairing_seed = Some(KEM_SEED_A1.to_vec());
+    }
+    let body = serialize_exact(&state).expect("state body");
+    vectors.push(Vector {
+        name: "state_file_pq",
+        bytes: Some(store::seal_state_with(&STORE_KEY_33, &state, NONCE_44).expect("state")),
+        text: None,
+        inputs: json!({
+            "store_key": hex(&STORE_KEY_33),
+            "nonce": hex(&NONCE_44),
+            "aad": format!("chat-state{CHAT_ID}"),
+            "state": "a chat created protected, its 0x08 invitation (invitation_pq.hex) pending: \
+                      body version 2, pq last with born and the pairing seed",
+            "history_key": hex(&HISTORY_KEY_55),
+            "plaintext": "state_file_pq.body.json",
+        }),
+        extra: Some(("state_file_pq.body.json".to_string(), body.to_vec())),
+    });
+
+    // Each fixed input reproduces the blob the production paths would build.
+    let _ = Invitation::decode(&invitation).expect("decodes");
+    vectors
+}
+
+/// The crate's ML-KEM-768 against the committed NIST ACVP excerpt: keyGen
+/// (seed → ek, dk), encapsulation (ek, m → c, k), decapsulation (dk, c → k,
+/// implicit rejection included) and the encapsulation key check.
+#[test]
+fn mlkem768_matches_nist_acvp() {
+    use libcrux_ml_kem::mlkem768;
+
+    let text = fs::read_to_string(vectors_dir().join(ACVP_FIXTURE_DIR).join("ml_kem_768.json"))
+        .expect("ACVP excerpt");
+    let acvp: Value = serde_json::from_str(&text).expect("json");
+    let field = |test: &Value, name: &str| unhex(test[name].as_str().expect(name));
+    let tests = |group: &str| acvp[group]["tests"].as_array().expect(group).clone();
+
+    for test in tests("keyGen") {
+        let mut seed = field(&test, "d");
+        seed.extend(field(&test, "z"));
+        assert_eq!(
+            crate::pq::kem_ek(&seed).unwrap(),
+            field(&test, "ek"),
+            "keyGen {}",
+            test["tcId"]
+        );
+        let pair = mlkem768::generate_key_pair(seed.try_into().unwrap());
+        assert_eq!(
+            pair.sk().to_vec(),
+            field(&test, "dk"),
+            "keyGen dk {}",
+            test["tcId"]
+        );
+    }
+    for test in tests("encapsulation") {
+        let m: [u8; 32] = field(&test, "m").try_into().unwrap();
+        let (c, k) = crate::pq::kem_encaps_with(&field(&test, "ek"), &Zeroizing::new(m)).unwrap();
+        assert_eq!(c, field(&test, "c"), "encaps c {}", test["tcId"]);
+        assert_eq!(k.to_vec(), field(&test, "k"), "encaps k {}", test["tcId"]);
+    }
+    for test in tests("decapsulation") {
+        let dk: [u8; 2400] = field(&test, "dk").try_into().unwrap();
+        let c: [u8; 1088] = field(&test, "c").try_into().unwrap();
+        let k = mlkem768::decapsulate(&dk.into(), &c.into());
+        assert_eq!(k.to_vec(), field(&test, "k"), "decaps {}", test["tcId"]);
+    }
+    for test in tests("encapsulationKeyCheck") {
+        let valid = crate::pq::kem_validate(&field(&test, "ek")).is_ok();
+        assert_eq!(
+            valid,
+            test["testPassed"].as_bool().unwrap(),
+            "key check {}",
+            test["tcId"]
+        );
+    }
+}
+
+fn unhex(text: &str) -> Vec<u8> {
+    (0..text.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&text[i..i + 2], 16).expect("hex"))
+        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -873,7 +1393,9 @@ fn committed_vectors_match() {
                 .to_string_lossy()
                 .into_owned()
         })
-        .filter(|name| name != "README.md" && name != PUBLISHED_FIXTURE_DIR)
+        .filter(|name| {
+            name != "README.md" && name != PUBLISHED_FIXTURE_DIR && name != ACVP_FIXTURE_DIR
+        })
         .collect();
     for stray in on_disk.iter().filter(|name| !owned.contains(name.as_str())) {
         failures.push(format!("{stray}: not produced by the generator"));

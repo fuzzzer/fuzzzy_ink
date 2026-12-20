@@ -1,0 +1,8 @@
+{
+  "layout": "ek (1184) | ct (1088) | ss (32); decaps(keygen(seed).dk, ct) = ss",
+  "m": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+  "nist_acvp": "nist_acvp_ml_kem_768/ml_kem_768.json: vsId 42, keyGen tgId 2 tcId 26 and 27, encapsulation tgId 2 tcId 26 and 27, decapsulation tgId 5 tcId 86 (valid) and 87 (modified ciphertext, implicit rejection), encapsulationKeyCheck tgId 10 tcId 139 (valid) and 136 (invalid); checked by vectors::mlkem768_matches_nist_acvp",
+  "parameter_set": "ML-KEM-768 (FIPS 203), libcrux-ml-kem 0.0.13",
+  "seed": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "seed_layout": "d (32) | z (32), the FIPS 203 ML-KEM.KeyGen_internal inputs"
+}

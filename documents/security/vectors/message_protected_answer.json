@@ -1,0 +1,7 @@
+{
+  "aad": "the blob's bytes 0..1127",
+  "key": "mk_0 of ck_BA of epoch 2: HKDF-SHA-512(none, ck_BA_2, \"FUZZZYINK_PQ_STEP_V1\", 64)[32..64]",
+  "nonce": "e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5",
+  "plaintext": "olm_type 0x01 | olm_body de ad be ef (placeholder)",
+  "type": "0x07, B->A, epoch 2, n 0, KEM_CT with the re-key ciphertext (pq_transcript_rekey.hex bytes 1184..2272)"
+}

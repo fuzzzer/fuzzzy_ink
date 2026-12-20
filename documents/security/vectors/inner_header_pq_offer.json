@@ -1,0 +1,8 @@
+{
+  "body": "hello",
+  "chat_id": "6f1e9b2c-3d4a-4f5b-8c6d-7e8f9a0b1c2d",
+  "content_type": "0x01 text",
+  "counter": "0x4000000000000007 (capability flag | seq 7)",
+  "fields": "A->B, flags SLOT | OFFER; offer_epoch 2, offer_ek = pq_transcript_rekey.hex bytes 0..1184",
+  "inner_version": "0x03"
+}

@@ -1,0 +1,9 @@
+{
+  "aad": "the header's bytes 0..62 (envelope | chunk_size | nonce_prefix | flags | epoch | n | nonce)",
+  "chunk_size": 1048576,
+  "key": "mk_1 (pq_chain_steps.hex bytes 64..96)",
+  "nonce": "e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5",
+  "nonce_prefix": "909192939495969798999a9b9c9d9e9fa0a1a2",
+  "plaintext": "olm_type 0x00 | olm_body f1 f2 f3 (placeholder, as in file_header_chat.hex)",
+  "type": "0x0A, A->B, epoch 1, n 1, no ciphertext"
+}

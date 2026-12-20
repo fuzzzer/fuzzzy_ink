@@ -1,0 +1,15 @@
+{
+  "a_curve25519_secret": "0202020202020202020202020202020202020202020202020202020202020202",
+  "a_ed25519_seed": "0101010101010101010101010101010101010101010101010101010101010101",
+  "a_one_time_key_secret": "0303030303030303030303030303030303030303030303030303030303030303",
+  "chat_id": "6f1e9b2c-3d4a-4f5b-8c6d-7e8f9a0b1c2d",
+  "commit": "SHA-256(\"FUZZZYINK_PICTURES_COMMIT_V4\" | 0x00 | chat_id | 0x00 | commit_ctx | pictures_secret)",
+  "commit_ctx": "320c1fe6c40b9d6b4902019b9707a6fed956f4ae6420e9e2263b89e6e0dc048f",
+  "commit_ctx_rule": "SHA-256(a_curve25519 | a_ed25519 | a_one_time_key | kem_ek)",
+  "kem_ek": "mlkem768_kat.hex bytes 0..1184",
+  "kem_seed": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "pictures_commit": "471720e6314f622950c538ab4e925c5238fa1aacd8cff03dc5d022dec6bb0cc0",
+  "pictures_secret": "7777777777777777777777777777777777777777777777777777777777777777",
+  "signature": "Ed25519(a_ed25519_seed) over bytes[0 .. len-64], envelope included",
+  "type": "0x08 (post-quantum invitation)"
+}

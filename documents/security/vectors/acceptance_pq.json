@@ -1,0 +1,10 @@
+{
+  "b_curve25519_secret": "0505050505050505050505050505050505050505050505050505050505050505",
+  "b_ed25519_seed": "0404040404040404040404040404040404040404040404040404040404040404",
+  "chat_id": "6f1e9b2c-3d4a-4f5b-8c6d-7e8f9a0b1c2d",
+  "kem_ct": "mlkem768_kat.hex bytes 1184..2272: encaps(invitation_pq.kem_ek, m = b2 x 32)",
+  "prekey_msg": "a1a2a3a4a5",
+  "prekey_msg_note": "placeholder, as in acceptance.hex; a real one is 282 bytes",
+  "signature": "Ed25519(b_ed25519_seed) over bytes[0 .. len-64], envelope included",
+  "type": "0x09 (post-quantum acceptance)"
+}

@@ -1,0 +1,5 @@
+{
+  "ck_0": "ck_AB of epoch 1 (pq_epoch_secrets.hex bytes 32..64)",
+  "layout": "mk_0 | ck_1 | mk_1 | ck_2 | mk_2 | ck_3",
+  "rule": "out = HKDF-SHA-512(salt = none (64 zero bytes), ikm = ck_n, info = \"FUZZZYINK_PQ_STEP_V1\", L = 64); ck_n+1 = out[0..32], mk_n = out[32..64]"
+}
