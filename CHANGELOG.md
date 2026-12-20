@@ -26,6 +26,23 @@ All notable changes to Fuzzzy Ink are documented here. The format follows
   their English names in these languages.
 
 ### Security
+- **Protection against future quantum computers.** Someone who records your messages today and one day owns a
+  quantum computer still cannot read them. Every new message and chat file gets a second lock (ML-KEM-768) on top
+  of the existing one, and reading it needs both broken.
+  - People you add from now on are protected from the very first message.
+  - Chats you already have turn it on by themselves once both of you have this version and each sends a message;
+    nobody has to add anyone again. Each person's page says where the chat stands: protected, turning on, or
+    "not quantum-protected yet".
+  - Someone still on an older Fuzzzy Ink keeps working with you, unprotected, and their page says so. Your new
+    invites need this version to accept them.
+  - Once a chat is protected, an unprotected message for it is refused and the app says why. Messages from before
+    stay readable and are marked as not quantum-protected.
+  - The safety numbers of protected chats are version 3 (pictures version 4); compare them only when both phones
+    show the same version. A chat that turned protection on after you checked it offers, once, to compare the new
+    number.
+  - The new invites and acceptances are longer, so they go as a link, a file or text, no longer as a QR code.
+  - Going back to an older version of the app afterwards is not supported: chats this version has used will not
+    open there until you install it again.
 - **Crypto library security update.** The library that runs chats and pairing (vodozemac) moves from 0.10.0 to
   0.11.2, with the curve, JSON and hashing libraries under it, which closes six published security advisories,
   the most important about keys that were not fully wiped from memory. Messages look exactly as before: chats,
