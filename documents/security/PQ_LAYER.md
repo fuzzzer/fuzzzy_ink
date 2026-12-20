@@ -1,6 +1,7 @@
 # Fuzzzy Ink: the post-quantum layer, specification version 1
 
-**Status:** normative design for the builder. It extends `PROTOCOL.md` (format version 1) and changes none of
+**Status:** normative design for the builder, revision 2 (after the independent review of 2026-12-21; §22
+maps every finding to its resolution). It extends `PROTOCOL.md` (format version 1) and changes none of
 its existing layouts. Where this document and `PROTOCOL.md` disagree about something that exists today, the
 code is the truth (§20 lists what was found). Section numbers written `P§n` point into `PROTOCOL.md`.
 
@@ -35,7 +36,8 @@ protected message  =  AEAD( outer key from the ML-KEM chain ,  the unchanged Olm
 - **After the upgrade** a device sends only protected messages and refuses classical ones from the partner's
   switch point on, with a new error `Unprotected` (§7.4).
 - **Re-key:** about every 50 messages a fresh ML-KEM exchange replaces the outer keys (§8). Between re-keys a
-  hash chain gives one key per message, deleted after use (§4.5).
+  hash chain gives one key per message, deleted after use (§4.5); each message also carries a fresh random
+  nonce, so a restored older state cannot repeat a key and nonce pair (§4.6).
 - **Safety check:** new safety versions 3 (number) and 4 (pictures) also commit to the ML-KEM material, so a
   future attacker who can forge Ed25519 at pairing time is still caught by the out-of-band check (§11). No
   post-quantum signature is added, with the reason in §11.4.
@@ -84,18 +86,22 @@ key-generation seed 64 (`d ‖ z`), encapsulation randomness 32.
 | Assurance | formally verified with hax and F\* (panic freedom, functional correctness against the FIPS 203 specification, secret independence of the portable code); the implementation libsignal ships | its README: "has never been independently audited" |
 | Deterministic API | `generate_key_pair([u8; 64])`, `encapsulate(&pk, [u8; 32])` take the randomness as arguments, so vectors need no extra feature and the crate's own CSPRNG stays the only source | deterministic encapsulation only behind the `hazmat` feature |
 | Key check | `mlkem768::validate_public_key(&pk) -> bool` (the FIPS 203 §7.2 modulus check) | `EncapsulationKey::new` |
-| Wiping | private keys wiped on drop; intermediate values wiped; seeds passed by value wiped by the callee | `zeroize` feature |
+| Wiping | private keys wiped on drop; intermediate values wiped; the callee wipes **its own** copy of a seed passed by value; the caller's copy and the returned shared secret (a plain `[u8; 32]`) are the caller's to wipe (§4.1) | `zeroize` feature |
 | Rust | 1.88 (crate uses 1.98.1) | 1.89 |
 | Licence | Apache-2.0 | Apache-2.0 OR MIT |
 
 Features: `default-features = false` drops `std`, `rand`, the 512 and 1024 parameter sets; `mlkem768` only.
 Not enabled: `kyber` (the unverified round-3 variant), `incremental`, `pqcp`, `codec`, `rand`. The build
-script enables the NEON code on aarch64 and the AVX2 code on x86_64 behind a runtime CPU check; no
-environment variable is set by this project.
+script turns the NEON code on for every aarch64 build (no runtime check; NEON is mandatory there) and the
+AVX2 code on for x86_64 behind a runtime CPU check. It honours the environment variables
+`LIBCRUX_DISABLE_SIMD128`, `LIBCRUX_DISABLE_SIMD256`, `LIBCRUX_ENABLE_SIMD128`, `LIBCRUX_ENABLE_SIMD256`:
+CI and release builds MUST leave all four unset (a CI step asserts it). Which SHA-3 code runs is decided by
+the helper crates themselves, so the known-answer tests of §18.1 run on aarch64, on x86_64, once with both
+`LIBCRUX_DISABLE_*` variables set (the portable path), and on armeabi-v7a if Android ships it.
 
 **Advisories.** The local RustSec database (last commit 2026-12-20) holds no advisory for `libcrux-ml-kem`
 or for `ml-kem`. It holds advisories for crates `libcrux-ml-kem` depends on, all patched below the versions
-0.0.13 pins exactly: `libcrux-sha3` =0.0.13 (RUSTSEC-2026-0074, -0207, -0208 fixed in 0.0.10),
+0.0.13 pins exactly: `libcrux-sha3` =0.0.13 (RUSTSEC-2026-0074 fixed in 0.0.8; -0207 and -0208 fixed in 0.0.10),
 `libcrux-intrinsics` =0.0.11 (RUSTSEC-2025-0133, wrong results on aarch64, fixed in 0.0.4),
 `libcrux-secrets` =0.0.9 (RUSTSEC-2026-0212, constant-time select on aarch64, fixed in 0.0.6). Two of the
 three were aarch64 bugs, which is the phone and Mac platform: the builder MUST run `cargo audit` on the
@@ -109,10 +115,14 @@ decapsulation result; a wrong ciphertext surfaces only as an AEAD tag failure (`
 key received from a peer is checked with `validate_public_key` before use (`Corrupt` if it fails). A
 ciphertext is checked for length only, which is all FIPS 203 §7.3 asks.
 
-**Fallback if `libcrux-ml-kem` cannot be built for a shipping target:** `ml-kem = { version = "=0.3.8",
-default-features = false, features = ["zeroize"] }` with `DecapsulationKey::from_seed`. Same bytes on the
-wire (both implement FIPS 203); the choice is invisible to the protocol. Taking the fallback is an owner
-decision, not a builder decision.
+**Fallback** (coordinator default, owner may change): allowed **only if `libcrux-ml-kem` fails to build on a
+shipping platform**, never for convenience. Then: `ml-kem = { version = "=0.3.8", default-features = false,
+features = ["zeroize", "hazmat"] }` with `DecapsulationKey::from_seed` and
+`EncapsulationKey::encapsulate_deterministic`. `hazmat` is required: the deterministic encapsulation the
+production path uses (randomness drawn by this crate's own CSPRNG and passed in, §4.1) exists only behind
+it, and without it the vectors of §18.1 could not go through the production path. Same bytes on the wire
+(both implement FIPS 203); the choice is invisible to the protocol. The builder records the failing
+platform and the build error in the receipt when taking it.
 
 **New module.** All of this lives in a new file `src/pq.rs` (key schedule, chains, epoch state) plus
 additions to `formats.rs`, `pairing.rs`, `messages.rs`, `files.rs`, `safety.rs`, `state.rs`. Nothing in
@@ -133,7 +143,8 @@ Dart.
 | `PQ_WINDOW` | 64 | outer indexes kept behind the newest one, equal to the counter window of P§8.2 |
 | `PQ_MAX_GAP` | 2000 | largest forward jump of an outer index, equal to Olm's `MAX_MESSAGE_GAP` |
 | `PQ_MAX_RECV_EPOCHS` | 5 | receiving epochs kept per chat, equal to Olm's `MAX_RECEIVING_CHAINS` |
-| `PQ_REKEY_AFTER_INVITER` / `PQ_REKEY_AFTER_ACCEPTER` | 50 / 60 | messages in an epoch before this device offers a re-key (§8.1) |
+| `PQ_REKEY_AFTER_INVITER` / `PQ_REKEY_AFTER_ACCEPTER` | 50 / 60 | messages in an epoch before this device offers a re-key (§8.1; coordinator default, owner may change) |
+| `PQ_NONCE_LEN` | 24 | the random outer nonce carried in every slot header (§4.6) |
 | `PQ_OFFER_RESEND` | 4 | a re-key offer rides on every 4th message until answered (§8.2) |
 | domain strings | `FUZZZYINK_PQ_PAIRING_V1`, `FUZZZYINK_PQ_REKEY_V1`, `FUZZZYINK_PQ_EPOCH_V1`, `FUZZZYINK_PQ_STEP_V1`, `FUZZZYINK_SAFETY_NUMBER_V3`, `FUZZZYINK_SAFETY_PICTURES_V4`, `FUZZZYINK_PICTURES_COMMIT_V4` | ASCII, no terminator; a `0x00` byte follows where the formulas show one |
 
@@ -160,7 +171,19 @@ kem_decaps(dk, ct[1088])    -> ss[32]               mlkem768::decapsulate(&dk, &
 
 `seed` and `m` are fresh `store::random_array()` outputs. The state stores the 64-byte **seed**, never the
 2400-byte expanded key: `dk` is rebuilt from the seed for the one call that needs it and dropped (wiped by
-the crate). `ss` lives in a `Zeroizing` buffer for the length of one derivation.
+the crate).
+
+Wiping, exactly (read in `libcrux-ml-kem-0.0.13/src/mlkem768.rs` and `types.rs`): `generate_key_pair` and
+`encapsulate` take their randomness **by value** and wipe that copy only; a `[u8; N]` is `Copy`, so the
+caller's bytes stay where they were. The returned shared secret is a plain `[u8; 32]` with no wiping. So:
+
+- `seed` and `m` are held in `Zeroizing<[u8; N]>` and passed as `*seed` / `*m` (one transient copy, wiped by
+  the callee);
+- the shared secret is moved into `Zeroizing<[u8; 32]>` in the same statement as the call
+  (`let ss = Zeroizing::new(decapsulate(..))`; for `encapsulate`, destructure and wrap on the next line with
+  nothing in between);
+- `hkdf` 0.13's `Hkdf` object holds the pseudo-random key (as sensitive as `ms`) and does not wipe it: it is
+  created, used for one `expand` and dropped inside one small function (`pq::kdf`), never stored or returned.
 
 ### 4.2 The KDF
 
@@ -228,26 +251,39 @@ earlier chain key or message key of that epoch.
 For one direction of one epoch, with the chain key `ck_n` standing at index `n`:
 
 ```
-out      = KDF( salt = none, ikm = ck_n, info = "FUZZZYINK_PQ_STEP_V1", L = 88 )
+out      = KDF( salt = none, ikm = ck_n, info = "FUZZZYINK_PQ_STEP_V1", L = 64 )
 ck_{n+1} = out[ 0..32]
 mk_n     = out[32..64]      AEAD key of message n
-nonce_n  = out[64..88]      AEAD nonce of message n
 ```
 
-`ck_n` is overwritten by `ck_{n+1}`; `mk_n` and `nonce_n` are used for exactly one AEAD call and wiped. The
+`ck_n` is overwritten by `ck_{n+1}`; `mk_n` is used for exactly one AEAD call and wiped. The
 index `n` is a `u32` starting at 0 in every epoch and direction; a sender whose `n` would pass `u32::MAX` is
 `Internal`.
 
 ### 4.6 The outer AEAD
 
 ```
-sealed = AEAD( key = mk_n, nonce = nonce_n, aad = AAD, plaintext = olm_type (1) ‖ olm_body )
+nonce  = 24 bytes from the OS CSPRNG, drawn per message, carried in the slot header
+sealed = AEAD( key = mk_n, nonce = nonce, aad = AAD, plaintext = olm_type (1) ‖ olm_body )
 ```
 
 `olm_type ‖ olm_body` is exactly the payload of a classical `0x03` message (P§6.5). `AAD` is every byte of
 the blob or container header from offset 0 through the end of the **slot header** (`flags ‖ epoch ‖ n ‖
-[kem_ct]`): §5.3 for a message, §5.4 for a file. The type byte is inside the AAD, so a protected message
-cannot be re-labelled as a file key or the reverse. Each `(mk_n, nonce_n)` pair seals one plaintext.
+nonce ‖ [kem_ct]`): §5.3 for a message, §5.4 for a file. The type byte is inside the AAD, so a protected
+message cannot be re-labelled as a file key or the reverse.
+
+**Why the nonce is random and not derived** (review finding S3). In normal operation each `mk_n` seals one
+plaintext and any fixed nonce would do. But a state file can be put back: a desktop restore, a Finder or
+Time Machine copy, a virtual machine snapshot (phones exclude the app from backups, `THREAT_MODEL.md` §2.8).
+The device then sends again from an older chain position and reuses `mk_n` for a different plaintext. With a
+derived nonce that would repeat a key and nonce pair: the XOR of two Olm ciphertexts would leak and the
+Poly1305 key would repeat, making that index forgeable, in exactly the situation where Olm also reuses its
+keys and the outer layer should be the one standing. With a fresh 192-bit random nonce per message the pair
+never repeats (XChaCha20-Poly1305 derives its stream and its one-time Poly1305 key from key and nonce
+together), so a rolled-back sender leaks nothing at the outer layer. Cost: 24 bytes per message. What a
+rollback still does: the receiver has already used those indexes and answers `Replay`, and the two devices'
+Olm sessions no longer agree, as today. The nonce is in the AAD only as a matter of form: it is an AEAD
+input and any change to it fails the tag.
 
 ### 4.7 Why this is a true hybrid
 
@@ -294,13 +330,21 @@ the outer layer depend on Olm.
 | `ss_e`, `ms_e`, the expanded decapsulation key | at the end of the call that used them |
 | the offer's 64-byte seed | when the answer installs the epoch, or when the offer loses the tie-break (§8.3) |
 | the inviter's pairing seed | when `complete_handshake` succeeds, or the invitation is regenerated, or the chat is deleted |
-| `mk_n`, `nonce_n` | after the one AEAD call; a skipped key when it is used or leaves the window (§10) |
+| `mk_n` | after the one AEAD call; a skipped key when it is used or leaves the window (§10) |
 | a sending chain key | when the next epoch is installed |
 | a receiving chain and its skipped keys | by the overlap rule of §8.5 |
 | `rk_e` | replaced by `rk_{e+1}` |
 
 Every deletion is part of the same atomic state write as the event that causes it (P§10.3,
 save-before-return).
+
+**Working copies** (review finding M4). `PqState` is neither `Debug` nor `Clone`. The receive path works on
+a copy made by `PqState::try_clone_zeroizing(&self) -> Result<PqState, CoreError>`: built **field by field**
+(arrays copied, each `Vec<u8>` cloned into an exactly sized buffer), never through a `serde_json` round trip
+of the struct (which grows buffers and leaves unwiped pieces of keys on the heap, the pitfall
+`state::serialize_exact` exists for). The copy is a `ZeroizeOnDrop` value, so it is wiped on every exit,
+error paths included. On success the copy **replaces** `state.pq` (the old value is dropped and wiped); on
+any failure `state.pq` was never touched.
 
 ---
 
@@ -359,11 +403,12 @@ Vectors: `message_protected`, `message_protected_answer`.
 | 6 | 1 | `flags` | bit 0 `KEM_CT` = a ciphertext follows the index; bits 1..7 must be 0, else `Corrupt` |
 | 7..11 | 4 | `epoch` | `u32`, ≥ 1; 0 is `Corrupt` |
 | 11..15 | 4 | `n` | `u32`, the index of this message in its epoch and direction |
-| 15..1103 | 1088 | `kem_ct` | only when `KEM_CT` is set: the answer that created `epoch` (§8.2) |
-| h.. | ≥ 18 | `sealed` | §4.6; `h = 15`, or `1103` with a ciphertext. AAD = bytes `0..h` |
+| 15..39 | 24 | `nonce` | random per message (§4.6) |
+| 39..1127 | 1088 | `kem_ct` | only when `KEM_CT` is set: the answer that created `epoch` (§8.2) |
+| h.. | ≥ 18 | `sealed` | §4.6; `h = 39`, or `1127` with a ciphertext. AAD = bytes `0..h` |
 
 Bytes 6 up to `h` are the **slot header**. Fewer than 18 bytes of `sealed` (one type byte, one body byte, the
-tag) is `Corrupt`. In the clear: the epoch number, the index, and whether a ciphertext is attached. Not in
+tag) is `Corrupt`. In the clear: the epoch number, the index, a random nonce, and whether a ciphertext is attached. Not in
 the clear any more: Olm's ratchet key and chain index, which a classical `0x03` shows (§19.3).
 
 ### 5.4 Protected file container `0x0A`
@@ -379,11 +424,12 @@ only the header differs.
 | 29 | 1 | `flags` | as §5.3 |
 | 30..34 | 4 | `epoch` | as §5.3 |
 | 34..38 | 4 | `n` | as §5.3 |
-| 38..1126 | 1088 | `kem_ct` | only when `KEM_CT` is set |
-| h..h+2 | 2 | `sealed_len` | `u16`, 18..=65535; `h = 38` or `1126` |
+| 38..62 | 24 | `nonce` | as §5.3 |
+| 62..1150 | 1088 | `kem_ct` | only when `KEM_CT` is set |
+| h..h+2 | 2 | `sealed_len` | `u16`, 18..=65535; `h = 62` or `1150` |
 | h+2.. | `sealed_len` | `sealed` | §4.6 with AAD = bytes `0..h`; its plaintext is the Olm message whose inner header has content type `0x02` and the file-key body of P§7.3 |
 
-`header_len = h + 2 + sealed_len`. The longest header read becomes 66 663 bytes (`1126 + 2 + 65 535`). The
+`header_len = h + 2 + sealed_len`. The longest header read becomes 66 687 bytes (`1150 + 2 + 65 535`). The
 chunk AAD stays "the exact header bytes as they appear in the file ‖ chunk index" (P§9.1), now over this
 header, so the file key is bound to this container exactly as before. There is no `key_mode` byte: the type
 byte says it. Password-mode files stay `0x04` with `key_mode 0x02`.
@@ -499,8 +545,18 @@ plaintext, so only the partner can set it and nobody on the channel can remove i
 
 What an old receiver does: it accepts the message (§5.6), and its `recv_highest` jumps above 2⁶². One side
 effect, stated in §19.6: a message the new app's user created **before** updating and the old app's user
-opens **after** a flagged one is `TooOld` on the old app. Messages opened in order are unaffected. When that
-old app is later updated, the migration of §12.3 removes the flag from its stored `recv_highest`.
+opens **after** a flagged one is `TooOld` on the old app. Messages opened in order are unaffected.
+
+The side effect cannot be avoided with a flag in the counter (any value the old window reads as newer than
+every unflagged one pushes the unflagged ones out of it), and the old decoder tolerates no other new field;
+the only other carrier would be the user's own text, which would then show in the old app. **But the refused
+message is not lost.** The old app ran its Olm step on a copy and wrote nothing, so the message's Olm key is
+still in its state. When that app is updated, the migration of §12.3 removes the flag from its stored
+`recv_highest`, and the message opens if it is within 63 counters of the newest one accepted and within
+Olm's 40 keys per chain. The app therefore keeps a blob that answered `TooOld` available to try again
+instead of marking it failed for good, and its text for `TooOld` says "update Fuzzzy Ink and try again" when
+the chat's status is not yet `Protected`. Test:
+`store::tests::pq::a_pre_update_message_refused_by_the_old_app_opens_after_it_updates`.
 
 ### 7.2 Offer and answer
 
@@ -539,6 +595,10 @@ deletes the seed; X's messages are 0x07 from now on  ───▶  Y drops the p
 
 A device never sends a classical message once its `epoch ≥ 1`; there is no code path back.
 
+Between the first and the second row the device's own messages are protected and the partner's may still
+arrive classical, for as long as the partner has not opened an answer (forever, if someone drops them). The
+status the app shows for that stretch is `SendingProtected`, never `Protected` (§16).
+
 ### 7.4 No downgrade, and stale classical messages
 
 Every protected inner header carries `pq_since`: the sender's `seq` of its first protected message, fixed
@@ -565,8 +625,12 @@ shows it as such (`blob_is_protected`, §16).
 
 ### 8.1 Trigger
 
-Each device counts `since_epoch`: the protected messages it has sent or accepted since it installed its
-current epoch. When it sends a message and all of these hold, it creates an offer for `epoch + 1`:
+Each device counts `since_epoch`, exactly: **protected messages it sent, plus protected messages it accepted
+whose outer epoch equals its current epoch.** A classical message (a stale one accepted under §7.4) does not
+count; a protected message of an older epoch does not count; `install` sets it to 0, and the message that
+caused the install (the one carrying the answer, or the one carrying the offer) is not counted in the new
+epoch. The count saturates at `u32::MAX`. When the device sends a message and all of these hold, it creates
+an offer for `epoch + 1`:
 
 - `since_epoch ≥ PQ_REKEY_AFTER_INVITER` (50) for the inviter, `≥ PQ_REKEY_AFTER_ACCEPTER` (60) for the
   accepter (the two counts move together, so equal thresholds would make both sides offer at once every
@@ -576,6 +640,13 @@ current epoch. When it sends a message and all of these hold, it creates an offe
 
 There is no clock in the rule: the core has none, and a device clock is not an input an attacker should be
 able to steer.
+
+**The thresholds are a coordinator default; the owner may change them.** The trade-off, written out: against
+an attacker with a quantum computer Olm's own healing counts for nothing, so this re-key is the only
+healing, and a chat with a few messages a week changes keys every few months at 50/60. Each re-key costs
+about 2.3 kB once (one message about 1.6 thousand characters longer in each direction). At 20/25 the same
+cost falls on every 20 messages. The blobs that carry key material are visibly larger, so someone watching
+the channel sees when a re-key runs at any threshold (§19.3).
 
 ### 8.2 Offer, answer, confirmation
 
@@ -594,7 +665,8 @@ O opens a 0x07 of epoch e+1 with KEM_CT:        ◀───  every message N se
   O sends in epoch e+1 from now on                      drops the pending answer
 ```
 
-- **Install** means, in one write: `epoch = e+1`; the sending chain becomes `ck_{e+1}` of this device's
+- **Install** is always followed by the pruning of §8.5 in the same write (§17.1). It means, in one write:
+  `epoch = e+1`; the sending chain becomes `ck_{e+1}` of this device's
   direction at `n = 0` (the old sending chain key is wiped); a receiving chain for `e+1` is added;
   `rk`, `th` are replaced; `since_epoch = 0`; `my_since` is set if it was empty; for `e+1 = 1`, `bind = th_1`.
 - **An offer is one key.** A device never makes a second key for the same epoch: the seed stays until the
@@ -632,17 +704,29 @@ is made. Test: `pq::tests::rekey::simultaneous_offers_inviter_wins`.
 
 ### 8.4 What a re-key heals
 
-Someone who copied a device's state (and can open it, P§14.3) holds the current outer chain keys and `rk_e`.
-After the next completed offer/answer the new keys depend on a shared secret that never left the two
-devices' memories: the copy cannot derive `ms_{e+1}`. This holds whichever side was copied, as long as the
-attacker only listens. It needs one message in each direction after the trigger; a one-sided monologue
+Someone who copied a device's state (and can open it, P§14.3) holds the current outer chain keys, `rk_e`, and
+**any seed that was in the state at that moment**. Healing completes at the first re-key whose **offer was
+created after the copy was taken**: its shared secret never left the two devices' memories, and the copy
+cannot derive that epoch's `ms`. This holds whichever side was copied, as long as the attacker only listens.
+
+A copy that contains an outstanding offer also reads the epoch that offer creates: the answer's ciphertext
+travels in the clear (§5.3), the copy holds the seed, so the copier decapsulates like the device does. The
+same holds for a copy of an inviter's state taken while its invitation is pending (`pairing_seed`): epoch 1
+of that chat is readable to the copier. An offer can wait a long time (an upgrade offer until the partner
+writes back), so "the next re-key heals" is true only when no offer was out at the time of the copy;
+otherwise it is the one after. Tests: `pq::tests::rekey::a_copied_state_stops_reading_after_the_next_fresh_rekey`,
+`pq::tests::rekey::a_copy_with_an_outstanding_offer_reads_one_more_epoch`. It needs one message in each direction after the trigger; a one-sided monologue
 cannot re-key (the same limit Olm's own ratchet has, P§17.14). An attacker who copied the state and also
 *replaces* messages can stay in the middle, as with any ratchet.
 
 ### 8.5 Overlap: how long an old epoch can still be opened
 
-A device keeps one sending chain (the newest epoch) and several receiving chains. After every accepted
-message it prunes, in this order:
+A device keeps one sending chain (the newest epoch) and several receiving chains. Pruning is the **last
+step** of every accepted message's commit, after an offer carried by that message was applied (which may
+have added a chain), and of every `install`. So no state is ever written with more than five receiving
+chains, which is also the load invariant of §12.1 (review finding M1: with the order reversed, a chat where
+one side writes about once per epoch would write six chains and be refused at the next unlock). It prunes in
+this order:
 
 1. a receiving chain of epoch `x` is dropped when the receiving chains of all newer epochs together have
    advanced by at least `PQ_WINDOW` (64) indexes (`Σ next ≥ 64`, §10);
@@ -668,7 +752,8 @@ receiving, which moves Olm to a new chain, and Olm keeps 5 chains. A message of 
 2. `epoch = 0`: build a classical message exactly as today, with `counter = seq | COUNTER_CAP_FLAG`. If
    `peer_capable`, create the offer if there is none (seed in state) and use inner version 3 with `OFFER`
    (and `REVEAL` for an inviter with a pictures secret); otherwise inner version 1 or 2.
-3. `epoch ≥ 1`: decide the offer (§8.1, §8.2 resend rule), take `(mk, nonce)` for the sending chain's `n`,
+3. `epoch ≥ 1`: decide the offer (§8.1, §8.2 resend rule), take `mk` for the sending chain's `n`, draw a
+   random 24-byte `nonce`,
    build inner version 3 with `SLOT` (`pq_epoch`, `pq_n = n`, `pq_since = my_since`), `REVEAL` as today's
    rule, `OFFER` if decided, `ANSWER` if an answer is pending; Olm-encrypt; seal with §4.6.
 4. Commit: `send_counter = seq + 1`, the ratcheted session, the advanced chain, `since_epoch + 1`, a new or
@@ -691,9 +776,14 @@ the state changes unless every check passes**; every derivation runs on copies.
 | 7 | `olm_type` known, body parses, **Olm decrypt** on a copy of the session | `Corrupt`; `Replay` / `TooOld` / `Corrupt` as P§7.2 step 3 |
 | 8 | Inner header: version 3 with `SLOT`; chat id (`WrongChat`); both identity keys in constant time (`WrongChat`); the peer's direction; counter flag set; `pq_epoch` and `pq_n` equal the outer ones; `pq_since ≤ seq` and equal to a stored `peer_since`; `ANSWER` present exactly with `KEM_CT` and its hash equal to `SHA-256(kem_ct)`; the expected content type; the body parses; the reveal rule of P§7.2 step 9a; an offer's key valid and its epoch not above (the epoch after this message) + 1 | `Corrupt` unless named |
 | 9 | The per-direction counter window accepts `seq` (P§8.2) | `Replay` / `TooOld` |
-| 10 | Commit in one write: the Olm session, the counter window, the reveal outcome, the receiving chain, a newly installed epoch (and the deleted seed), `peer_since`, `peer_capable`, a dropped pending answer, `since_epoch + 1`, the pruning of §8.5, then the offer of §8.2 if the message carried one | `Io` |
+| 10 | Commit in one write: the Olm session, the counter window, the reveal outcome, the receiving chain, a newly installed epoch (and the deleted seed), `peer_since`, `peer_capable`, a dropped pending answer, `since_epoch` (§8.1), then the offer of §8.2 if the message carried one, and **last** the pruning of §8.5 | `Io` |
 
 A blob of another chat dies at check 4 or 6. A genuine replay is `Replay` at check 5.
+
+Checks 4 and 5 answer `TooOld` and `Replay` from the clear header, before anything is authenticated: a blob
+whose header was altered in transit can read "too old" or "already opened" instead of `Corrupt`. Olm has the
+same property today (its chain index is in the clear). Nothing is accepted or written in either case; the
+texts the app shows for these two errors must not promise that the blob was genuine.
 
 ### 9.3 Receiving a classical message in a build that knows the layer
 
@@ -739,17 +829,17 @@ message rows, which keep the text of every opened blob (P§10.5), to say "Alread
 
 ## 10. The outer index window
 
-Per receiving chain: `ck` standing at index `next`, and `skipped`, a map from index to `(mk ‖ nonce)` (56
-bytes) for indexes below `next` that were derived and not yet used.
+Per receiving chain: `ck` standing at index `next`, and `skipped`, a map from index to `mk` (32 bytes) for
+indexes below `next` that were derived and not yet used. The nonce comes from the message's slot header.
 
 ```
 recv_slot(chain, n):
   if n >= chain.next:
       if n − chain.next > PQ_MAX_GAP                      -> TooOld
       for i in chain.next ..= n:
-          (ck, mk_i, nonce_i) = step(ck)
-          if i == n: use (mk_i, nonce_i)
-          else if n − i < PQ_WINDOW: skipped[i] = (mk_i, nonce_i)     // keep only the last 63 before n
+          (ck, mk_i) = step(ck)
+          if i == n: use mk_i
+          else if n − i < PQ_WINDOW: skipped[i] = mk_i                // keep only the last 63 before n
           else: wipe
       chain.next = n + 1
       drop every skipped[i] with n − i >= PQ_WINDOW
@@ -776,9 +866,25 @@ digest    = SHA-512( "FUZZZYINK_SAFETY_NUMBER_V3" ‖ 0x00 ‖ chat_id ‖ 0x00 
 
 then the 12 groups of P§5.1. `bind` is the 64-byte `th_1` of the chat: the pairing transcript for a chat
 born protected, the upgrade transcript for an upgraded chat. `safety_number` answers version 3 when the
-state holds `bind`, version 1 otherwise. The version is shown under the digits as today; two devices that
-show different versions have not both installed epoch 1 yet (the app says "send each other a message, then
-compare").
+state holds `bind`, version 1 otherwise. The version is shown under the digits as today.
+
+**When the two phones show different versions** the app must not simply say "send a message and compare
+again" (review finding S2). A live quantum attacker can turn A's `0x08` invitation into a re-signed `0x06`
+towards B and answer A with a `0x09` of his own in B's name: A then has a chat born protected (version 3 at
+once), B a classical chat (version 1) that the attacker never lets upgrade. The rule, by what this device
+knows:
+
+| This device's chat | Text under the digits |
+|---|---|
+| born protected (`from_start`) | "Your partner's phone must also show version 3. If it shows version 1, do not mark this chat as checked: someone may be in between. Remove the chat and pair again." |
+| upgraded, version 3 | "If your partner's phone still shows version 1, it has not finished the upgrade: exchange a message each way and compare again. Mark it checked only when both show version 3 and the same digits." |
+| classical, version 1 | as today; if the partner's phone shows version 3, "your partner's phone is ahead: update Fuzzzy Ink, or exchange a message each way, then compare again" |
+
+In every case a check counts only when both phones show the **same version** and the same digits; the core
+enforces its half through the `version` argument of `mark_verified` (§12.1). The pictures already resist the
+attack above (B's pictures are version 2 under the attacker's own `r` and match A's version 4 pictures with
+probability 2⁻³²); the pictures screen shows its version next to the pictures all the same, with the same
+"both must show the same version" line.
 
 ### 11.2 Version 4: the safety pictures of a chat born protected
 
@@ -852,8 +958,11 @@ in the middle of the outer layer. No such attacker is known to exist today.
 
 Re-check, optional: once both devices hold epoch 1 the safety number is version 3 and covers the upgrade's
 key and ciphertext. Two people who compare it after the upgrade have ruled the attack out. The state records
-it (`verified_pq`, §12.1); a check made before the upgrade stays valid for what it covered (the identity
-keys) and the app can offer "Compare again to confirm the quantum protection".
+it (`verified_pq`, §12.1), and only when the digits compared were the version 3 ones (`mark_verified` is
+told the version on the screen, §12.1). A check made before the upgrade stays valid for what it covered (the
+identity keys). Coordinator default, owner may change: the app offers "Compare the new number to confirm the
+quantum protection" **once**, when the chat first shows version 3, as a dismissible note; it does not
+repeat it. The offer stays reachable from the chat's safety screen.
 
 The pictures are not offered for this re-check: an upgraded chat's `r` was revealed long ago, so an attacker
 could search for a key and ciphertext that give the same four pictures (2³² tries). Only the full number is
@@ -880,7 +989,7 @@ pub struct PqState {                       // ZeroizeOnDrop; neither Debug nor C
     pub th: Option<Vec<u8>>,               // 64: transcript hash of `epoch`
     pub bind: Option<Vec<u8>>,             // 64: th_1, for safety versions 3 and 4
     pub send: Option<PqSendChain>,         // { epoch: u32, ck: [u8; 32], n: u32 }
-    pub recv: Vec<PqRecvChain>,            // ascending epoch; { epoch, ck, next: u32, skipped: Vec<(u32, Vec<u8>)> } (56-byte entries)
+    pub recv: Vec<PqRecvChain>,            // ascending epoch; { epoch, ck, next: u32, skipped: Vec<(u32, [u8; 32])> }
     pub since_epoch: u32,                  // §8.1
     pub my_since: Option<u64>,             // §7.4
     pub peer_since: Option<u64>,           // §7.4
@@ -900,9 +1009,21 @@ implementation above 32; each length is checked on load (`Corrupt` if wrong). In
 `answer.epoch == epoch`; `pairing_seed` only for an inviter without a session; `commit_ctx` only for an
 accepter of a chat born protected.
 
-`verified_pq`: `mark_verified(true)` sets it when `bind` is present; `mark_verified(false)` clears it;
-`mark_verified_by_pictures` sets it for a chat born protected; a late pictures mismatch that withdraws a
-pictures check clears it too.
+`verified_pq` and the version the user compared (review finding M3). `mark_verified` takes the version that
+was on the screen: `mark_verified(chat_id, verified, version: u8)`.
+
+- `version` must be the chat's current number version (3 when `bind` is present, else 1) or 1. Anything
+  else is `Internal`, nothing written.
+- `verified = true`, `version == 3` (so `bind` is present): `verified = true`, `verified_pq = true`.
+- `verified = true`, `version == 1`: `verified = true`; `verified_pq` is left as it was. This is the case of
+  a screen opened on version 1 digits while a pasted message installed epoch 1 underneath it: the check
+  counts for the identity keys only and never sets the quantum check.
+- `verified = false` (any valid `version`): both flags cleared.
+- `mark_verified_by_pictures` keeps its signature: it sets `verified_pq` for a chat born protected (the
+  version 4 inputs are fixed at pairing and cannot change under the screen) and not otherwise.
+- A late pictures mismatch that withdraws a pictures check clears `verified_pq` too.
+
+Test: `safety::tests::v3::a_check_made_on_version_1_digits_never_sets_the_quantum_check`.
 
 ### 12.2 Version rule
 
@@ -912,8 +1033,10 @@ pictures check clears it too.
 - An old build that meets version 2 answers `UnsupportedFormat` (its existing check). That is intended and is
   the reason for the bump: `ChatState` is not `deny_unknown_fields`, so without it an older build would load
   the file, silently drop `pq` on its next write and continue the chat unprotected. Going back to an older
-  app is therefore not supported once a chat was written by this build; the app stores do not allow it, a
-  desktop user could try.
+  app is therefore **unsupported** for every chat this build has written (coordinator default, owner may
+  change); the app stores do not allow it, a desktop user could try, and would find those chats unreadable
+  in the older build until the newer one is installed again. This goes into the release notes, not only
+  here.
 - P§12: "state body version is bumped only when its own layout changes". It changes.
 
 ### 12.3 Migration on first load
@@ -924,10 +1047,17 @@ In `open_state`, after the body parsed, for `format_version == 1`:
 pq = PqState { everything false / 0 / None / empty }
 if send_counter & !COUNTER_SEQ_MASK != 0                       -> Corrupt   (no old build ever wrote one)
 if recv_highest & COUNTER_CAP_FLAG != 0:                        // an old build accepted flagged counters
-    recv_highest &= COUNTER_SEQ_MASK;  pq.peer_capable = true   // the bitmap stays: it is relative to the highest
+    recv_highest &= COUNTER_SEQ_MASK;  pq.peer_capable = true   // the bitmap is kept as it is (see below)
 if recv_highest >> 63 != 0                                      -> Corrupt
 state.pq = Some(pq);  state.format_version = 2
 ```
+
+The bitmap is kept unchanged **on purpose**. When the old build accepted its first flagged counter the jump
+was 64 or more, so it reset the bitmap to `1`; after the flag is removed, the bits of the earlier unflagged
+counters that are again within 63 of the highest read "not seen", although some were opened. The counter
+window alone would therefore accept a replay of those until it moves on; Olm does not (its key is gone:
+`Replay`), so nothing is accepted twice. The builder MUST NOT "repair" this by marking those bits seen: that
+would refuse the recoverable messages of §7.1.
 
 The result is a pure function of the bytes on disk. It is written with the chat's next mutation, by the
 normal atomic write; read-only calls see the migrated view and write nothing. A chat never opened again
@@ -937,9 +1067,12 @@ stays a version 1 file. No file is rewritten at unlock.
 
 Only in the sealed state file (`0x20` under the store key, P§10.3) and, during one call, in wiped buffers:
 the 64-byte seeds (`pairing_seed`, `offer.seed`), `rk`, the chain keys, the skipped keys. A shared secret,
-`ms` and an expanded decapsulation key are never stored. Nothing of this crosses the bridge (§16). The state
-grows by about 0.3 kB at rest, up to about 20 kB with five full receiving chains, plus 1.1 kB while an
-answer is pending; the exactly-sized serialisation of `serialize_exact` already handles it.
+`ms` and an expanded decapsulation key are never stored. Nothing of this crosses the bridge (§16). Size:
+byte strings are JSON arrays of decimal numbers, about 3.5 characters per byte. At rest the state grows by
+about 1 kB. Worst case: five receiving chains with 63 skipped 32-byte keys each are about 35 kB, a pending
+answer about 4 kB, an outstanding seed about 0.3 kB, so about 40 kB on top of Olm's own worst case (above
+30 KiB): plan for 70 to 80 kB, rewritten on every message. The exactly-sized serialisation of
+`serialize_exact` already handles it.
 
 ---
 
@@ -963,7 +1096,8 @@ never on the wire, so it is not a record-now-decrypt-later target for a network 
 holds the device's secure storage **and** the master password (which opens the store key, which opens the
 sealed lock) holds both public keys of that box, and a quantum computer then gives the vault key without the
 vault password or the recovery key. That weakens exactly the property the vault's own password exists for
-(P§17.16). It is out of scope of the message layer and is listed for the owner (§19.8).
+(P§17.16). Coordinator default, owner may change: it stays as it is in this project and is fixed in a later one; it is
+recorded as a limitation (§19.8).
 
 ---
 
@@ -1017,11 +1151,11 @@ message with a one-byte chain index; a pre-key message and A's reveal add to bot
 |---|---|---|
 | invitation | 235 bytes, 314 chars, link 348 | **1419 bytes, 1892 chars, link 1926** |
 | acceptance | 455 bytes, 607 chars, link 641 | **1543 bytes, 2058 chars, link 2092** |
-| message | about 183 bytes, 244 chars | about 224 bytes, 299 chars (+9 header, +16 tag, +16 Olm padding) |
+| message | about 183 bytes, 244 chars | about 248 bytes, 331 chars (+9 header, +24 nonce, +16 tag, +16 Olm padding) |
 | message carrying the upgrade offer (classical) | | about 1367 bytes, 1823 chars |
-| message carrying an answer | | about 1344 bytes, 1792 chars |
-| message carrying a re-key offer | | about 1408 bytes, 1878 chars |
-| chat file header | 33 + Olm message | 40 + sealed message (+1088 with an answer) |
+| message carrying an answer | | about 1368 bytes, 1824 chars |
+| message carrying a re-key offer | | about 1432 bytes, 1910 chars |
+| chat file header | 33 + Olm message | 64 + sealed message (+1088 with an answer) |
 
 **QR codes.** The app draws a QR code of the *link*, error correction level L, and offers it only when the
 link is at most 1200 characters (`SealedShareContent.maxQrCodeLinkLength`, "a QR code this long still scans
@@ -1029,12 +1163,12 @@ from a phone screen"; that is QR version 25, 117 modules a side). The new invita
 (1952-byte capacity, 145 modules) and the acceptance link version 34 (2188 bytes, 153 modules). On a phone
 screen that is about 2.5 logical pixels per module: not reliable.
 
-Decision: **the QR code is not offered for the new invitation and acceptance.** No code change is needed for
+Decision (coordinator default, owner may change): **the QR code is not offered for the new invitation and
+acceptance for now; a two-part QR code for pairing in person is a later project.** No code change is needed for
 that: the existing rule already disables the tile above 1200 characters. The fallback is what the share
 sheet already offers for anything long: the link, the text, or a `.fuzz` file (AirDrop, Nearby Share, a
 messenger). Links stay far below the parser's 8192-character limit. Ordinary protected messages keep their
-QR code (a 299-character blob is a 334-character link); the few messages that carry key material do not.
-Raising the limit, or a two-part QR code for pairing in person, is an owner question (receipt).
+QR code (a 331-character blob is a 366-character link); the few messages that carry key material do not.
 
 ---
 
@@ -1049,12 +1183,14 @@ No key, seed, shared secret or chain value crosses the bridge. `CryptoCore` stay
 pub enum PqChatState {
     PartnerNotReady,   // epoch 0 and the partner never showed the flag: "not quantum-protected yet"
     Upgrading,         // epoch 0, the partner is capable, the offer is going out
-    Protected,         // epoch >= 1, or a pending invitation that is 0x08
+    SendingProtected,  // epoch >= 1, not born, peer_since unknown: "your messages are protected;
+                       // your partner's are not yet" (classical messages from the partner are still accepted)
+    Protected,         // born (a pending 0x08 invitation included), or epoch >= 1 with peer_since known
 }
 pub struct PqStatus {
     pub state: PqChatState,
     pub from_start: bool,        // born protected
-    pub refuses_classical: bool, // born, or peer_since known (§7.4)
+    pub refuses_classical: bool, // born, or peer_since known (§7.4); true exactly when state == Protected
     pub epoch: u32,
     pub checked: bool,           // verified_pq
 }
@@ -1068,7 +1204,22 @@ impl CryptoCore {
 pub fn file_is_protected(input: String) -> Result<bool, CoreError>;                    // 0x0A true; 0x04 false; reads 6 bytes; Io / UnsupportedFormat
 ```
 
-The two synchronous functions read a type byte and touch no key, like `blob_type_of`.
+The two synchronous functions read a type byte and touch no key, like `blob_type_of`. The app shows
+"protected" for a chat only on `Protected`; `SendingProtected` has its own text (review finding S1). Test:
+`pq::tests::status::answerer_reports_sending_protected_until_the_partner_switches`.
+
+**Changed signature**
+
+```rust
+// api/safety.rs — was mark_verified(&mut self, chat_id: String, verified: bool)
+impl CryptoCore {
+    pub fn mark_verified(&mut self, chat_id: String, verified: bool, version: u8) -> Result<(), CoreError>;
+}
+```
+
+`version` is the `SafetyNumber.version` the app showed when the user tapped; rules in §12.1. The Dart wrapper
+in `CryptoCoreService` and every caller pass the version of the `SafetyNumber` object the screen was built
+from, never a freshly fetched one.
 
 **Unchanged signatures, new behaviour**
 
@@ -1083,7 +1234,7 @@ The two synchronous functions read a type byte and touch no key, like `blob_type
 | `blob_type_of`, `invitation_carries_pictures`, `peek_chat_id` | know the new type bytes (`0x08` carries pictures) |
 | `safety_number` | version 1 or 3 (§11.1) |
 | `safety_pictures` | version 2 or 4 (§11.2) |
-| `mark_verified`, `mark_verified_by_pictures` | also maintain `verified_pq` (§12.1) |
+| `mark_verified_by_pictures` | also maintains `verified_pq` (§12.1) |
 
 `CoreError::Unprotected` is added (§9.4).
 
@@ -1097,9 +1248,9 @@ until `commit`.
 ### 17.1 Schedule
 
 ```
-fn step(ck) -> (ck', mk, nonce):
-    out = KDF(none, ck, "FUZZZYINK_PQ_STEP_V1", 88)
-    return (out[0..32], out[32..64], out[64..88])
+fn step(ck) -> (ck', mk):
+    out = KDF(none, ck, "FUZZZYINK_PQ_STEP_V1", 64)
+    return (out[0..32], out[32..64])
 
 fn th_pairing(I, R) -> [u8; 64]:
     SHA-512("FUZZZYINK_PQ_PAIRING_V1" ‖ 00 ‖ u32(len I) ‖ I ‖ u32(len R) ‖ R)
@@ -1116,14 +1267,17 @@ fn derive_epoch(role, rk_prev, ss, th, epoch) -> Epoch:
             send_ck: role == Inviter ? ck_ab : ck_ba,
             recv_ck: role == Inviter ? ck_ba : ck_ab }
 
-fn install(state, E):
+fn install(pq, send_counter, E, recv_chain: Option<PqRecvChain>):
+    // recv_chain = Some(chain): the receiving chain of E already advanced by the message that caused the
+    //              install (the offerer opening the answer): that chain is stored, E.recv_ck is not used again.
+    // recv_chain = None: a fresh chain at index 0 (the answerer, and both sides at pairing).
     pq.epoch = E.epoch;  pq.rk = E.rk;  pq.th = E.th
     if E.epoch == 1: pq.bind = E.th                             // set once, never replaced
     pq.send = { E.epoch, E.send_ck, n: 0 }                       // the old sending key is wiped
-    pq.recv.push({ E.epoch, E.recv_ck, next: 0, skipped: [] })   // unless install was reached from a message
-                                                                 // that already advanced a copy of this chain: then push that copy
+    pq.recv.push(recv_chain or { E.epoch, E.recv_ck, next: 0, skipped: [] })
     pq.offer = None;  pq.pairing_seed = None;  pq.since_epoch = 0
-    if pq.my_since is None: pq.my_since = state.send_counter
+    if pq.my_since is None: pq.my_since = send_counter
+    prune(pq)                                                    // always, in the same write (§8.5)
 ```
 
 ### 17.2 Pairing
@@ -1147,7 +1301,7 @@ fn accept_invitation(chat_id, inv):                 // inv verified: signature, 
     state as today (send_counter 1, pictures_commit = inv.pictures_commit, ...)
     state.pq = { born: true, peer_capable: true, peer_since: 0, my_since: 0,
                  commit_ctx: SHA-256(inv.a_curve25519 ‖ inv.a_ed25519 ‖ inv.a_one_time_key ‖ inv.kem_ek), .. }
-    install(state, derive_epoch(Accepter, None, ss, th, 1))
+    install(pq, state.send_counter, derive_epoch(Accepter, None, ss, th, 1), None)
 
 fn complete_handshake(state, acc):                  // acc verified: signature, chat id
     role == Inviter and session None, else InvitationAlreadyUsed
@@ -1158,7 +1312,7 @@ fn complete_handshake(state, acc):                  // acc verified: signature, 
         (_, dk) = kem_keygen(pq.pairing_seed);  ss = kem_decaps(dk, acc.kem_ct)
         th = th_pairing(signed part of last_invitation, signed part of the received acceptance)
         pq.peer_capable = true;  pq.peer_since = 0;  pq.my_since = 0
-        install(state, derive_epoch(Inviter, None, ss, th, 1))
+        install(pq, 0, derive_epoch(Inviter, None, ss, th, 1), None)
     commit as today
 ```
 
@@ -1186,13 +1340,13 @@ fn encrypt_payload(state, content_type, body) -> Sealed:
             pq.offer = { epoch: pq.epoch + 1, seed: random(64), skip: PQ_OFFER_RESEND − 1 }
             offer = (pq.epoch + 1, ek(pq.offer.seed))
         n = pq.send.n  (must be < u32::MAX, else Internal)
-        (ck', mk, nonce) = step(pq.send.ck)
+        (ck', mk) = step(pq.send.ck);  nonce = random(24)
         ct = pq.answer ? pq.answer.ct : None
         header = V3{ flags: SLOT | REVEAL? | OFFER? | ANSWER?, pq_epoch: pq.epoch, pq_n: n,
                      pq_since: pq.my_since, answer_ct_hash: SHA-256(ct), offer, counter: seq | COUNTER_CAP_FLAG }
         olm = session.encrypt(header)
-        out = Protected{ slot: (flags: KEM_CT?, pq.epoch, n, ct), mk, nonce, olm }
-              // the caller seals: AEAD(mk, nonce, aad = its header bytes through the slot, olm_type ‖ olm_body)
+        out = Protected{ slot: (flags: KEM_CT?, pq.epoch, n, nonce, ct), mk, olm }
+              // the caller seals: AEAD(mk, slot.nonce, aad = its header bytes through the slot, olm_type ‖ olm_body)
         pq.send.ck = ck';  pq.send.n = n + 1;  pq.since_epoch += 1 (saturating)
     state.send_counter = seq + 1;  state.session = session.pickle()
 ```
@@ -1201,10 +1355,10 @@ fn encrypt_payload(state, content_type, body) -> Sealed:
 
 ```
 fn decrypt_protected(state, slot, aad, sealed, expected_type, parse_body) -> T:
-    session or Internal;  pq = copy of state.pq
+    session or Internal;  pq = state.pq.try_clone_zeroizing()?              // §4.8; wiped on every exit
     if pq.epoch == 0 and pq.offer is None                                   -> Corrupt
     installing = None
-    chain = copy of pq.recv[epoch == slot.epoch]
+    chain = pq.recv[epoch == slot.epoch]                                    // inside the working copy
     if chain is None:
         if slot.epoch <= pq.epoch                                           -> TooOld
         if not (slot.kem_ct present and pq.offer is Some(o) and o.epoch == slot.epoch) -> Corrupt
@@ -1212,8 +1366,8 @@ fn decrypt_protected(state, slot, aad, sealed, expected_type, parse_body) -> T:
         th = th_rekey(state, our direction, slot.epoch, pq.th, ek, slot.kem_ct)
         installing = derive_epoch(role, pq.rk, ss, th, slot.epoch)
         chain = { slot.epoch, installing.recv_ck, next: 0, skipped: [] }
-    (mk, nonce) = recv_slot(chain, slot.n)?                                 // Replay / TooOld
-    pt = AEAD-open(mk, nonce, aad, sealed)  or Corrupt                      // olm_type ‖ olm_body
+    mk = recv_slot(chain, slot.n)?                                          // Replay / TooOld
+    pt = AEAD-open(mk, slot.nonce, aad, sealed)  or Corrupt                 // olm_type ‖ olm_body
     plaintext = Olm decrypt on a session copy                               // as P§7.2 steps 2, 3
     h = InnerHeader::decode(plaintext) or Corrupt
     h.version == 3 and SLOT, else Corrupt
@@ -1228,12 +1382,13 @@ fn decrypt_protected(state, slot, aad, sealed, expected_type, parse_body) -> T:
     (highest, bitmap) = counters::accept(state.recv_highest, state.recv_seen_bitmap, seq)?
     // commit
     state.session, recv_highest, recv_seen_bitmap, reveal outcome  as today
-    if installing: install(state, installing) with `chain` as its receiving chain    // deletes the seed
-    else: store chain back
+    if installing: install(pq, state.send_counter, installing, Some(chain))   // deletes the seed; since_epoch = 0
+    else if slot.epoch == pq.epoch: pq.since_epoch += 1 (saturating)          // §8.1: current epoch only
     pq.peer_since = h.pq_since;  pq.peer_capable = true
     if pq.answer is Some(a) and slot.epoch >= a.epoch: pq.answer = None
-    pq.since_epoch += 1 (saturating);  prune(pq)
-    if OFFER: apply_offer(state, h.offer_epoch, h.offer_ek)
+    if OFFER: apply_offer(pq, state, h.offer_epoch, h.offer_ek)               // may install (and prune)
+    prune(pq)                                                                 // last
+    state.pq = pq                                                             // the old value is wiped
     return value
 
 fn decrypt_classical(state, olm_type, olm_body, expected_type, parse_body) -> T:
@@ -1241,17 +1396,17 @@ fn decrypt_classical(state, olm_type, olm_body, expected_type, parse_body) -> T:
     P§7.2 steps 2..9a unchanged, with: versions 1, 2, 3 accepted; for 3 the classical rules of §5.5;
         bit 63 of the counter -> Corrupt;  seq and flag split
     if pq.peer_since is Some(s) and seq >= s                                -> Unprotected
-    counter window on seq;  commit as today
+    counter window on seq;  commit as today                                 // since_epoch is not touched
     if flag: pq.peer_capable = true
-    if OFFER: apply_offer(state, 1, h.offer_ek)
+    if OFFER: apply_offer(pq, state, 1, h.offer_ek)
 
-fn apply_offer(state, x, ek):                       // after the commit of the carrying message, same write
+fn apply_offer(pq, state, x, ek):                   // after the commit of the carrying message, same write
     if x <= pq.epoch: return
     if pq.offer is Some and role == Inviter: return                         // our offer wins
     pq.offer = None                                                         // wipes an accepter's own seed
     (ct, ss) = kem_encaps(ek, random(32))
     th = th_rekey(state, peer direction, x, pq.th, ek, ct)
-    install(state, derive_epoch(role, pq.rk, ss, th, x))
+    install(pq, state.send_counter, derive_epoch(role, pq.rk, ss, th, x), None)   // prunes
     pq.answer = { epoch: x, ct }
 
 fn prune(pq):
@@ -1268,7 +1423,7 @@ fn wrap_file_key(state, name, setup):
     match encrypt_payload(state, FileKeyEnvelope, body):
         Classical(m)  -> 0x04 chat-mode header as today
         Protected(p)  -> head = FUZZ 01 0A ‖ chunk_size ‖ nonce_prefix ‖ p.slot
-                         sealed = AEAD(p.mk, p.nonce, aad = head, olm_type ‖ olm_body)
+                         sealed = AEAD(p.mk, p.slot.nonce, aad = head, olm_type ‖ olm_body)
                          header = head ‖ u16(len sealed) ‖ sealed
 
 fn unwrap_file_key(state, header):
@@ -1295,7 +1450,8 @@ fn safety_pictures(state):
 ### 18.1 Vectors (`documents/security/vectors/`, generated through production paths, checked by `cargo test`)
 
 Fixed inputs: the A and B accounts of the existing vectors; chat id `6f1e9b2c-…`; KEM seed `a1×64`;
-encapsulation randomness `b2×32`; `r = 77×32`; re-key seed `c3×64`, re-key randomness `d4×32`.
+encapsulation randomness `b2×32`; `r = 77×32`; re-key seed `c3×64`, re-key randomness `d4×32`; outer nonce
+`e5×24` (injected through a `*_with` hook, like the other random inputs).
 
 | Vector | Pins |
 |---|---|
@@ -1304,7 +1460,7 @@ encapsulation randomness `b2×32`; `r = 77×32`; re-key seed `c3×64`, re-key ra
 | `acceptance_pq` | §5.2 with the placeholder pre-key body, real ciphertext and signature |
 | `pq_transcript_pairing`, `pq_transcript_rekey` | §4.3, inputs and the 64-byte results |
 | `pq_epoch_secrets` | §4.4: `rk`, both chain keys, from fixed `rk_prev`, `ss`, `th` |
-| `pq_chain_steps` | §4.5: `mk`, `nonce` for `n = 0, 1, 2` |
+| `pq_chain_steps` | §4.5: `ck`, `mk` for `n = 0, 1, 2` |
 | `inner_header_pq_text`, `_pq_reveal`, `_pq_offer`, `_pq_answer`, `inner_header_classical_offer` | §5.5 |
 | `message_protected`, `message_protected_answer` | §5.3 with a placeholder Olm body (as the `message` vector), real AEAD |
 | `file_header_protected` | §5.4 |
@@ -1324,7 +1480,10 @@ Positive
 - `pq::tests::upgrade::two_updated_devices_upgrade_in_three_messages`
 - `pq::tests::upgrade::either_side_can_offer`
 - `pq::tests::rekey::epoch_changes_after_the_threshold`
-- `pq::tests::rekey::a_copied_state_stops_reading_after_a_rekey`
+- `pq::tests::rekey::a_copied_state_stops_reading_after_the_next_fresh_rekey` (the copy is taken with no offer out)
+- `pq::tests::rekey::a_copy_with_an_outstanding_offer_reads_one_more_epoch` (and stops at the one after; also for a pending `pairing_seed`)
+- `pq::tests::rekey::since_epoch_counts_only_current_epoch_protected_messages`
+- `pq::tests::status::answerer_reports_sending_protected_until_the_partner_switches`
 - `api::files::tests::pq::file_roundtrip_in_a_protected_chat`, `::kept_file_reopens`
 - `api::formats::tests::pq::peek_finds_the_chat_of_a_protected_message_without_writing`
 
@@ -1358,11 +1517,18 @@ Tie-break, loss, overlap
 - `pq::tests::rekey::answer_arrives_out_of_order` (index 3 of the new epoch opened first)
 - `pq::tests::overlap::old_epoch_message_opens_until_64_newer`, `::dropped_epoch_is_too_old`
 - `pq::tests::overlap::at_most_five_receiving_epochs`
+- `pq::tests::overlap::lopsided_chat_never_writes_more_than_five_chains` (one side sends one message per epoch for 8 epochs; the state is reloaded from disk after every step)
+
+State restore
+- `pq::tests::restore::a_rolled_back_sender_never_repeats_a_key_and_nonce_pair` (send, restore the earlier state file, send again: same index, different nonce, different ciphertext)
+- `pq::tests::restore::every_message_draws_a_fresh_nonce`
+- `pq::tests::copy::working_copy_is_field_by_field_and_leaves_state_untouched_on_error`
 
 Old-blob and old-state regression
 - `vectors::committed_vectors_match` unchanged for all 27 existing vectors
 - `store::tests::pq::published_1_1_7_states_load_and_migrate` (the `vectors/published_1_1_7` fixtures)
-- `store::tests::pq::migration_strips_a_flag_an_old_build_stored`
+- `store::tests::pq::migration_strips_a_flag_an_old_build_stored` (and keeps the bitmap unchanged)
+- `store::tests::pq::a_pre_update_message_refused_by_the_old_app_opens_after_it_updates`
 - `counters::tests::an_old_window_accepts_a_flagged_counter` (the 1.1.7 `accept` function, unchanged, on `1 << 62 | n`)
 - `pq::tests::compat::new_accepter_with_an_old_invitation_pairs_classically`
 - `pq::tests::compat::classical_chat_with_an_old_partner_keeps_working` (a new device against the 1.1.7 message code path: inner version 1/2 only, no offer ever sent)
@@ -1372,6 +1538,8 @@ Safety
 - `safety::tests::v3::differs_when_the_kem_key_or_ciphertext_is_swapped`
 - `safety::tests::v4::commit_binds_the_kem_key`, `::one_guess_flow_with_a_substituted_key`
 - `safety::tests::v3::upgraded_chat_switches_from_version_1_to_3`
+- `safety::tests::v3::a_check_made_on_version_1_digits_never_sets_the_quantum_check`
+- `safety::tests::v3::mark_verified_refuses_a_version_the_chat_does_not_have`
 
 ---
 
@@ -1393,8 +1561,9 @@ may record, change, replay, reorder or drop anything on that channel, now and fo
    (P§17.6) is now a second line, not the only one.
 4. *Less in the clear.* Olm's per-chain ratchet key, a 32-byte value that links the messages of one chain,
    is no longer visible.
-5. *Healing.* A copied device state stops opening new messages after the next re-key (§8.4), in addition to
-   Olm's own healing.
+5. *Healing.* A copied device state stops opening new messages at the first re-key whose offer was created
+   after the copy (§8.4), in addition to Olm's own healing.
+6. *A restored state repeats nothing at the outer layer.* Every message has a fresh random nonce (§4.6).
 
 **What it does not do**
 
@@ -1406,20 +1575,26 @@ may record, change, replay, reorder or drop anything on that channel, now and fo
    version 3 number afterwards closes it (§11.5). Chats born protected do not have this limit once the
    safety check was done.
 3. **Metadata.** A protected blob shows a small epoch number, a message index, whether it carries key
-   material, and its size. Message counts per epoch are visible to the channel; who talks to whom is
+   material, and its size. Message counts per epoch, and the moment a re-key runs (those blobs are about
+   1.2 kB larger), are visible to the channel; who talks to whom is
    whatever the channel shows. Local metadata is unchanged (P§10.5).
 4. **Until the safety check, pairing is unauthenticated,** as today. Versions 3 and 4 make the check hold
    against an attacker who can forge Ed25519; they do not make people do it. The number's bound against a
-   quantum collision search is stated in §11.3.
-5. **Healing needs both people to write.** A re-key starts after 50 to 60 messages and completes with one
-   message in each direction. Until then a copied state reads on, at the outer layer; a silent partner means
-   no re-key.
+   quantum collision search is stated in §11.3. A check counts only when both phones show the same version:
+   a phone whose chat was created protected next to a partner's phone showing version 1 is a warning sign,
+   not a reason to wait (§11.1).
+5. **Healing needs both people to write, and is slow in a quiet chat.** A re-key starts after 50 to 60
+   messages and completes with one message in each direction. Until then a copied state reads on, at the
+   outer layer; a silent partner means no re-key. Healing completes at the first re-key whose offer was
+   created after the copy was taken; a copy that contains an outstanding offer (or a pending invitation's
+   seed) also reads the epoch that offer creates (§8.4).
 6. **One ordering edge with a partner on an old app:** a message created before the sender's update and
-   opened by the old app after a newer one is `TooOld` there (§7.1). Opened in order, nothing is lost.
+   opened by the old app after a newer one is `TooOld` there (§7.1). Opened in order, nothing is lost; and
+   the refused message is readable again once the partner updates, within the usual windows.
 7. **An attacker who can drop messages can delay the upgrade** of an existing chat by dropping the messages
    that carry the offer or the answer. The device that is still unprotected shows it.
 8. **The vault's recovery box uses X25519** (§13). Local only; relevant to someone who has the device, the
-   master password and a quantum computer.
+   master password and a quantum computer. Left for a later project (coordinator default).
 9. **Implementation risk.** `libcrux-ml-kem` is formally verified but young (version 0.0.13), and its
    helper crates had aarch64 bugs in 2025 and 2026, all fixed in the pinned versions (§2). The known-answer
    tests of §18.1 on both architectures are a release condition.
@@ -1427,7 +1602,15 @@ may record, change, replay, reorder or drop anything on that channel, now and fo
     a few messages around each re-key grow by 1.5 to 1.6 thousand characters.
 11. **Unchanged limits:** local history is outside forward secrecy (P§17.3); no deniability claim; one
     device per person; no groups; a compromised operating system is out of scope.
-12. **No going back to an older app** for a chat this build has written (§12.2).
+12. **No going back to an older app** for a chat this build has written (§12.2): unsupported, and said in
+    the release notes.
+13. **A forged capability flag is a denial of service.** Someone who holds an old partner's Olm state (a
+    stolen state, or a live X25519 breaker) can forge a flagged message; the new device then attaches
+    offers the real old app refuses as `Corrupt`. Such an attacker could already forge messages.
+14. **A rolled-back state file** still breaks the chat's ordering as it does today (the partner answers
+    `Replay`, the Olm sessions disagree); the outer layer only guarantees it leaks nothing then (§4.6).
+15. **`TooOld` and `Replay` can come from an altered clear header** before anything is authenticated
+    (§9.2), as with Olm today.
 
 Rows to add to `THREAT_MODEL.md` when the layer ships: T22 becomes "mitigated for protected messages";
 new rows for the downgrade attempt (§7.4, mitigated), the live quantum attacker at pairing (§11.3, mitigated
@@ -1469,5 +1652,47 @@ Between the documents and the code on this branch. The code is the truth in each
 key, chain keys), §4 and §6.3/§6.4 (pointers to `0x08`/`0x09`), §5 (versions 3 and 4), §7.1/§7.2 (inner
 version 3, the counter flag, `Unprotected`), §8 (the outer window), §9 (`0x0A`), §10.3 (state version 2,
 `pq`), §12 (this is type-byte and inner-version growth, not an envelope bump; the state body version is
-bumped), §13 (nothing new crosses the bridge), §14 (outer forward secrecy and healing), §15 (the two
+bumped; and one explicit exception sentence: "bit 62 of the inner `counter` became the capability flag in
+the post-quantum layer; this narrows the meaning of a field without an envelope bump because every version-1
+decoder accepts the flagged value as a larger counter, `PQ_LAYER.md` §7.1"), §13 (nothing new crosses the bridge), §14 (outer forward secrecy and healing), §15 (the two
 crates), Appendix A, B (15 variants), C (the constants of §3 here).
+
+---
+
+## 22. Review responses
+
+The independent review of 2026-12-21 (`receipts/pq-spec-review.md` in the task folder) against revision 1
+(commit 7152aacd). Every finding and its resolution.
+
+**Coordinator decisions on the owner questions** (each marked in place "coordinator default, owner may
+change"): re-key after 50 (inviter) / 60 (accepter) messages (§8.1); the pairing blobs lose the QR option
+for now, a two-part QR is a later project (§15); the vault's recovery box stays X25519 for a later project
+and is a recorded limitation (§13, §19.8); upgraded chats offer the new number check once, without nagging
+(§11.5); going back to an older app is unsupported for chats the new app touched (§12.2); RustCrypto
+`ml-kem` only if `libcrux-ml-kem` fails to build on a shipping platform (§2).
+
+| Finding | Resolution | Where |
+|---|---|---|
+| **M1** six receiving chains written, state refused at next unlock | Accepted. Pruning is the last step of every commit, after an applied offer, and of every `install`; load invariant stays at 5; test added | §8.5, §9.2 check 10, §17.1, §17.4, §18.2 |
+| **M2** healing claim false while an offer is outstanding | Accepted. Claim reworded to "the first re-key whose offer was created after the copy"; the pending invitation seed named too; test split in two | §8.4, §19 (adds 5, limits 5), §18.2 |
+| M2 optional: replace an offer that waited 32 messages | **Not taken.** It needs an offer id on the wire and gives up "one key per epoch", which the tie-break and the stale-offer rules rest on (§8.2, §8.3). The exposure it would shorten needs a state copy taken while an offer is out, and the corrected §8.4 now states it. Can be added later as a new inner flag without touching existing layouts | §8.4 |
+| **M3** `mark_verified(true)` could set the quantum check for digits never compared | Accepted. New signature `mark_verified(chat_id, verified, version: u8)` written out; `verified_pq` only for `version == 3`; a version the chat does not have is `Internal`; two tests | §12.1, §16, §11.5, §18.2 |
+| **M4a** how to copy the non-Clone post-quantum state | Accepted. `PqState::try_clone_zeroizing`, field by field, wiped on every exit, replaces `state.pq` on success | §4.8, §17.4, §18.2 |
+| **M4b** "keep the advanced chain" was a comment | Accepted. `install(pq, send_counter, E, recv_chain: Option<PqRecvChain>)`, used by all four callers | §17.1, §17.2, §17.4 |
+| **M4c** what counts towards the re-key trigger | Accepted, with the reviewer's sentence made exact | §8.1, §17.4, §18.2 |
+| **M4d** fallback crate lacks deterministic encapsulation | Accepted. `hazmat` added to the fallback line with the reason | §2 |
+| **S1** "Protected" shown while classical messages still arrive | Accepted. New status `SendingProtected`; `Protected` only when classical messages are refused; test | §7.3, §16, §18.2 |
+| **S2** version-mismatch advice could hide a live pairing attack | Accepted. Three texts by what the device knows; a chat created protected treats a partner on version 1 as a warning; pictures screen shows its version | §11.1, §19 limit 4 |
+| **S3** deterministic outer nonce repeats after a state restore | Accepted, defence designed: a random 24-byte nonce per message in the slot header; chain step yields the key only. Layouts of `0x07` and `0x0A`, the window entries (32 bytes), sizes and vectors updated; two tests | §4.5, §4.6, §5.3, §5.4, §10, §15, §17, §18 |
+| **S4** ML-KEM wiping claims partly wrong | Accepted. Caller keeps seeds in `Zeroizing`, wraps the shared secret at once, keeps the `Hkdf` object inside one function | §2, §4.1 |
+| **S5** the old-app "too old" case is recoverable | Accepted. Stated, the app keeps such blobs retryable, test added | §7.1, §19 limit 6, §18.2 |
+| **S6** migration: the bitmap is not fully relative to the highest | Accepted. Stated, with the instruction not to "repair" it | §12.3 |
+| **S7** healing latency and visible re-key | Accepted as text; thresholds stay 50/60 by coordinator decision, trade-off written out | §8.1, §19 limit 3 and 5 |
+| **S8** state size underestimated | Accepted and recomputed for 32-byte window entries (the nonce is no longer stored): about 40 kB added, 70 to 80 kB in all, worst case | §12.4 |
+| Note 3: key confirmation in the `0x09` acceptance | **Not taken** (the reviewer marked it optional). The signature already covers the ciphertext, so only a signer can cause the silent failure, and a confirmation value would be one more secret-derived field on a pairing blob for no attacker it stops | §6 |
+| Note 4: forged capability flag | Accepted, one line | §19 limit 13 |
+| Note 9: `Replay` / `TooOld` before authentication | Accepted, stated | §9.2, §19 limit 15 |
+| Note 10: crate fact corrections (NEON unconditional, environment variables, RUSTSEC-2026-0074 patched in 0.0.8, portable path) | Accepted | §2 |
+| Note 11: `PROTOCOL.md` §12 and the counter flag | Accepted, exception sentence specified | §21 |
+| Note 13: rollback cost belongs in the release notes | Accepted | §12.2, §19 limit 12 |
+| Notes 1, 2, 5, 6, 7, 8, 12 | Confirmations; no change. Note 7's tighter bound for the number (a second preimage, not a collision) is not claimed: §11.3 keeps the conservative figure | |
