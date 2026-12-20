@@ -110,4 +110,16 @@ mod tests {
         // Everything more than 64 behind the new highest is gone.
         assert_eq!(accept(1_000, 1, 900).unwrap_err(), CoreError::TooOld);
     }
+
+    /// The 1.1.7 window, unchanged here, takes a counter with the
+    /// post-quantum capability flag (bit 62) as a larger counter: why an old
+    /// app reads a flagged message (PQ_LAYER.md §5.6, §7.1).
+    #[test]
+    fn an_old_window_accepts_a_flagged_counter() {
+        let flag = crate::formats::COUNTER_CAP_FLAG;
+        assert_eq!(accept(5, 0b11, flag | 6).unwrap(), (flag | 6, 1));
+        // Everything unflagged is then more than 63 behind.
+        assert_eq!(accept(flag | 6, 1, 4).unwrap_err(), CoreError::TooOld);
+        assert_eq!(accept(flag | 6, 1, flag | 5).unwrap(), (flag | 6, 0b11));
+    }
 }

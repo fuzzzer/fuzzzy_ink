@@ -417,6 +417,9 @@ pub fn checked_by(state: &ChatState) -> CheckedBy {
 
 #[cfg(test)]
 mod tests {
+    mod v3;
+    mod v4;
+
     mod safety_number {
         use crate::safety::{safety_number_for, DOMAIN, SAFETY_NUMBER_VERSION};
 

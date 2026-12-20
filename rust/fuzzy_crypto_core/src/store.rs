@@ -828,6 +828,8 @@ pub(crate) mod test_support {
 mod tests {
     use super::*;
 
+    mod pq;
+
     const STORE_KEY: [u8; 32] = [0x33; 32];
     const HISTORY_KEY: [u8; 32] = [0x55; 32];
     const LOCAL_CHAT_ID: &str = "6f1e9b2c-3d4a-4f5b-8c6d-7e8f9a0b1c2d";

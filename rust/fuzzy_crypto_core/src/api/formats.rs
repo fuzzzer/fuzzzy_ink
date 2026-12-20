@@ -382,6 +382,8 @@ fn read_up_to(file: &mut File, buffer: &mut [u8]) -> Result<usize, CoreError> {
 
 #[cfg(test)]
 mod tests {
+    mod pq;
+
     mod invitation_carries_pictures {
         use crate::api::formats::invitation_carries_pictures;
         use crate::error::CoreError;

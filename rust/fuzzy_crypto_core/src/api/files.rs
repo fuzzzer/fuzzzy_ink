@@ -415,6 +415,8 @@ fn run(
 
 #[cfg(test)]
 mod tests {
+    mod pq;
+
     use super::*;
 
     #[test]

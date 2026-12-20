@@ -714,3 +714,6 @@ pub(crate) fn emulating_1_1_7_sender() -> bool {
         false
     }
 }
+
+#[cfg(test)]
+pub(crate) mod tests;

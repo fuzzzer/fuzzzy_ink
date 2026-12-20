@@ -1299,6 +1299,8 @@ impl<'a> Reader<'a> {
 
 #[cfg(test)]
 mod tests {
+    mod pq;
+
     use super::*;
 
     const CHAT_ID: &str = "6f1e9b2c-3d4a-4f5b-8c6d-7e8f9a0b1c2d";

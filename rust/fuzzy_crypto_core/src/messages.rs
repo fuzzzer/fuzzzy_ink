@@ -140,6 +140,19 @@ pub(crate) fn encrypt_payload(
     content_type: ContentType,
     body: &[u8],
 ) -> Result<Sealed, CoreError> {
+    encrypt_payload_tweaked(state, content_type, body, &|_, _| {})
+}
+
+/// [`encrypt_payload`] with a hook that may rewrite the inner header and the
+/// slot just before the Olm step — production passes a no-op; tests use it to
+/// play a dishonest sender whose messages still authenticate under the real
+/// session and the real outer key.
+pub(crate) fn encrypt_payload_tweaked(
+    state: &mut ChatState,
+    content_type: ContentType,
+    body: &[u8],
+    tweak: &dyn Fn(&mut InnerHeader, Option<&mut PqSlot>),
+) -> Result<Sealed, CoreError> {
     // The chat must be connected; a pending invite has no session.
     let mut session = state.session()?.ok_or(CoreError::Internal)?;
     let peer_ed25519 = state.peer_ed25519.ok_or(CoreError::Internal)?;
@@ -217,6 +230,8 @@ pub(crate) fn encrypt_payload(
         ))
     };
 
+    let mut protected = protected;
+    tweak(&mut header, protected.as_mut().map(|(slot, _)| slot));
     // The body may be a file key: both copies of it are wiped once encrypted.
     let plaintext = Zeroizing::new(header.encode()?);
     header.body.zeroize();
@@ -323,6 +338,35 @@ pub(crate) fn is_for_chat_protected(
     pq::open_outer(&mk, &slot.nonce, aad, sealed)
         .map(|mut plaintext| plaintext.zeroize())
         .is_ok()
+}
+
+/// Test-only: an attacker who holds a copy of this device's state and follows
+/// only the outer layer of the messages it receives (PQ_LAYER.md §8.4): checks
+/// 3 to 6 of §9.2 on `state`, and on success the outer effects only — the
+/// chain advanced, an epoch its offer creates installed. No Olm step, no
+/// counter window. `true` when the outer layer opened.
+#[cfg(test)]
+pub(crate) fn spy_outer(state: &mut ChatState, blob: &[u8]) -> bool {
+    let Ok((message, aad)) = ProtectedMessage::decode(blob) else {
+        return false;
+    };
+    let Ok(Ok(mut pq)) = state.pq().map(PqState::try_clone_zeroizing) else {
+        return false;
+    };
+    let Ok((mut chain, installing)) = locate_chain(state, &mut pq, &message.slot) else {
+        return false;
+    };
+    let Ok(mk) = pq::recv_slot(chain.get(&mut pq), message.slot.n) else {
+        return false;
+    };
+    if pq::open_outer(&mk, &message.slot.nonce, &aad, &message.sealed).is_err() {
+        return false;
+    }
+    if let (ChainRef::Installing(chain), Some(epoch)) = (chain, installing) {
+        pq.install(state.send_counter, epoch, Some(*chain));
+    }
+    state.pq = Some(pq);
+    true
 }
 
 /// Where the receiving chain of a protected message lives during a receive:
