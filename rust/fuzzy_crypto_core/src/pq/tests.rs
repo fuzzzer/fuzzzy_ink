@@ -1541,3 +1541,131 @@ mod compat {
         );
     }
 }
+
+/// Measurements for the receipt: run with
+/// `cargo test --release --locked pq::tests::measure -- --ignored --nocapture`.
+mod measure {
+    use std::time::Instant;
+
+    use super::*;
+    use crate::formats::{decode_text, encode_text};
+    use crate::pq::{kem_decaps, kem_ek, kem_encaps};
+
+    fn median_micros(runs: usize, mut f: impl FnMut()) -> f64 {
+        let mut times: Vec<f64> = (0..runs)
+            .map(|_| {
+                let start = Instant::now();
+                f();
+                start.elapsed().as_secs_f64() * 1e6
+            })
+            .collect();
+        times.sort_by(f64::total_cmp);
+        times[runs / 2]
+    }
+
+    fn size(label: &str, blob: &[u8]) {
+        let text = encode_text(blob);
+        println!(
+            "size {label}: {} bytes, {} characters as Fuzz/ text",
+            blob.len(),
+            text.len()
+        );
+    }
+
+    #[test]
+    #[ignore = "measurement, run on --release"]
+    fn sizes_and_timings() {
+        let seed = crate::pq::new_seed().unwrap();
+        let ek = kem_ek(&seed).unwrap();
+        let (ct, _) = kem_encaps(&ek).unwrap();
+        println!(
+            "keygen (seed -> ek): {:.1} us",
+            median_micros(200, || {
+                kem_ek(&seed).unwrap();
+            })
+        );
+        println!(
+            "encaps (validate + encapsulate): {:.1} us",
+            median_micros(200, || {
+                kem_encaps(&ek).unwrap();
+            })
+        );
+        println!(
+            "decaps (keygen from seed + decapsulate): {:.1} us",
+            median_micros(200, || {
+                kem_decaps(&seed, &ct).unwrap();
+            })
+        );
+
+        let (mut a, mut b) = born_pair(CHAT_X);
+        exchange(&mut b, &mut a, "warm up");
+        let protected_send = median_micros(200, || {
+            let blob = send(&mut a, "hello");
+            recv(&mut b, &blob).unwrap();
+        });
+        println!("protected message, encrypt + decrypt (in memory): {protected_send:.1} us");
+        let (mut c, mut d) = as_old(|| classical_pair(CHAT_Y));
+        let classical = median_micros(200, || {
+            let blob = as_old(|| send(&mut c, "hello"));
+            recv(&mut d, &blob).unwrap();
+        });
+        println!("classical message, encrypt + decrypt (in memory): {classical:.1} us");
+
+        // Sizes, the 5-byte text "hello" B->A unless named.
+        let (mut a, invitation) = crate::pairing::create_invitation(CHAT_X).unwrap();
+        size("invitation 0x08", &decode_text(&invitation).unwrap());
+        let mut b = connect(&mut a, &invitation, CHAT_X);
+        size(
+            "acceptance 0x09 (real pre-key message)",
+            b.last_acceptance.as_ref().unwrap(),
+        );
+        size(
+            "protected message, B->A first (pre-key)",
+            &exchange(&mut b, &mut a, "hello"),
+        );
+        size(
+            "protected message, A->B (reveal)",
+            &exchange(&mut a, &mut b, "hello"),
+        );
+        size(
+            "protected message, B->A",
+            &exchange(&mut b, &mut a, "hello"),
+        );
+        a.pq_mut().unwrap().since_epoch = crate::pq::PQ_REKEY_AFTER_INVITER;
+        size(
+            "protected message carrying a re-key offer (A->B)",
+            &exchange(&mut a, &mut b, "hello"),
+        );
+        size(
+            "protected message carrying an answer (B->A)",
+            &exchange(&mut b, &mut a, "hello"),
+        );
+        let setup = crate::files::ChatFileSetup::random().unwrap();
+        let (_, header) = crate::files::wrap_file_key(&mut b, "report.pdf", &setup).unwrap();
+        size(
+            "protected file header 0x0A, B->A (answer pending: ciphertext attached)",
+            &header.encode().unwrap(),
+        );
+        exchange(&mut a, &mut b, "a in the new epoch");
+        let (_, header) = crate::files::wrap_file_key(&mut b, "report.pdf", &setup).unwrap();
+        size(
+            "protected file header 0x0A, B->A (no ciphertext)",
+            &header.encode().unwrap(),
+        );
+        let (mut c, mut d) = classical_pair(CHAT_Y);
+        size(
+            "classical message, flagged, inner version 2 (A->B)",
+            &exchange(&mut c, &mut d, "hello"),
+        );
+        size(
+            "classical message carrying the upgrade offer (B->A)",
+            &exchange(&mut d, &mut c, "hello"),
+        );
+        size(
+            "protected message carrying the upgrade answer (A->B)",
+            &exchange(&mut c, &mut d, "hello"),
+        );
+        let state_len = body(&a).len();
+        println!("state body, A after one re-key: {state_len} bytes");
+    }
+}
