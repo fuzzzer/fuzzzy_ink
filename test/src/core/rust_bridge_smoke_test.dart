@@ -381,15 +381,17 @@ void main() {
       final onA = await a.safetyNumber(chatId: _chatId);
       final onB = await b.safetyNumber(chatId: _chatId);
       expect(onA, onB);
-      // Every number carries the version of its computation.
-      expect(onA.version, 1);
+      // Every number carries the version of its computation: 3 for a chat
+      // created protected (post-quantum layer).
+      expect(onA.version, 3);
       expect(onA.digits, matches(RegExp(r'^\d{5}( \d{5}){11}$')));
       expect(onA.digits.replaceAll(' ', ''), hasLength(60));
 
-      // The pictures (version 2): the inviter has them at once, the
-      // accepter after the inviter's first message; then the same 4.
+      // The pictures (version 4 for a chat created protected): the inviter
+      // has them at once, the accepter after the inviter's first message;
+      // then the same 4.
       final picturesA = await a.safetyPictures(chatId: _chatId);
-      expect(picturesA.version, 2);
+      expect(picturesA.version, 4);
       expect(picturesA.status, SafetyPicturesStatus.ready);
       expect(picturesA.indices, hasLength(4));
       final waiting = await b.safetyPictures(chatId: _chatId);
@@ -403,10 +405,18 @@ void main() {
       expect(picturesB.indices, picturesA.indices);
 
       expect(await a.isVerified(chatId: _chatId), isFalse);
-      await a.markVerified(chatId: _chatId, verified: true);
+      await a.markVerified(
+        chatId: _chatId,
+        verified: true,
+        version: onA.version,
+      );
       expect(await a.isVerified(chatId: _chatId), isTrue);
       expect(await b.isVerified(chatId: _chatId), isFalse);
-      await a.markVerified(chatId: _chatId, verified: false);
+      await a.markVerified(
+        chatId: _chatId,
+        verified: false,
+        version: onA.version,
+      );
       expect(await a.isVerified(chatId: _chatId), isFalse);
     });
   });

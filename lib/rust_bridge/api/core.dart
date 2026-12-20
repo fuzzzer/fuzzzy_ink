@@ -9,6 +9,7 @@ import 'files.dart';
 import 'formats.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'pairing.dart';
+import 'pq.dart';
 import 'safety.dart';
 
 // These functions are ignored because they are not marked as `pub`: `open_with`, `opened_mut`, `opened`
@@ -176,10 +177,16 @@ abstract class CryptoCore implements RustOpaqueInterface {
   Future<Uint8List> keepReceivedFile(
       {required String chatId, required FileTicket ticket});
 
-  /// Persists whether the user compared the safety number with the peer. The
-  /// flag is on disk before this returns; a chat that is not paired yet is
+  /// Persists whether the user compared the safety number with the peer.
+  /// `version` is the `SafetyNumber.version` the screen showed when the user
+  /// tapped (never a freshly fetched one): a check on version 3 digits also
+  /// records the quantum check, one on version 1 digits never does
+  /// (PQ_LAYER.md §12.1). A version the chat does not have is `Internal`
+  /// (version 1 is refused for a chat created protected). The flag is on
+  /// disk before this returns; a chat that is not paired yet is
   /// `UnknownChat`.
-  Future<void> markVerified({required String chatId, required bool verified});
+  Future<void> markVerified(
+      {required String chatId, required bool verified, required int version});
 
   /// "Same pictures": marks the chat checked by the pictures, which only
   /// works while this phone's pictures are `Ready` (`Internal` otherwise —
@@ -218,6 +225,10 @@ abstract class CryptoCore implements RustOpaqueInterface {
   /// (`StoreLocked` otherwise).
   Future<Peek> peekPasted(
       {required String text, required List<String> chatIds});
+
+  /// The chat's post-quantum status. `UnknownChat` for a chat the store does
+  /// not know. Read-only: nothing is written.
+  Future<PqStatus> pqStatus({required String chatId});
 
   /// Step one of receiving the chat-mode container at `input` on `chat_id`:
   /// reads the header (a header-only or truncated container is `Corrupt`

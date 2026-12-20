@@ -23,8 +23,10 @@ use zeroize::{ZeroizeOnDrop, Zeroizing};
 
 use crate::error::CoreError;
 use crate::formats::{Argon2Params, LocalSeal, WrappedStoreKey, WRAPPED_STORE_KEY_CT_LEN};
+use crate::formats::{COUNTER_CAP_FLAG, COUNTER_SEQ_MASK};
 use crate::master::RECOVERY_LOCK_AAD;
-use crate::state::{serialize_exact, ChatState, STATE_FORMAT_VERSION};
+use crate::pq::PqState;
+use crate::state::{serialize_exact, ChatState, LEGACY_STATE_FORMAT_VERSION, STATE_FORMAT_VERSION};
 
 /// Directory under the app's support dir that holds every `<chat_id>.state`.
 pub const STORE_SUBDIR: &str = "fuzzy_crypto_store";
@@ -345,14 +347,47 @@ fn open_state(store_key: &[u8; 32], chat_id: &str, file: &[u8]) -> Result<ChatSt
         &chat_aad(STATE_AAD_PREFIX, chat_id),
         &sealed.ciphertext,
     )?);
-    let state: ChatState = serde_json::from_slice(&body).map_err(|_| CoreError::Corrupt)?;
-    if state.format_version != STATE_FORMAT_VERSION {
-        return Err(CoreError::UnsupportedFormat);
+    let mut state: ChatState = serde_json::from_slice(&body).map_err(|_| CoreError::Corrupt)?;
+    match state.format_version {
+        LEGACY_STATE_FORMAT_VERSION => migrate_legacy_state(&mut state)?,
+        STATE_FORMAT_VERSION => {
+            let has_session = state.session.is_some();
+            state.pq()?.check(state.role, has_session)?;
+        }
+        _ => return Err(CoreError::UnsupportedFormat),
     }
     if state.chat_id != chat_id {
         return Err(CoreError::Corrupt);
     }
     Ok(state)
+}
+
+/// The in-memory migration of a version 1 body (PQ_LAYER.md §12.3): an empty
+/// post-quantum state, and the capability flag an old build stored in
+/// `recv_highest` (it accepted a flagged counter as a larger one) removed and
+/// remembered as `peer_capable`. The bitmap is kept unchanged on purpose: the
+/// messages the old build refused as too old become readable again (§7.1).
+/// A pure function of the bytes on disk; written back only with the chat's
+/// next mutation, by the normal atomic write.
+fn migrate_legacy_state(state: &mut ChatState) -> Result<(), CoreError> {
+    if state.pq.is_some() {
+        // No build ever wrote a version 1 body with the post-quantum state.
+        return Err(CoreError::Corrupt);
+    }
+    let mut pq = PqState::default();
+    if state.send_counter & !COUNTER_SEQ_MASK != 0 {
+        return Err(CoreError::Corrupt);
+    }
+    if state.recv_highest & COUNTER_CAP_FLAG != 0 {
+        state.recv_highest &= COUNTER_SEQ_MASK;
+        pq.peer_capable = true;
+    }
+    if state.recv_highest >> 63 != 0 {
+        return Err(CoreError::Corrupt);
+    }
+    state.pq = Some(pq);
+    state.format_version = STATE_FORMAT_VERSION;
+    Ok(())
 }
 
 /// Creates the temp file, `0o600` on unix so the sealed state is never group- or

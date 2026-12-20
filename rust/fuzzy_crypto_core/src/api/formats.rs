@@ -8,8 +8,9 @@ use crate::api::core::CryptoCore;
 use crate::error::CoreError;
 use crate::files;
 use crate::formats::{
-    self, decode_envelope, decode_text, Acceptance, BlobKind, FileKeyMode, Invitation, Message,
-    OlmType, PasswordSealed, ENVELOPE_LEN, MAGIC, TEXT_PREFIX,
+    self, decode_envelope, decode_text, Acceptance, BlobKind, FileHeader, FileKeyMode, Invitation,
+    Message, OlmType, PasswordSealed, PqSlot, ProtectedMessage, ENVELOPE_LEN, MAGIC,
+    PQ_INVITATION_TYPE, PROTECTED_FILE_TYPE, TEXT_PREFIX,
 };
 use crate::messages;
 use crate::store::validate_chat_id;
@@ -35,7 +36,7 @@ pub fn blob_type_of(text: String) -> BlobType {
     match formats::decode_pasted(&text) {
         Ok((BlobKind::Invitation, _)) => BlobType::Invitation,
         Ok((BlobKind::Acceptance, _)) => BlobType::Acceptance,
-        Ok((BlobKind::Message, _)) => BlobType::Message,
+        Ok((BlobKind::Message | BlobKind::ProtectedMessage, _)) => BlobType::Message,
         Ok((BlobKind::FileContainer, _)) => BlobType::File,
         Ok((BlobKind::PasswordSealed, _)) => BlobType::PasswordSealed,
         Ok((BlobKind::WrappedStoreKey | BlobKind::RecoveryBox | BlobKind::LocalSeal, _))
@@ -71,6 +72,46 @@ pub fn invitation_carries_pictures(text: String) -> Result<bool, CoreError> {
     match kind {
         BlobKind::Invitation => Ok(Invitation::decode(&blob)?.pictures_commit.is_some()),
         _ => Err(CoreError::UnsupportedFormat),
+    }
+}
+
+/// Whether a pasted invitation is the post-quantum `0x08` one (`true`) or a
+/// classical `0x01` / `0x06` (`false`, made by an older app: the chat pairs
+/// classically and upgrades later). Anything that is not an invitation is
+/// `UnsupportedFormat`. Reads the type byte only; no key is touched
+/// (PQ_LAYER.md §16).
+#[frb(sync)]
+pub fn invitation_is_protected(text: String) -> Result<bool, CoreError> {
+    let (kind, blob) = formats::decode_pasted(&text)?;
+    match kind {
+        BlobKind::Invitation => Ok(blob.get(ENVELOPE_LEN - 1) == Some(&PQ_INVITATION_TYPE)),
+        _ => Err(CoreError::UnsupportedFormat),
+    }
+}
+
+/// Whether a pasted message is protected (`0x07`, `true`) or classical
+/// (`0x03`, `false`). Anything else is `UnsupportedFormat`. Reads the type
+/// byte only (PQ_LAYER.md §16).
+#[frb(sync)]
+pub fn blob_is_protected(text: String) -> Result<bool, CoreError> {
+    match formats::decode_pasted(&text)?.0 {
+        BlobKind::ProtectedMessage => Ok(true),
+        BlobKind::Message => Ok(false),
+        _ => Err(CoreError::UnsupportedFormat),
+    }
+}
+
+/// Whether the container at `input` is the protected `0x0A` (`true`) or a
+/// `0x04` (`false`). Reads the first 6 bytes; an unreadable file is `Io`,
+/// anything that is not a container `UnsupportedFormat` (PQ_LAYER.md §16).
+pub fn file_is_protected(input: String) -> Result<bool, CoreError> {
+    let mut file = File::open(&input).map_err(|_| CoreError::Io)?;
+    let mut head = [0u8; ENVELOPE_LEN];
+    let head_len = read_up_to(&mut file, &mut head)?;
+    match decode_envelope(&head[..head_len]) {
+        Ok((BlobKind::FileContainer, _)) => Ok(head[ENVELOPE_LEN - 1] == PROTECTED_FILE_TYPE),
+        Ok(_) => Err(CoreError::UnsupportedFormat),
+        Err(error) => Err(error),
     }
 }
 
@@ -200,6 +241,19 @@ impl CryptoCore {
                 },
                 Err(_) => Peek::of(PeekKind::Damaged),
             },
+            BlobKind::ProtectedMessage => match ProtectedMessage::decode(&blob) {
+                Ok((message, aad)) => Peek {
+                    kind: PeekKind::Message,
+                    chat_id: self.chat_of_protected(
+                        &message.slot,
+                        &aad,
+                        &message.sealed,
+                        &chat_ids,
+                    )?,
+                    is_text_file: false,
+                },
+                Err(_) => Peek::of(PeekKind::Damaged),
+            },
             // Containers are files, never text (§2); the storage kinds were
             // refused above.
             _ => Peek::of(PeekKind::Damaged),
@@ -240,6 +294,18 @@ impl CryptoCore {
                     chat_id: self.chat_of(olm_type, &olm_body, &chat_ids)?,
                     is_text_file: false,
                 },
+                FileKeyMode::Protected {
+                    ref slot,
+                    ref sealed,
+                } => {
+                    let aad =
+                        FileHeader::protected_aad(header.chunk_size, &header.nonce_prefix, slot)?;
+                    Peek {
+                        kind: PeekKind::ChatFile,
+                        chat_id: self.chat_of_protected(slot, &aad, sealed, &chat_ids)?,
+                        is_text_file: false,
+                    }
+                }
             });
         }
 
@@ -269,6 +335,29 @@ impl CryptoCore {
             }
             if let Ok(true) = store.with_state(chat_id, |state| {
                 messages::is_for_chat(state, olm_type, olm_body)
+            }) {
+                return Ok(Some(chat_id.clone()));
+            }
+        }
+        Ok(None)
+    }
+
+    /// The first of `chat_ids` in which this protected message's outer layer
+    /// opens, read-only (PQ_LAYER.md §9.6).
+    fn chat_of_protected(
+        &mut self,
+        slot: &PqSlot,
+        aad: &[u8],
+        sealed: &[u8],
+        chat_ids: &[String],
+    ) -> Result<Option<String>, CoreError> {
+        let store = self.opened_mut()?;
+        for chat_id in chat_ids {
+            if validate_chat_id(chat_id).is_err() {
+                continue;
+            }
+            if let Ok(true) = store.with_state(chat_id, |state| {
+                messages::is_for_chat_protected(state, slot, aad, sealed)
             }) {
                 return Ok(Some(chat_id.clone()));
             }
@@ -332,6 +421,7 @@ mod tests {
                 chat_id: CHAT_ID.to_string(),
                 b_curve25519: [0x55; 32],
                 b_ed25519: [0x66; 32],
+                kem_ct: None,
                 prekey_msg: vec![0xA1; 5],
                 signature: [0x77; 64],
             }
@@ -392,7 +482,7 @@ mod tests {
             "Fuzz/RlVaWgEgsLGys7S1tre4ubq7vL2-v8DBwsPExcbH3d3d3d3d3d3d3d3d3d3d3d0", // 0x20
             "Fuzz/RlVaWgIDAA",   // version 0x02
             "Fuzz/RlVaeAEDAA",   // magic FUZx
-            "Fuzz/RlVaWgEHAA",   // type 0x07
+            "Fuzz/RlVaWgELAA",   // type 0x0b (unknown to this build)
             "Fuzz/RlVaWgEDAA==", // padding
             "Fuzz/",
             "Fuzz/RlVa",     // 3 bytes, no full envelope
@@ -553,10 +643,13 @@ mod peek_tests {
         );
         assert_eq!(a.core.decrypt_text(CHAT_Y.into(), from_c).unwrap(), "c1");
 
-        // Already opened: still routed to its chat, so Open can say where it is.
+        // Already opened: a protected message's outer key is gone and its
+        // header names no chat, so the core cannot attribute it (PQ_LAYER.md
+        // §9.6); the app finds the text in its own rows to say "Already
+        // opened". (A classical message still routes: `messages::is_for_chat`.)
         assert_eq!(
             a.peek(&from_b, &[CHAT_Y, CHAT_X]),
-            routed(PeekKind::Message, Some(CHAT_X))
+            routed(PeekKind::Message, None)
         );
         assert_eq!(
             a.core.decrypt_text(CHAT_X.into(), from_b),
@@ -642,7 +735,8 @@ mod peek_tests {
         };
         for (text, kind) in [
             (blob(0x02, 0x03, &[1, 2]), PeekKind::NewerVersion),
-            (blob(0x01, 0x07, &[1, 2]), PeekKind::NewerVersion),
+            (blob(0x01, 0x0b, &[1, 2]), PeekKind::NewerVersion),
+            (blob(0x01, 0x07, &[1, 2]), PeekKind::Damaged),
             (blob(0x01, 0x10, &[0; 97]), PeekKind::Damaged),
             (blob(0x01, 0x20, &[0; 40]), PeekKind::Damaged),
             (blob(0x01, 0x04, &[0; 40]), PeekKind::Damaged),
@@ -664,6 +758,7 @@ mod peek_tests {
             a_ed25519: [2; 32],
             a_one_time_key: [3; 32],
             pictures_commit: None,
+            kem_ek: None,
             signature: [4; 64],
         };
         assert_eq!(

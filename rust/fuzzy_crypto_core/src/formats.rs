@@ -38,6 +38,30 @@ pub const WRAPPED_STORE_KEY_CT_LEN: usize = 48;
 /// re-signing, and an older build answers `NewerVersion` for it (§12).
 pub const COMMITTED_INVITATION_TYPE: u8 = 0x06;
 
+/// Type byte of a protected message (PQ_LAYER.md §5.3): an Olm message under
+/// the post-quantum outer AEAD. Its own kind, [`BlobKind::ProtectedMessage`].
+pub const PROTECTED_MESSAGE_TYPE: u8 = 0x07;
+/// Type byte of the post-quantum invitation (PQ_LAYER.md §5.1): the `0x06`
+/// fields plus an ML-KEM-768 encapsulation key. Decodes as
+/// [`BlobKind::Invitation`]; its own signing domain like `0x06`.
+pub const PQ_INVITATION_TYPE: u8 = 0x08;
+/// Type byte of the post-quantum acceptance (PQ_LAYER.md §5.2): the `0x02`
+/// fields plus the ML-KEM-768 ciphertext. Decodes as [`BlobKind::Acceptance`].
+pub const PQ_ACCEPTANCE_TYPE: u8 = 0x09;
+/// Type byte of the protected file container (PQ_LAYER.md §5.4). Decodes as
+/// [`BlobKind::FileContainer`] with [`FileKeyMode::Protected`].
+pub const PROTECTED_FILE_TYPE: u8 = 0x0A;
+/// ML-KEM-768 encapsulation key length (FIPS 203).
+pub const KEM_EK_LEN: usize = 1184;
+/// ML-KEM-768 ciphertext length (FIPS 203).
+pub const KEM_CT_LEN: usize = 1088;
+/// The random outer nonce of every slot header (PQ_LAYER.md §4.6).
+pub const PQ_NONCE_LEN: usize = 24;
+/// Slot-header flag: an ML-KEM ciphertext follows the index.
+const SLOT_FLAG_KEM_CT: u8 = 0x01;
+/// Smallest outer `sealed` field: one Olm type byte, one body byte, the tag.
+const MIN_SEALED_LEN: usize = 18;
+
 /// The type byte of the outer envelope.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -47,6 +71,8 @@ pub enum BlobKind {
     Message = 0x03,
     FileContainer = 0x04,
     PasswordSealed = 0x05,
+    /// A protected message `0x07` (PQ_LAYER.md §5.3).
+    ProtectedMessage = 0x07,
     /// Secure storage only — never valid on the wire.
     WrappedStoreKey = 0x10,
     /// Secure storage only — a key sealed to the recovery lock.
@@ -58,10 +84,11 @@ pub enum BlobKind {
 impl BlobKind {
     fn from_byte(byte: u8) -> Result<Self, CoreError> {
         match byte {
-            0x01 | COMMITTED_INVITATION_TYPE => Ok(Self::Invitation),
-            0x02 => Ok(Self::Acceptance),
+            0x01 | COMMITTED_INVITATION_TYPE | PQ_INVITATION_TYPE => Ok(Self::Invitation),
+            0x02 | PQ_ACCEPTANCE_TYPE => Ok(Self::Acceptance),
             0x03 => Ok(Self::Message),
-            0x04 => Ok(Self::FileContainer),
+            PROTECTED_MESSAGE_TYPE => Ok(Self::ProtectedMessage),
+            0x04 | PROTECTED_FILE_TYPE => Ok(Self::FileContainer),
             0x05 => Ok(Self::PasswordSealed),
             0x10 => Ok(Self::WrappedStoreKey),
             0x11 => Ok(Self::RecoveryBox),
@@ -215,8 +242,10 @@ pub fn decode_pasted(text: &str) -> Result<(BlobKind, Vec<u8>), CoreError> {
 // ---------------------------------------------------------------------------
 
 /// `chat_id_len u8 · chat_id · a_curve25519 32 · a_ed25519 32 · a_one_time_key 32 ·
-/// [pictures_commit 32] · sig 64` — type `0x01` without the commitment, type
-/// [`COMMITTED_INVITATION_TYPE`] (`0x06`) with it.
+/// [kem_ek 1184] · [pictures_commit 32] · sig 64` — type `0x01` without the
+/// commitment, type [`COMMITTED_INVITATION_TYPE`] (`0x06`) with it, type
+/// [`PQ_INVITATION_TYPE`] (`0x08`) with the encapsulation key and the version 4
+/// commitment (PQ_LAYER.md §5.1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Invitation {
     pub chat_id: String,
@@ -226,22 +255,42 @@ pub struct Invitation {
     /// `SHA-256("FUZZZYINK_PICTURES_COMMIT" ‖ 0x00 ‖ r)` of the inviter's
     /// pictures secret (PROTOCOL.md §5.2); `None` in a plain `0x01` invitation.
     pub pictures_commit: Option<[u8; 32]>,
+    /// A's ML-KEM-768 encapsulation key ([`KEM_EK_LEN`] bytes) in a `0x08`
+    /// invitation; `None` in `0x01` / `0x06`. Checked with
+    /// `validate_public_key` by the accepter, not here (no crypto in formats).
+    pub kem_ek: Option<Vec<u8>>,
     /// Ed25519(A) over [`Invitation::to_be_signed`].
     pub signature: [u8; SIGNATURE_LEN],
 }
 
 impl Invitation {
+    /// The envelope type byte this invitation is written with.
+    pub fn type_byte(&self) -> Result<u8, CoreError> {
+        match (&self.kem_ek, &self.pictures_commit) {
+            (Some(_), Some(_)) => Ok(PQ_INVITATION_TYPE),
+            (Some(_), None) => Err(CoreError::Corrupt),
+            (None, Some(_)) => Ok(COMMITTED_INVITATION_TYPE),
+            (None, None) => Ok(BlobKind::Invitation as u8),
+        }
+    }
+
     /// Everything the signature covers: the envelope and every field before `sig`.
     pub fn to_be_signed(&self) -> Result<Vec<u8>, CoreError> {
-        let type_byte = match self.pictures_commit {
-            Some(_) => COMMITTED_INVITATION_TYPE,
-            None => BlobKind::Invitation as u8,
-        };
-        let mut out = begin_blob_type(type_byte, 1 + self.chat_id.len() + 128 + SIGNATURE_LEN);
+        let type_byte = self.type_byte()?;
+        let mut out = begin_blob_type(
+            type_byte,
+            1 + self.chat_id.len() + 128 + KEM_EK_LEN + SIGNATURE_LEN,
+        );
         write_chat_id(&mut out, &self.chat_id)?;
         out.extend_from_slice(&self.a_curve25519);
         out.extend_from_slice(&self.a_ed25519);
         out.extend_from_slice(&self.a_one_time_key);
+        if let Some(kem_ek) = &self.kem_ek {
+            if kem_ek.len() != KEM_EK_LEN {
+                return Err(CoreError::Corrupt);
+            }
+            out.extend_from_slice(kem_ek);
+        }
         if let Some(commit) = &self.pictures_commit {
             out.extend_from_slice(commit);
         }
@@ -257,11 +306,18 @@ impl Invitation {
     pub fn decode(blob: &[u8]) -> Result<Self, CoreError> {
         let mut reader = Reader::new(expect_kind(blob, BlobKind::Invitation)?);
         // `expect_kind` passed, so the envelope (and its type byte) is there.
-        let committed = blob.get(ENVELOPE_LEN - 1) == Some(&COMMITTED_INVITATION_TYPE);
+        let type_byte = blob.get(ENVELOPE_LEN - 1).copied();
+        let protected = type_byte == Some(PQ_INVITATION_TYPE);
+        let committed = protected || type_byte == Some(COMMITTED_INVITATION_TYPE);
         let chat_id = reader.chat_id()?;
         let a_curve25519 = reader.array()?;
         let a_ed25519 = reader.array()?;
         let a_one_time_key = reader.array()?;
+        let kem_ek = if protected {
+            Some(reader.take(KEM_EK_LEN)?.to_vec())
+        } else {
+            None
+        };
         let pictures_commit = if committed {
             Some(reader.array()?)
         } else {
@@ -273,6 +329,7 @@ impl Invitation {
             a_ed25519,
             a_one_time_key,
             pictures_commit,
+            kem_ek,
             signature: reader.array()?,
         };
         reader.finish()?;
@@ -284,12 +341,17 @@ impl Invitation {
 // Acceptance 0x02
 // ---------------------------------------------------------------------------
 
-/// `chat_id_len u8 · chat_id · b_curve25519 32 · b_ed25519 32 · prekey_len u16 · prekey_msg · sig 64`.
+/// `chat_id_len u8 · chat_id · b_curve25519 32 · b_ed25519 32 · [kem_ct 1088] ·
+/// prekey_len u16 · prekey_msg · sig 64` — type `0x02`, or [`PQ_ACCEPTANCE_TYPE`]
+/// (`0x09`) with the ML-KEM ciphertext (PQ_LAYER.md §5.2).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Acceptance {
     pub chat_id: String,
     pub b_curve25519: [u8; 32],
     pub b_ed25519: [u8; 32],
+    /// The ML-KEM-768 ciphertext ([`KEM_CT_LEN`] bytes) of a `0x09`
+    /// acceptance; `None` in a `0x02` one.
+    pub kem_ct: Option<Vec<u8>>,
     /// `PreKeyMessage::to_bytes()`, 1..=65535 bytes.
     pub prekey_msg: Vec<u8>,
     /// Ed25519(B) over [`Acceptance::to_be_signed`].
@@ -297,15 +359,29 @@ pub struct Acceptance {
 }
 
 impl Acceptance {
+    /// The envelope type byte this acceptance is written with.
+    pub fn type_byte(&self) -> u8 {
+        match self.kem_ct {
+            Some(_) => PQ_ACCEPTANCE_TYPE,
+            None => BlobKind::Acceptance as u8,
+        }
+    }
+
     /// Everything the signature covers: the envelope and every field before `sig`.
     pub fn to_be_signed(&self) -> Result<Vec<u8>, CoreError> {
-        let mut out = begin_blob(
-            BlobKind::Acceptance,
-            1 + self.chat_id.len() + 64 + 2 + self.prekey_msg.len() + SIGNATURE_LEN,
+        let mut out = begin_blob_type(
+            self.type_byte(),
+            1 + self.chat_id.len() + 64 + KEM_CT_LEN + 2 + self.prekey_msg.len() + SIGNATURE_LEN,
         );
         write_chat_id(&mut out, &self.chat_id)?;
         out.extend_from_slice(&self.b_curve25519);
         out.extend_from_slice(&self.b_ed25519);
+        if let Some(kem_ct) = &self.kem_ct {
+            if kem_ct.len() != KEM_CT_LEN {
+                return Err(CoreError::Corrupt);
+            }
+            out.extend_from_slice(kem_ct);
+        }
         write_u16_prefixed(&mut out, &self.prekey_msg)?;
         Ok(out)
     }
@@ -318,10 +394,16 @@ impl Acceptance {
 
     pub fn decode(blob: &[u8]) -> Result<Self, CoreError> {
         let mut reader = Reader::new(expect_kind(blob, BlobKind::Acceptance)?);
+        let protected = blob.get(ENVELOPE_LEN - 1) == Some(&PQ_ACCEPTANCE_TYPE);
         let acceptance = Self {
             chat_id: reader.chat_id()?,
             b_curve25519: reader.array()?,
             b_ed25519: reader.array()?,
+            kem_ct: if protected {
+                Some(reader.take(KEM_CT_LEN)?.to_vec())
+            } else {
+                None
+            },
             prekey_msg: reader.u16_prefixed()?,
             signature: reader.array()?,
         };
@@ -359,6 +441,112 @@ impl Message {
             olm_type: OlmType::from_byte(reader.u8()?)?,
             olm_body: reader.rest_non_empty()?,
         })
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The post-quantum slot header and the protected message 0x07
+// ---------------------------------------------------------------------------
+
+/// `flags u8 · epoch u32 · n u32 · nonce 24 · [kem_ct 1088]` — the slot header
+/// shared by the protected message and the protected file container
+/// (PQ_LAYER.md §5.3, §5.4). Bit 0 of `flags` says a ciphertext follows; every
+/// other bit must be 0; `epoch` 0 is `Corrupt`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PqSlot {
+    pub epoch: u32,
+    pub n: u32,
+    pub nonce: [u8; PQ_NONCE_LEN],
+    /// The answer that created `epoch` ([`KEM_CT_LEN`] bytes), when attached.
+    pub kem_ct: Option<Vec<u8>>,
+}
+
+impl PqSlot {
+    fn write(&self, out: &mut Vec<u8>) -> Result<(), CoreError> {
+        if self.epoch == 0 {
+            return Err(CoreError::Corrupt);
+        }
+        out.push(if self.kem_ct.is_some() {
+            SLOT_FLAG_KEM_CT
+        } else {
+            0
+        });
+        out.extend_from_slice(&self.epoch.to_be_bytes());
+        out.extend_from_slice(&self.n.to_be_bytes());
+        out.extend_from_slice(&self.nonce);
+        if let Some(kem_ct) = &self.kem_ct {
+            if kem_ct.len() != KEM_CT_LEN {
+                return Err(CoreError::Corrupt);
+            }
+            out.extend_from_slice(kem_ct);
+        }
+        Ok(())
+    }
+
+    fn read(reader: &mut Reader<'_>) -> Result<Self, CoreError> {
+        let flags = reader.u8()?;
+        if flags & !SLOT_FLAG_KEM_CT != 0 {
+            return Err(CoreError::Corrupt);
+        }
+        let epoch = reader.u32_be()?;
+        if epoch == 0 {
+            return Err(CoreError::Corrupt);
+        }
+        let n = reader.u32_be()?;
+        let nonce = reader.array()?;
+        let kem_ct = if flags & SLOT_FLAG_KEM_CT != 0 {
+            Some(reader.take(KEM_CT_LEN)?.to_vec())
+        } else {
+            None
+        };
+        Ok(Self {
+            epoch,
+            n,
+            nonce,
+            kem_ct,
+        })
+    }
+
+    /// Encoded length: 33, or 1121 with a ciphertext.
+    pub fn encoded_len(&self) -> usize {
+        1 + 4 + 4 + PQ_NONCE_LEN + self.kem_ct.as_ref().map_or(0, |_| KEM_CT_LEN)
+    }
+}
+
+/// `slot header · sealed` — a protected message `0x07`. `sealed` is the outer
+/// AEAD of `olm_type ‖ olm_body` with AAD = the bytes before it ([`Self::aad`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProtectedMessage {
+    pub slot: PqSlot,
+    /// XChaCha20-Poly1305 ciphertext and tag, at least 18 bytes.
+    pub sealed: Vec<u8>,
+}
+
+impl ProtectedMessage {
+    /// The outer AAD: every byte from the envelope through the slot header.
+    pub fn aad_for(slot: &PqSlot) -> Result<Vec<u8>, CoreError> {
+        let mut out = begin_blob_type(PROTECTED_MESSAGE_TYPE, slot.encoded_len());
+        slot.write(&mut out)?;
+        Ok(out)
+    }
+
+    pub fn encode(&self) -> Result<Vec<u8>, CoreError> {
+        if self.sealed.len() < MIN_SEALED_LEN {
+            return Err(CoreError::Corrupt);
+        }
+        let mut out = Self::aad_for(&self.slot)?;
+        out.extend_from_slice(&self.sealed);
+        Ok(out)
+    }
+
+    /// Decodes a `0x07` blob; returns it with the exact AAD bytes it carried.
+    pub fn decode(blob: &[u8]) -> Result<(Self, Vec<u8>), CoreError> {
+        let mut reader = Reader::new(expect_kind(blob, BlobKind::ProtectedMessage)?);
+        let slot = PqSlot::read(&mut reader)?;
+        let aad_len = ENVELOPE_LEN + reader.consumed();
+        let sealed = reader.rest_at_least(MIN_SEALED_LEN)?;
+        let aad = blob.get(..aad_len).ok_or(CoreError::Corrupt)?.to_vec();
+        Ok((Self { slot, sealed }, aad))
     }
 }
 
@@ -523,6 +711,11 @@ pub enum FileKeyMode {
         salt: [u8; 16],
         params: Argon2Params,
     },
+    /// The `0x0A` container (PQ_LAYER.md §5.4): no `key_mode` byte; after
+    /// `chunk_size · nonce_prefix` come the slot header and
+    /// `sealed_len u16 · sealed`, the outer AEAD of the Olm message that
+    /// carries the file key, with AAD = the header bytes before `sealed_len`.
+    Protected { slot: PqSlot, sealed: Vec<u8> },
 }
 
 const KEY_MODE_CHAT: u8 = 0x01;
@@ -539,7 +732,29 @@ pub struct FileHeader {
 }
 
 impl FileHeader {
+    /// The outer AAD of a `0x0A` header: envelope · chunk_size ·
+    /// nonce_prefix · slot header (PQ_LAYER.md §5.4).
+    pub fn protected_aad(
+        chunk_size: u32,
+        nonce_prefix: &[u8; 19],
+        slot: &PqSlot,
+    ) -> Result<Vec<u8>, CoreError> {
+        let mut out = begin_blob_type(PROTECTED_FILE_TYPE, 4 + 19 + slot.encoded_len() + 2);
+        out.extend_from_slice(&chunk_size.to_be_bytes());
+        out.extend_from_slice(nonce_prefix);
+        slot.write(&mut out)?;
+        Ok(out)
+    }
+
     pub fn encode(&self) -> Result<Vec<u8>, CoreError> {
+        if let FileKeyMode::Protected { slot, sealed } = &self.key_mode {
+            if sealed.len() < MIN_SEALED_LEN {
+                return Err(CoreError::Corrupt);
+            }
+            let mut out = Self::protected_aad(self.chunk_size, &self.nonce_prefix, slot)?;
+            write_u16_prefixed(&mut out, sealed)?;
+            return Ok(out);
+        }
         let mut out = begin_blob(BlobKind::FileContainer, 1 + 4 + 19 + 64);
         match &self.key_mode {
             FileKeyMode::Chat { olm_type, olm_body } => {
@@ -556,6 +771,7 @@ impl FileHeader {
                 out.extend_from_slice(salt);
                 params.write(&mut out);
             }
+            FileKeyMode::Protected { .. } => return Err(CoreError::Internal),
         }
         Ok(out)
     }
@@ -565,6 +781,27 @@ impl FileHeader {
     pub fn decode(file: &[u8]) -> Result<(Self, usize), CoreError> {
         let payload = expect_kind(file, BlobKind::FileContainer)?;
         let mut reader = Reader::new(payload);
+        if file.get(ENVELOPE_LEN - 1) == Some(&PROTECTED_FILE_TYPE) {
+            let chunk_size = reader.u32_be()?;
+            if !(MIN_CHUNK_SIZE..=MAX_CHUNK_SIZE).contains(&chunk_size) {
+                return Err(CoreError::Corrupt);
+            }
+            let nonce_prefix = reader.array()?;
+            let slot = PqSlot::read(&mut reader)?;
+            let sealed = reader.u16_prefixed()?;
+            if sealed.len() < MIN_SEALED_LEN {
+                return Err(CoreError::Corrupt);
+            }
+            let header_len = ENVELOPE_LEN + reader.consumed();
+            return Ok((
+                Self {
+                    chunk_size,
+                    nonce_prefix,
+                    key_mode: FileKeyMode::Protected { slot, sealed },
+                },
+                header_len,
+            ));
+        }
         let key_mode_byte = reader.u8()?;
         let chunk_size = reader.u32_be()?;
         if !(MIN_CHUNK_SIZE..=MAX_CHUNK_SIZE).contains(&chunk_size) {
@@ -605,6 +842,44 @@ pub const INNER_VERSION: u8 = 0x01;
 /// (PROTOCOL.md §5.2, §7.1). Written only when there is a secret to reveal, so
 /// every other Olm plaintext stays byte-identical to version 1.
 pub const INNER_VERSION_REVEAL: u8 = 0x02;
+/// Inner header version with a flags byte and the post-quantum fields
+/// (PQ_LAYER.md §5.5): every protected message, and a classical message that
+/// carries an upgrade offer.
+pub const INNER_VERSION_PQ: u8 = 0x03;
+/// Set in the inner `counter` by every post-quantum build (PQ_LAYER.md §7.1).
+pub const COUNTER_CAP_FLAG: u64 = 1 << 62;
+/// The real per-direction counter (`seq`) below the capability flag.
+pub const COUNTER_SEQ_MASK: u64 = COUNTER_CAP_FLAG - 1;
+const INNER_FLAG_REVEAL: u8 = 1 << 0;
+const INNER_FLAG_SLOT: u8 = 1 << 1;
+const INNER_FLAG_OFFER: u8 = 1 << 2;
+const INNER_FLAG_ANSWER: u8 = 1 << 3;
+const INNER_FLAGS_KNOWN: u8 = 0x0f;
+
+/// `pq_epoch u32 · pq_n u32 · pq_since u64` of a version 3 header (`SLOT`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InnerSlot {
+    pub epoch: u32,
+    pub n: u32,
+    pub since: u64,
+}
+
+/// `offer_epoch u32 · offer_ek 1184` of a version 3 header (`OFFER`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InnerOffer {
+    pub epoch: u32,
+    pub ek: Vec<u8>,
+}
+
+/// The post-quantum fields of an inner header version 3. Present (even all
+/// `None`) exactly when the header is version 3.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct InnerPq {
+    pub slot: Option<InnerSlot>,
+    /// `SHA-256(kem_ct)` of the outer slot header (`ANSWER`).
+    pub answer_ct_hash: Option<[u8; 32]>,
+    pub offer: Option<InnerOffer>,
+}
 
 /// `0x00 = A→B` (inviter to accepter), `0x01 = B→A`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -660,11 +935,16 @@ pub struct InnerHeader {
     /// The inviter's pictures secret `r`, revealed on A→B messages of a chat
     /// paired through a committed invitation; `None` everywhere else.
     pub pictures_secret: Option<[u8; 32]>,
+    /// `Some` makes this a version 3 header (PQ_LAYER.md §5.5).
+    pub pq: Option<InnerPq>,
     pub body: Vec<u8>,
 }
 
 impl InnerHeader {
     pub fn encode(&self) -> Result<Vec<u8>, CoreError> {
+        if let Some(pq) = &self.pq {
+            return self.encode_v3(pq);
+        }
         let mut out =
             Vec::with_capacity(2 + self.chat_id.len() + 64 + 1 + 8 + 1 + 32 + 4 + self.body.len());
         out.push(match self.pictures_secret {
@@ -686,9 +966,82 @@ impl InnerHeader {
         Ok(out)
     }
 
+    /// Version 3: the version 1 fields, `flags`, then the optional fields in
+    /// the fixed order of PQ_LAYER.md §5.5.
+    fn encode_v3(&self, pq: &InnerPq) -> Result<Vec<u8>, CoreError> {
+        if self.content_type == ContentType::Handshake
+            || self.counter & COUNTER_CAP_FLAG == 0
+            || self.counter >> 63 != 0
+        {
+            return Err(CoreError::Corrupt);
+        }
+        let mut out = Vec::with_capacity(
+            2 + self.chat_id.len()
+                + 64
+                + 1
+                + 8
+                + 1
+                + 1
+                + 32
+                + 16
+                + 32
+                + 4
+                + KEM_EK_LEN
+                + 4
+                + self.body.len(),
+        );
+        out.push(INNER_VERSION_PQ);
+        write_chat_id(&mut out, &self.chat_id)?;
+        out.extend_from_slice(&self.sender_ed25519);
+        out.extend_from_slice(&self.recipient_ed25519);
+        out.push(self.direction as u8);
+        out.extend_from_slice(&self.counter.to_be_bytes());
+        out.push(self.content_type as u8);
+        let mut flags = 0;
+        if self.pictures_secret.is_some() {
+            flags |= INNER_FLAG_REVEAL;
+        }
+        if pq.slot.is_some() {
+            flags |= INNER_FLAG_SLOT;
+        }
+        if pq.offer.is_some() {
+            flags |= INNER_FLAG_OFFER;
+        }
+        if pq.answer_ct_hash.is_some() {
+            flags |= INNER_FLAG_ANSWER;
+        }
+        out.push(flags);
+        if let Some(secret) = &self.pictures_secret {
+            out.extend_from_slice(secret);
+        }
+        if let Some(slot) = &pq.slot {
+            out.extend_from_slice(&slot.epoch.to_be_bytes());
+            out.extend_from_slice(&slot.n.to_be_bytes());
+            out.extend_from_slice(&slot.since.to_be_bytes());
+        }
+        if let Some(hash) = &pq.answer_ct_hash {
+            out.extend_from_slice(hash);
+        }
+        if let Some(offer) = &pq.offer {
+            if offer.ek.len() != KEM_EK_LEN {
+                return Err(CoreError::Corrupt);
+            }
+            out.extend_from_slice(&offer.epoch.to_be_bytes());
+            out.extend_from_slice(&offer.ek);
+        }
+        let body_len = u32::try_from(self.body.len()).map_err(|_| CoreError::Corrupt)?;
+        out.extend_from_slice(&body_len.to_be_bytes());
+        out.extend_from_slice(&self.body);
+        Ok(out)
+    }
+
     pub fn decode(plaintext: &[u8]) -> Result<Self, CoreError> {
         let mut reader = Reader::new(plaintext);
-        let reveals = match reader.u8()? {
+        let version = reader.u8()?;
+        if version == INNER_VERSION_PQ {
+            return Self::decode_v3(reader);
+        }
+        let reveals = match version {
             INNER_VERSION => false,
             INNER_VERSION_REVEAL => true,
             _ => return Err(CoreError::UnsupportedFormat),
@@ -708,6 +1061,79 @@ impl InnerHeader {
             counter,
             content_type,
             pictures_secret,
+            pq: None,
+            body: reader.u32_prefixed()?,
+        };
+        reader.finish()?;
+        Ok(header)
+    }
+
+    /// The rest of a version 3 header (the version byte already read). The
+    /// rules that do not depend on the carrying blob are checked here, each
+    /// `Corrupt`: no handshake content type, the capability flag set and bit
+    /// 63 clear, no unknown flag, `ANSWER` only with `SLOT`, no trailing byte.
+    /// Whether `SLOT` / `OFFER` must be set is the caller's (protected or
+    /// classical blob).
+    fn decode_v3(mut reader: Reader<'_>) -> Result<Self, CoreError> {
+        let chat_id = reader.chat_id()?;
+        let sender_ed25519 = reader.array()?;
+        let recipient_ed25519 = reader.array()?;
+        let direction = Direction::from_byte(reader.u8()?)?;
+        let counter = reader.u64_be()?;
+        if counter & COUNTER_CAP_FLAG == 0 || counter >> 63 != 0 {
+            return Err(CoreError::Corrupt);
+        }
+        let content_type = ContentType::from_byte(reader.u8()?)?;
+        if content_type == ContentType::Handshake {
+            return Err(CoreError::Corrupt);
+        }
+        let flags = reader.u8()?;
+        if flags & !INNER_FLAGS_KNOWN != 0 {
+            return Err(CoreError::Corrupt);
+        }
+        if flags & INNER_FLAG_ANSWER != 0 && flags & INNER_FLAG_SLOT == 0 {
+            return Err(CoreError::Corrupt);
+        }
+        let pictures_secret = if flags & INNER_FLAG_REVEAL != 0 {
+            Some(reader.array()?)
+        } else {
+            None
+        };
+        let slot = if flags & INNER_FLAG_SLOT != 0 {
+            Some(InnerSlot {
+                epoch: reader.u32_be()?,
+                n: reader.u32_be()?,
+                since: reader.u64_be()?,
+            })
+        } else {
+            None
+        };
+        let answer_ct_hash = if flags & INNER_FLAG_ANSWER != 0 {
+            Some(reader.array()?)
+        } else {
+            None
+        };
+        let offer = if flags & INNER_FLAG_OFFER != 0 {
+            Some(InnerOffer {
+                epoch: reader.u32_be()?,
+                ek: reader.take(KEM_EK_LEN)?.to_vec(),
+            })
+        } else {
+            None
+        };
+        let header = Self {
+            chat_id,
+            sender_ed25519,
+            recipient_ed25519,
+            direction,
+            counter,
+            content_type,
+            pictures_secret,
+            pq: Some(InnerPq {
+                slot,
+                answer_ct_hash,
+                offer,
+            }),
             body: reader.u32_prefixed()?,
         };
         reader.finish()?;
@@ -983,6 +1409,7 @@ mod tests {
             a_ed25519: arr(A_ED_HEX),
             a_one_time_key: arr(A_OTK_HEX),
             pictures_commit: None,
+            kem_ek: None,
             signature: arr(SIG_A_HEX),
         }
     }
@@ -992,6 +1419,7 @@ mod tests {
             chat_id: CHAT_ID.to_string(),
             b_curve25519: arr(B_CURVE_HEX),
             b_ed25519: arr(B_ED_HEX),
+            kem_ct: None,
             prekey_msg: vec![0xA1, 0xA2, 0xA3, 0xA4, 0xA5],
             signature: arr(SIG_B_HEX),
         }
@@ -1060,6 +1488,7 @@ mod tests {
             counter: 258,
             content_type: ContentType::Text,
             pictures_secret: None,
+            pq: None,
             body: b"hi".to_vec(),
         }
     }
@@ -1343,7 +1772,7 @@ mod tests {
             ("version 0xff", hex("46555a5aff0300")),
             ("version 2, unknown type", hex("46555a5a02ff00")),
             ("type 0x00", hex("46555a5a010000")),
-            ("type 0x07", hex("46555a5a010700")),
+            ("type 0x0b", hex("46555a5a010b00")),
             ("type 0xff", hex("46555a5a01ff00")),
         ] {
             assert_eq!(
@@ -1362,7 +1791,7 @@ mod tests {
             Err(CoreError::NewerVersion)
         );
         assert_eq!(
-            decode_text("Fuzz/RlVaWgEHAA").and_then(|b| decode_envelope(&b).map(|e| e.0)),
+            decode_text("Fuzz/RlVaWgELAA").and_then(|b| decode_envelope(&b).map(|e| e.0)),
             Err(CoreError::NewerVersion)
         );
     }
@@ -1633,7 +2062,8 @@ mod tests {
         bad_content[direction_at + 1 + 8] = 0x03;
         assert_eq!(InnerHeader::decode(&bad_content), Err(CoreError::Corrupt));
         let mut bad_version = inner;
-        bad_version[0] = 0x03;
+        // Version 3 is the post-quantum header (its own tests); 4 is unknown.
+        bad_version[0] = 0x04;
         assert_eq!(
             InnerHeader::decode(&bad_version),
             Err(CoreError::UnsupportedFormat)

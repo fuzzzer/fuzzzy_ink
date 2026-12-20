@@ -16,8 +16,10 @@ use vodozemac::{Curve25519PublicKey, Ed25519PublicKey, Ed25519Signature};
 
 use crate::error::CoreError;
 use crate::formats::{
-    encode_text, Acceptance, ContentType, Direction, InnerHeader, Invitation, SIGNATURE_LEN,
+    encode_text, Acceptance, ContentType, Direction, InnerHeader, Invitation, ENVELOPE_LEN,
+    PQ_ACCEPTANCE_TYPE, PQ_INVITATION_TYPE, SIGNATURE_LEN,
 };
+use crate::pq;
 use crate::safety;
 use crate::state::{ChatState, Role};
 use crate::store;
@@ -53,14 +55,17 @@ fn account_with_one_time_key() -> Result<(Account, Curve25519PublicKey), CoreErr
     Ok((account, one_time_key))
 }
 
-/// The signed invitation for `account`'s keys and `one_time_key`: type `0x06`
-/// carrying `pictures_commit` when there is one, the plain `0x01` otherwise
-/// (kept for the vectors and the compatibility tests; the app always commits).
+/// The signed invitation for `account`'s keys and `one_time_key`: type `0x08`
+/// with an encapsulation key (and its version 4 commitment), type `0x06`
+/// carrying `pictures_commit` alone, the plain `0x01` otherwise (`0x01` and
+/// `0x06` are kept for the vectors and the compatibility tests; the app
+/// always writes `0x08`).
 pub(crate) fn invitation_blob(
     account: &Account,
     chat_id: &str,
     one_time_key: Curve25519PublicKey,
     pictures_commit: Option<[u8; 32]>,
+    kem_ek: Option<Vec<u8>>,
 ) -> Result<Vec<u8>, CoreError> {
     let mut invitation = Invitation {
         chat_id: chat_id.to_string(),
@@ -68,6 +73,7 @@ pub(crate) fn invitation_blob(
         a_ed25519: *account.ed25519_key().as_bytes(),
         a_one_time_key: one_time_key.to_bytes(),
         pictures_commit,
+        kem_ek,
         signature: [0; SIGNATURE_LEN],
     };
     invitation.signature = account.sign(invitation.to_be_signed()?).to_bytes();
@@ -75,23 +81,61 @@ pub(crate) fn invitation_blob(
 }
 
 /// A (inviter): a brand-new account, one published one-time key, a fresh
-/// safety-pictures secret `r` whose commitment goes into the signed `0x06`
-/// invitation (PROTOCOL.md §5.2), and the chat's history key drawn alongside
-/// (owner decision D-1). Returns the pending state and the `Fuzz/` text.
+/// ML-KEM-768 seed whose encapsulation key goes into the signed `0x08`
+/// invitation (PQ_LAYER.md §6), a fresh safety-pictures secret `r` whose
+/// version 4 commitment goes in beside it (§11.2), and the chat's history key
+/// drawn alongside (owner decision D-1). Returns the pending state and the
+/// `Fuzz/` text.
 pub fn create_invitation(chat_id: &str) -> Result<(ChatState, String), CoreError> {
-    create_invitation_with(chat_id, store::random_array()?)
+    let seed = pq::new_seed()?;
+    create_invitation_with(chat_id, store::random_array()?, &seed)
 }
 
-/// [`create_invitation`] with the pictures secret supplied — production draws
-/// it from the CSPRNG; tests pass a fixed one.
+/// [`create_invitation`] with the pictures secret and the KEM seed supplied —
+/// production draws them from the CSPRNG; tests pass fixed ones.
 pub(crate) fn create_invitation_with(
+    chat_id: &str,
+    pictures_secret: [u8; 32],
+    kem_seed: &[u8],
+) -> Result<(ChatState, String), CoreError> {
+    let (account, one_time_key) = account_with_one_time_key()?;
+    let kem_ek = pq::kem_ek(kem_seed)?;
+    let ctx = safety::commit_ctx(
+        &account.curve25519_key().to_bytes(),
+        account.ed25519_key().as_bytes(),
+        &one_time_key.to_bytes(),
+        &kem_ek,
+    );
+    let commit = safety::pictures_commit_v4(chat_id, &ctx, &pictures_secret);
+    let blob = invitation_blob(&account, chat_id, one_time_key, Some(commit), Some(kem_ek))?;
+    let text = encode_text(&blob);
+    let mut state = ChatState::new(
+        Role::Inviter,
+        chat_id.to_string(),
+        account.pickle(),
+        *account.ed25519_key().as_bytes(),
+        store::random_array()?,
+    );
+    state.last_invitation = Some(blob);
+    state.pictures_secret = Some(pictures_secret);
+    let pq = state.pq_mut()?;
+    pq.born = true;
+    pq.pairing_seed = Some(kem_seed.to_vec());
+    Ok((state, text))
+}
+
+/// A committed `0x06` invitation as builds before the post-quantum layer made
+/// them (a pending invitation made before the update) — for the
+/// compatibility tests only.
+#[cfg(test)]
+pub(crate) fn create_classical_invitation_with(
     chat_id: &str,
     pictures_secret: [u8; 32],
 ) -> Result<(ChatState, String), CoreError> {
     let (account, one_time_key) = account_with_one_time_key()?;
     let commit =
         safety::pictures_commit(chat_id, account.ed25519_key().as_bytes(), &pictures_secret);
-    let blob = invitation_blob(&account, chat_id, one_time_key, Some(commit))?;
+    let blob = invitation_blob(&account, chat_id, one_time_key, Some(commit), None)?;
     let text = encode_text(&blob);
     let mut state = ChatState::new(
         Role::Inviter,
@@ -110,7 +154,7 @@ pub(crate) fn create_invitation_with(
 #[cfg(test)]
 pub(crate) fn create_plain_invitation(chat_id: &str) -> Result<(ChatState, String), CoreError> {
     let (account, one_time_key) = account_with_one_time_key()?;
-    let blob = invitation_blob(&account, chat_id, one_time_key, None)?;
+    let blob = invitation_blob(&account, chat_id, one_time_key, None, None)?;
     let text = encode_text(&blob);
     let mut state = ChatState::new(
         Role::Inviter,
@@ -140,12 +184,28 @@ pub fn verify_invitation(chat_id: &str, blob: &[u8]) -> Result<Invitation, CoreE
 
 /// B (accepter): a brand-new account, the outbound session on A's one-time
 /// key, the handshake pre-key message inside the signed acceptance, and the
-/// chat's history key drawn alongside (owner decision D-1). Returns the
-/// connected state and the `Fuzz/` text.
+/// chat's history key drawn alongside (owner decision D-1). A `0x08`
+/// invitation is answered with a `0x09` acceptance carrying the ML-KEM
+/// ciphertext, and epoch 1 is installed at once (PQ_LAYER.md §6); a `0x01` /
+/// `0x06` one with a classical `0x02`, the chat upgrading in-band later.
+/// Returns the connected state and the `Fuzz/` text.
 pub fn accept_invitation(
     chat_id: &str,
     invitation: &Invitation,
 ) -> Result<(ChatState, String), CoreError> {
+    let m = zeroize::Zeroizing::new(store::random_array()?);
+    accept_invitation_with(chat_id, invitation, &m)
+}
+
+/// [`accept_invitation`] with the encapsulation randomness supplied.
+pub(crate) fn accept_invitation_with(
+    chat_id: &str,
+    invitation: &Invitation,
+    kem_randomness: &zeroize::Zeroizing<[u8; 32]>,
+) -> Result<(ChatState, String), CoreError> {
+    if let Some(kem_ek) = &invitation.kem_ek {
+        pq::kem_validate(kem_ek)?;
+    }
     let account = Account::new();
     let mut session = account
         .create_outbound_session(
@@ -162,6 +222,7 @@ pub fn accept_invitation(
         counter: 0,
         content_type: ContentType::Handshake,
         pictures_secret: None,
+        pq: None,
         body: Vec::new(),
     }
     .encode()?;
@@ -169,10 +230,15 @@ pub fn accept_invitation(
         Ok(OlmMessage::PreKey(message)) => message.to_bytes(),
         _ => return Err(CoreError::Internal),
     };
+    let encapsulated = match &invitation.kem_ek {
+        Some(kem_ek) => Some(pq::kem_encaps_with(kem_ek, kem_randomness)?),
+        None => None,
+    };
     let mut acceptance = Acceptance {
         chat_id: chat_id.to_string(),
         b_curve25519: account.curve25519_key().to_bytes(),
         b_ed25519: *account.ed25519_key().as_bytes(),
+        kem_ct: encapsulated.as_ref().map(|(ct, _)| ct.clone()),
         prekey_msg,
         signature: [0; SIGNATURE_LEN],
     };
@@ -195,7 +261,44 @@ pub fn accept_invitation(
     // The pictures wait for the inviter's first message to reveal `r`; a plain
     // 0x01 invitation has no commitment, so that chat gets no pictures.
     state.pictures_commit = invitation.pictures_commit;
+    if let (Some(kem_ek), Some((_, ss))) = (&invitation.kem_ek, &encapsulated) {
+        let th = pq::th_pairing(&invitation.to_be_signed()?, &acceptance.to_be_signed()?)?;
+        let epoch = pq::derive_epoch(Role::Accepter, None, ss, th, 1)?;
+        let send_counter = state.send_counter;
+        let pq = state.pq_mut()?;
+        pq.born = true;
+        pq.peer_capable = true;
+        pq.peer_since = Some(0);
+        pq.my_since = Some(0);
+        pq.commit_ctx = Some(safety::commit_ctx(
+            &invitation.a_curve25519,
+            &invitation.a_ed25519,
+            &invitation.a_one_time_key,
+            kem_ek,
+        ));
+        pq.install(send_counter, epoch, None);
+    }
     Ok((state, text))
+}
+
+/// The pairing table of PQ_LAYER.md §6: the acceptance's type must match the
+/// type of the invitation this chat made. `0x08` answered by `0x02` is
+/// `Unprotected` (no honest app does it), `0x01`/`0x06` answered by `0x09` is
+/// `Corrupt` (there is no key for that ciphertext).
+fn check_pairing_types(state: &ChatState, acceptance: &Acceptance) -> Result<(), CoreError> {
+    let pending = state
+        .last_invitation
+        .as_deref()
+        .and_then(|blob| blob.get(ENVELOPE_LEN - 1).copied());
+    let protected_invitation = pending == Some(PQ_INVITATION_TYPE);
+    match (
+        protected_invitation,
+        acceptance.type_byte() == PQ_ACCEPTANCE_TYPE,
+    ) {
+        (true, true) | (false, false) => Ok(()),
+        (true, false) => Err(CoreError::Unprotected),
+        (false, true) => Err(CoreError::Corrupt),
+    }
 }
 
 /// Decodes and authenticates a pasted acceptance, then checks it is for `chat_id`.
@@ -224,6 +327,7 @@ pub fn answers_invitation(state: &ChatState, acceptance: &Acceptance) -> Result<
     if state.role != Role::Inviter {
         return Err(CoreError::WrongChat);
     }
+    check_pairing_types(state, acceptance)?;
     let invitation = Invitation::decode(
         state
             .last_invitation
@@ -254,6 +358,7 @@ pub fn complete_handshake(state: &mut ChatState, acceptance: &Acceptance) -> Res
     if state.role != Role::Inviter || state.session.is_some() {
         return Err(CoreError::InvitationAlreadyUsed);
     }
+    check_pairing_types(state, acceptance)?;
     let prekey =
         PreKeyMessage::from_bytes(&acceptance.prekey_msg).map_err(|_| CoreError::Corrupt)?;
     let mut account = state.account()?;
@@ -280,6 +385,29 @@ pub fn complete_handshake(state: &mut ChatState, acceptance: &Acceptance) -> Res
         return Err(CoreError::Corrupt);
     }
 
+    // A protected pairing: decapsulate with the invitation's seed and install
+    // epoch 1 on a working copy (PQ_LAYER.md §17.2); the seed goes with it.
+    let mut pq_state = state.pq()?.try_clone_zeroizing()?;
+    if let Some(kem_ct) = &acceptance.kem_ct {
+        let seed = pq_state
+            .pairing_seed
+            .as_deref()
+            .ok_or(CoreError::Internal)?;
+        let ss = pq::kem_decaps(seed, kem_ct)?;
+        let invitation = state
+            .last_invitation
+            .as_deref()
+            .ok_or(CoreError::Internal)?;
+        let signed_invitation = signed_part(invitation)?;
+        let th = pq::th_pairing(signed_invitation, &acceptance.to_be_signed()?)?;
+        let epoch = pq::derive_epoch(Role::Inviter, None, &ss, th, 1)?;
+        drop(ss);
+        pq_state.peer_capable = true;
+        pq_state.peer_since = Some(0);
+        pq_state.my_since = Some(0);
+        pq_state.install(0, epoch, None);
+    }
+
     state.account = account.pickle();
     state.session = Some(inbound.session.pickle());
     state.peer_curve25519 = Some(acceptance.b_curve25519);
@@ -287,6 +415,7 @@ pub fn complete_handshake(state: &mut ChatState, acceptance: &Acceptance) -> Res
     state.send_counter = 0;
     state.recv_highest = 0;
     state.recv_seen_bitmap = 1;
+    state.pq = Some(pq_state);
     Ok(())
 }
 
@@ -345,7 +474,7 @@ mod tests {
             "23c9c0396df09a792ffe3f19aba38406e3053e41c76f8496c4cc0cbef4fe660a", // sig[32..]
         );
         let (account, one_time_key) = fixed_account();
-        let blob = invitation_blob(&account, CHAT_ID, one_time_key, None).unwrap();
+        let blob = invitation_blob(&account, CHAT_ID, one_time_key, None, None).unwrap();
 
         assert_eq!(blob.len(), INVITATION_LEN);
         assert_eq!(hex(&blob), expected);
@@ -353,7 +482,7 @@ mod tests {
 
     #[test]
     fn invitation_structure_and_signature() {
-        let (state, text) = create_invitation(CHAT_ID).unwrap();
+        let (state, text) = create_classical_invitation_with(CHAT_ID, [0x77; 32]).unwrap();
         let blob = decode_text(&text).unwrap();
 
         assert_eq!(blob.len(), COMMITTED_INVITATION_LEN);
@@ -387,7 +516,7 @@ mod tests {
 
     #[test]
     fn acceptance_structure_and_signature() {
-        let (_, invitation_text) = create_invitation(CHAT_ID).unwrap();
+        let (_, invitation_text) = create_classical_invitation_with(CHAT_ID, [0x77; 32]).unwrap();
         let invitation =
             verify_invitation(CHAT_ID, &decode_text(&invitation_text).unwrap()).unwrap();
         let (state, text) = accept_invitation(CHAT_ID, &invitation).unwrap();
@@ -420,7 +549,7 @@ mod tests {
 
     #[test]
     fn signature_covers_the_envelope() {
-        let (_, text) = create_invitation(CHAT_ID).unwrap();
+        let (_, text) = create_classical_invitation_with(CHAT_ID, [0x77; 32]).unwrap();
         let blob = decode_text(&text).unwrap();
         assert_eq!(
             signed_part(&blob).unwrap(),

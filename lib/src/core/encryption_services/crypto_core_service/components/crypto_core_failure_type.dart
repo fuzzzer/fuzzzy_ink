@@ -17,5 +17,9 @@ enum CryptoCoreFailureType {
   unknownChat,
   io,
   cancelled,
+
+  /// A classical message, file or acceptance where only protected ones are
+  /// accepted (post-quantum layer): a refused downgrade.
+  unprotected,
   internal,
 }

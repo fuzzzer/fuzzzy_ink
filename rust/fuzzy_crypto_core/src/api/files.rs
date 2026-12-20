@@ -311,7 +311,10 @@ impl CryptoCore {
         let key = self.opened()?.open_kept_file_key(&chat_id, &kept_key)?;
         let input = PathBuf::from(input);
         let header = files::peek_header(&input)?;
-        if !matches!(header.key_mode, FileKeyMode::Chat { .. }) {
+        if !matches!(
+            header.key_mode,
+            FileKeyMode::Chat { .. } | FileKeyMode::Protected { .. }
+        ) {
             return Err(CoreError::UnsupportedFormat);
         }
         let original_name = input
@@ -548,6 +551,25 @@ mod tests {
             .unwrap();
     }
 
+    /// A classical chat that never upgrades (both devices send as the 1.1.7
+    /// build did): the tests that pin the chat-mode `0x04` container itself
+    /// run on it. Protected `0x0A` containers have their own tests (`pq`).
+    fn pair_classical(inviter: &mut Device, accepter: &mut Device, chat_id: &str) {
+        crate::pq::emulate_1_1_7_sender(true);
+        let invitation = inviter
+            .core
+            .create_classical_invitation(chat_id.into())
+            .unwrap();
+        let acceptance = accepter
+            .core
+            .accept_invitation(chat_id.into(), invitation)
+            .unwrap();
+        inviter
+            .core
+            .complete_handshake(chat_id.into(), acceptance)
+            .unwrap();
+    }
+
     fn running() -> AtomicU8 {
         AtomicU8::new(JOB_RUNNING)
     }
@@ -588,7 +610,7 @@ mod tests {
     fn chat_mode_round_trip() {
         let mut a = Device::new();
         let mut b = Device::new();
-        pair(&mut a, &mut b, CHAT_X);
+        pair_classical(&mut a, &mut b, CHAT_X);
 
         let plaintext = pattern(CHUNK_SIZE as usize * 5 / 2 + 17); // three chunks
         let sealed = send(&mut a, CHAT_X, "report.pdf", &plaintext);
@@ -794,7 +816,7 @@ mod tests {
         // message is unrecoverable even from the raw session, not merely refused.
         let mut a = Device::new();
         let mut b = Device::new();
-        pair(&mut a, &mut b, CHAT_X);
+        pair_classical(&mut a, &mut b, CHAT_X);
 
         let sealed = send(&mut a, CHAT_X, "fs.bin", &pattern(300));
         let olm = {
@@ -1040,7 +1062,7 @@ mod tests {
         // message still opens (the key is obtained), but chunk 0 fails its tag.
         let mut a = Device::new();
         let mut b = Device::new();
-        pair(&mut a, &mut b, CHAT_X);
+        pair_classical(&mut a, &mut b, CHAT_X);
 
         let sealed = send(&mut a, CHAT_X, "orig.bin", &pattern(1000));
         let bytes = fs::read(&sealed).unwrap();
@@ -1148,7 +1170,7 @@ mod tests {
         // body (and its u16 length), which is non-deterministic by nature.
         let mut a = Device::new();
         let mut b = Device::new();
-        pair(&mut a, &mut b, CHAT_X);
+        pair_classical(&mut a, &mut b, CHAT_X);
 
         let setup = ChatFileSetup {
             chunk_size: CHUNK_SIZE,
@@ -1229,7 +1251,7 @@ mod tests {
         // never leaves an output behind.
         let mut a = Device::new();
         let mut b = Device::new();
-        pair(&mut a, &mut b, CHAT_X);
+        pair_classical(&mut a, &mut b, CHAT_X);
 
         let sealed = send(&mut a, CHAT_X, "f.bin", &pattern(400));
         let pristine = fs::read(&sealed).unwrap();

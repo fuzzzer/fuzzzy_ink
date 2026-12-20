@@ -11,9 +11,15 @@ use vodozemac::olm::{Account, AccountPickle, Session, SessionPickle};
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::error::CoreError;
+use crate::pq::{ChatIds, PqState};
 
-/// The state body version written into every file; anything else is `UnsupportedFormat`.
-pub const STATE_FORMAT_VERSION: u8 = 1;
+/// The state body version written into every file (PQ_LAYER.md §12.2): 2
+/// since the post-quantum layer, with a present `pq`. Version 1 is read and
+/// migrated in memory ([`LEGACY_STATE_FORMAT_VERSION`]); anything else is
+/// `UnsupportedFormat`.
+pub const STATE_FORMAT_VERSION: u8 = 2;
+/// The state body version every build before the post-quantum layer wrote.
+pub const LEGACY_STATE_FORMAT_VERSION: u8 = 1;
 
 /// Serialises `value` as JSON into an **exactly sized** `Zeroizing` buffer.
 ///
@@ -98,6 +104,11 @@ pub struct ChatState {
     /// check from before the pictures came from the number.
     #[serde(default, skip_serializing_if = "is_false")]
     pub verified_by_pictures: bool,
+    /// The post-quantum layer's state (PQ_LAYER.md §12.1), written last.
+    /// Always present in a version 2 body; absent in version 1, which
+    /// `store::open_state` migrates (§12.3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pq: Option<PqState>,
 }
 
 /// `skip_serializing_if` helper: keep `false` out of the file body.
@@ -134,7 +145,62 @@ impl ChatState {
             pictures_commit: None,
             pictures_mismatch: false,
             verified_by_pictures: false,
+            pq: Some(PqState::default()),
         }
+    }
+
+    /// A state body as every build before the post-quantum layer wrote it:
+    /// version 1, no `pq`. Test-only: the `state_file` vector and the
+    /// migration tests.
+    #[cfg(test)]
+    pub fn new_legacy(
+        role: Role,
+        chat_id: String,
+        account: AccountPickle,
+        our_ed25519: [u8; 32],
+        history_key: [u8; 32],
+    ) -> Self {
+        let mut state = Self::new(role, chat_id, account, our_ed25519, history_key);
+        state.format_version = LEGACY_STATE_FORMAT_VERSION;
+        state.pq = None;
+        state
+    }
+
+    /// The post-quantum state; every loaded or new state has one (`Internal`
+    /// otherwise).
+    pub fn pq(&self) -> Result<&PqState, CoreError> {
+        self.pq.as_ref().ok_or(CoreError::Internal)
+    }
+
+    /// Mutable [`ChatState::pq`].
+    pub fn pq_mut(&mut self) -> Result<&mut PqState, CoreError> {
+        self.pq.as_mut().ok_or(CoreError::Internal)
+    }
+
+    /// Our Curve25519 identity key, from the account.
+    pub fn our_curve25519(&self) -> Result<[u8; 32], CoreError> {
+        Ok(self.account()?.curve25519_key().to_bytes())
+    }
+
+    /// The chat id and the four identity keys ordered by role (A = inviter),
+    /// for a re-key transcript. `Internal` without a peer.
+    pub(crate) fn chat_ids(&self) -> Result<ChatIds<'_>, CoreError> {
+        let ours = (self.our_ed25519, self.our_curve25519()?);
+        let peer = (
+            self.peer_ed25519.ok_or(CoreError::Internal)?,
+            self.peer_curve25519.ok_or(CoreError::Internal)?,
+        );
+        let (a, b) = match self.role {
+            Role::Inviter => (ours, peer),
+            Role::Accepter => (peer, ours),
+        };
+        Ok(ChatIds {
+            chat_id: &self.chat_id,
+            a_ed25519: a.0,
+            a_curve25519: a.1,
+            b_ed25519: b.0,
+            b_curve25519: b.1,
+        })
     }
 
     /// The live Olm account behind the stored pickle. `AccountPickle` is not

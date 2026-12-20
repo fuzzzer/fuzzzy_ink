@@ -128,6 +128,23 @@ impl CryptoCore {
 }
 
 #[cfg(test)]
+impl CryptoCore {
+    /// Test-only: a committed `0x06` invitation as the 1.1.7 build made it
+    /// (classical pairing), stored like [`CryptoCore::create_invitation`].
+    pub(crate) fn create_classical_invitation(
+        &mut self,
+        chat_id: String,
+    ) -> Result<String, CoreError> {
+        validate_chat_id(&chat_id)?;
+        let store = self.opened_mut()?;
+        let (state, text) =
+            pairing::create_classical_invitation_with(&chat_id, crate::store::random_array()?)?;
+        store.put_state(state)?;
+        Ok(text)
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -431,7 +448,7 @@ mod tests {
     fn tampered_invitation_rejected() {
         let mut a = Device::new();
         let mut b = Device::new();
-        let invitation = a.core.create_invitation(CHAT_X.into()).unwrap();
+        let invitation = a.core.create_classical_invitation(CHAT_X.into()).unwrap();
         let b_file = b.state_file(CHAT_X);
 
         // One byte in each field: chat_id (7..43), curve (43..75), ed (75..107),
@@ -459,11 +476,14 @@ mod tests {
             );
             assert_no_state(&b_file);
         }
-        // A type byte this build does not know (0x06 → 0x07), or a newer
-        // version: made by a newer app, never read as damaged.
+        // A type byte this build does not know (0x0b), or a newer version:
+        // made by a newer app, never read as damaged. (This test pins the
+        // classical `0x06` layout; `0x08` has its own tamper tests in `pq`.)
         let mut newer = decode_text(&invitation).unwrap();
         newer[4] = 0x02;
-        for blob in [flipped(&invitation, 5), encode_text(&newer)] {
+        let mut unknown_type = decode_text(&invitation).unwrap();
+        unknown_type[5] = 0x0b;
+        for blob in [encode_text(&unknown_type), encode_text(&newer)] {
             assert_eq!(
                 b.core.accept_invitation(CHAT_X.into(), blob).unwrap_err(),
                 CoreError::NewerVersion
@@ -516,7 +536,7 @@ mod tests {
     fn tampered_acceptance_rejected() {
         let mut a = Device::new();
         let mut b = Device::new();
-        let invitation = a.core.create_invitation(CHAT_X.into()).unwrap();
+        let invitation = a.core.create_classical_invitation(CHAT_X.into()).unwrap();
         let acceptance = b.core.accept_invitation(CHAT_X.into(), invitation).unwrap();
         let before = a.state_bytes(CHAT_X);
         let len = decode_text(&acceptance).unwrap().len();
@@ -616,7 +636,7 @@ mod tests {
         use crate::formats::{Acceptance, ContentType, Direction, SIGNATURE_LEN};
 
         let mut a = Device::new();
-        let invitation_text = a.core.create_invitation(CHAT_X.into()).unwrap();
+        let invitation_text = a.core.create_classical_invitation(CHAT_X.into()).unwrap();
         let invitation =
             pairing::verify_invitation(CHAT_X, &decode_text(&invitation_text).unwrap()).unwrap();
 
@@ -633,6 +653,7 @@ mod tests {
                 counter: 0,
                 content_type: ContentType::Handshake,
                 pictures_secret: None,
+                pq: None,
                 body: Vec::new(),
             };
             let plaintext = corrupt(honest);
@@ -651,6 +672,7 @@ mod tests {
                 chat_id: CHAT_X.to_string(),
                 b_curve25519: b.curve25519_key().to_bytes(),
                 b_ed25519: *b.ed25519_key().as_bytes(),
+                kem_ct: None,
                 prekey_msg,
                 signature: [0; SIGNATURE_LEN],
             };

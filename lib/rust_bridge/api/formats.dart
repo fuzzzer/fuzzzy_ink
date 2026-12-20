@@ -7,7 +7,7 @@ import '../error.dart';
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `chat_of`, `envelope_of`, `of`, `pairing_chat_id`, `read_up_to`
+// These functions are ignored because they are not marked as `pub`: `chat_of_protected`, `chat_of`, `envelope_of`, `of`, `pairing_chat_id`, `read_up_to`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Envelope`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`
 
@@ -33,6 +33,28 @@ String peekChatId({required String text}) =>
 bool invitationCarriesPictures({required String text}) =>
     FuzzyCryptoCoreLib.instance.api
         .crateApiFormatsInvitationCarriesPictures(text: text);
+
+/// Whether a pasted invitation is the post-quantum `0x08` one (`true`) or a
+/// classical `0x01` / `0x06` (`false`, made by an older app: the chat pairs
+/// classically and upgrades later). Anything that is not an invitation is
+/// `UnsupportedFormat`. Reads the type byte only; no key is touched
+/// (PQ_LAYER.md §16).
+bool invitationIsProtected({required String text}) =>
+    FuzzyCryptoCoreLib.instance.api
+        .crateApiFormatsInvitationIsProtected(text: text);
+
+/// Whether a pasted message is protected (`0x07`, `true`) or classical
+/// (`0x03`, `false`). Anything else is `UnsupportedFormat`. Reads the type
+/// byte only (PQ_LAYER.md §16).
+bool blobIsProtected({required String text}) =>
+    FuzzyCryptoCoreLib.instance.api.crateApiFormatsBlobIsProtected(text: text);
+
+/// Whether the container at `input` is the protected `0x0A` (`true`) or a
+/// `0x04` (`false`). Reads the first 6 bytes; an unreadable file is `Io`,
+/// anything that is not a container `UnsupportedFormat` (PQ_LAYER.md §16).
+Future<bool> fileIsProtected({required String input}) =>
+    FuzzyCryptoCoreLib.instance.api
+        .crateApiFormatsFileIsProtected(input: input);
 
 /// What a pasted `Fuzz/` string is, judged by its outer envelope alone.
 ///

@@ -9,7 +9,8 @@ use crate::store::validate_chat_id;
 /// digits (PROTOCOL.md §5).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SafetyNumber {
-    /// [`safety::SAFETY_NUMBER_VERSION`] of the build that computed `digits`.
+    /// The version of the computation: 1, or 3 for a chat with the
+    /// post-quantum layer (PQ_LAYER.md §11.1).
     pub version: u8,
     /// 60 digits, `"12345 67890 …"` (12 groups, single spaces).
     pub digits: String,
@@ -36,7 +37,8 @@ pub enum SafetyPicturesStatus {
 /// 0..=255 into the set of 256 drawings) in the order they are shown and said.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SafetyPictures {
-    /// [`safety::SAFETY_PICTURES_VERSION`] of the build that computed them.
+    /// The version of the computation: 2, or 4 for a chat created protected
+    /// (PQ_LAYER.md §11.2).
     pub version: u8,
     pub status: SafetyPicturesStatus,
     /// 4 indices when `status` is `Ready`, empty otherwise.
@@ -62,10 +64,8 @@ impl CryptoCore {
     /// the handle.
     pub fn safety_number(&self, chat_id: String) -> Result<SafetyNumber, CoreError> {
         let state = self.opened()?.load_state(&chat_id)?;
-        Ok(SafetyNumber {
-            version: safety::SAFETY_NUMBER_VERSION,
-            digits: safety::safety_number(&state)?,
-        })
+        let (version, digits) = safety::safety_number(&state)?;
+        Ok(SafetyNumber { version, digits })
     }
 
     /// The chat's safety pictures (safety check version 2) — the same 4
@@ -88,19 +88,30 @@ impl CryptoCore {
             }
         };
         Ok(SafetyPictures {
-            version: safety::SAFETY_PICTURES_VERSION,
+            version: safety::safety_pictures_version(&state)?,
             status,
             indices,
         })
     }
 
-    /// Persists whether the user compared the safety number with the peer. The
-    /// flag is on disk before this returns; a chat that is not paired yet is
+    /// Persists whether the user compared the safety number with the peer.
+    /// `version` is the `SafetyNumber.version` the screen showed when the user
+    /// tapped (never a freshly fetched one): a check on version 3 digits also
+    /// records the quantum check, one on version 1 digits never does
+    /// (PQ_LAYER.md §12.1). A version the chat does not have is `Internal`
+    /// (version 1 is refused for a chat created protected). The flag is on
+    /// disk before this returns; a chat that is not paired yet is
     /// `UnknownChat`.
-    pub fn mark_verified(&mut self, chat_id: String, verified: bool) -> Result<(), CoreError> {
+    pub fn mark_verified(
+        &mut self,
+        chat_id: String,
+        verified: bool,
+        version: u8,
+    ) -> Result<(), CoreError> {
         validate_chat_id(&chat_id)?;
-        self.opened_mut()?
-            .with_state_mut(&chat_id, |state| safety::mark_verified(state, verified))
+        self.opened_mut()?.with_state_mut(&chat_id, |state| {
+            safety::mark_verified(state, verified, version)
+        })
     }
 
     /// "Same pictures": marks the chat checked by the pictures, which only
@@ -140,7 +151,9 @@ mod tests {
         use crate::api::core::CryptoCore;
         use crate::api::safety::{CheckedBy, SafetyPicturesStatus};
         use crate::error::CoreError;
-        use crate::safety::{safety_number_for, SAFETY_NUMBER_VERSION, SAFETY_PICTURES_VERSION};
+        use crate::safety::{
+            safety_number_v3_for, SAFETY_NUMBER_VERSION_PQ, SAFETY_PICTURES_VERSION_PQ,
+        };
         use crate::store::test_support::temp_dir;
         use crate::store::STORE_SUBDIR;
 
@@ -204,24 +217,28 @@ mod tests {
 
             let on_a = a.core.safety_number(CHAT_X.into()).unwrap();
             let on_b = b.core.safety_number(CHAT_X.into()).unwrap();
-            assert_eq!(on_a.version, SAFETY_NUMBER_VERSION);
-            assert_eq!(on_b.version, SAFETY_NUMBER_VERSION);
+            // A chat created protected shows version 3 on both phones.
+            assert_eq!(on_a.version, SAFETY_NUMBER_VERSION_PQ);
+            assert_eq!(on_b.version, SAFETY_NUMBER_VERSION_PQ);
             let (on_a, on_b) = (on_a.digits, on_b.digits);
             assert_eq!(on_a, on_b);
             assert_eq!(on_a.len(), 60 + 11);
 
-            // It is the pure function over the two identity keys the states hold.
+            // It is the pure function over the two identity keys the states
+            // hold and the pairing transcript they share.
             let a_state = a.core.opened().unwrap().load_state(CHAT_X).unwrap();
             let b_state = b.core.opened().unwrap().load_state(CHAT_X).unwrap();
+            let bind = a_state.pq().unwrap().bind.clone().unwrap();
+            assert_eq!(b_state.pq().unwrap().bind.as_deref(), Some(&bind[..]));
             assert_eq!(
                 on_a,
-                safety_number_for(CHAT_X, &a_state.our_ed25519, &b_state.our_ed25519)
+                safety_number_v3_for(CHAT_X, &a_state.our_ed25519, &b_state.our_ed25519, &bind)
             );
 
             // The pictures: A has them at once, B after A's first message,
             // and then they are the same 4 indices, surviving a reload.
             let pictures_a = a.core.safety_pictures(CHAT_X.into()).unwrap();
-            assert_eq!(pictures_a.version, SAFETY_PICTURES_VERSION);
+            assert_eq!(pictures_a.version, SAFETY_PICTURES_VERSION_PQ);
             assert_eq!(pictures_a.status, SafetyPicturesStatus::Ready);
             assert_eq!(pictures_a.indices.len(), 4);
             let waiting = b.core.safety_pictures(CHAT_X.into()).unwrap();
@@ -245,7 +262,7 @@ mod tests {
                 b.core.checked_by(CHAT_X.into()).unwrap(),
                 CheckedBy::Pictures
             );
-            b.core.mark_verified(CHAT_X.into(), true).unwrap();
+            b.core.mark_verified(CHAT_X.into(), true, 3).unwrap();
             assert_eq!(
                 b.core.checked_by(CHAT_X.into()).unwrap(),
                 CheckedBy::FullNumber
@@ -271,7 +288,7 @@ mod tests {
                 CoreError::UnknownChat
             );
             assert_eq!(
-                a.core.mark_verified(CHAT_X.into(), true).unwrap_err(),
+                a.core.mark_verified(CHAT_X.into(), true, 3).unwrap_err(),
                 CoreError::UnknownChat
             );
 
@@ -284,7 +301,7 @@ mod tests {
                 CoreError::UnknownChat
             );
             assert_eq!(
-                a.core.mark_verified(CHAT_X.into(), true).unwrap_err(),
+                a.core.mark_verified(CHAT_X.into(), true, 3).unwrap_err(),
                 CoreError::UnknownChat
             );
             assert_eq!(
@@ -318,7 +335,7 @@ mod tests {
             assert!(!b.core.is_verified(CHAT_X.into()).unwrap());
 
             let before = a.state_bytes(CHAT_X);
-            a.core.mark_verified(CHAT_X.into(), true).unwrap();
+            a.core.mark_verified(CHAT_X.into(), true, 3).unwrap();
             assert_ne!(
                 a.state_bytes(CHAT_X),
                 before,
@@ -335,14 +352,14 @@ mod tests {
 
             // Unmark round-trips too, and the number itself never changes.
             let number = a.core.safety_number(CHAT_X.into()).unwrap().digits;
-            a.core.mark_verified(CHAT_X.into(), false).unwrap();
+            a.core.mark_verified(CHAT_X.into(), false, 3).unwrap();
             a.reopen();
             assert!(!a.core.is_verified(CHAT_X.into()).unwrap());
             assert_eq!(a.core.safety_number(CHAT_X.into()).unwrap().digits, number);
 
             // The flag never outlives the pairing: a deleted and re-paired chat
             // starts unverified with new keys.
-            a.core.mark_verified(CHAT_X.into(), true).unwrap();
+            a.core.mark_verified(CHAT_X.into(), true, 3).unwrap();
             a.core.delete_chat(CHAT_X.into()).unwrap();
             b.core.delete_chat(CHAT_X.into()).unwrap();
             pair(&mut a, &mut b, CHAT_X);
@@ -362,7 +379,7 @@ mod tests {
                     CoreError::Corrupt
                 );
                 assert_eq!(
-                    a.core.mark_verified(bad.into(), true).unwrap_err(),
+                    a.core.mark_verified(bad.into(), true, 3).unwrap_err(),
                     CoreError::Corrupt
                 );
                 assert_eq!(
@@ -386,7 +403,7 @@ mod tests {
                 CoreError::StoreLocked
             );
             assert_eq!(
-                a.core.mark_verified(CHAT_X.into(), true).unwrap_err(),
+                a.core.mark_verified(CHAT_X.into(), true, 3).unwrap_err(),
                 CoreError::StoreLocked
             );
             assert_eq!(

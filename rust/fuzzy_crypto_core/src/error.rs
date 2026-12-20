@@ -51,6 +51,12 @@ pub enum CoreError {
     /// A file job was cancelled by the user.
     #[error("cancelled")]
     Cancelled,
+    /// A classical message, file or acceptance arrived where only protected
+    /// ones are accepted: a chat created protected, a classical message from
+    /// the partner's switch point on, or a `0x02` acceptance answering a
+    /// `0x08` invitation (PQ_LAYER.md §6, §7.4, §9.4). A refused downgrade.
+    #[error("unprotected")]
+    Unprotected,
     /// An invariant the core relies on did not hold.
     #[error("internal")]
     Internal,

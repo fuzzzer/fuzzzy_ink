@@ -55,6 +55,100 @@ const COMMIT_DOMAIN: &[u8] = b"FUZZZYINK_PICTURES_COMMIT_V2";
 /// 4 pictures, one digest byte each: an index into a set of 256.
 pub const SAFETY_PICTURE_COUNT: usize = 4;
 
+/// Version 3 of the safety number: the digits of a chat with the post-quantum
+/// layer also commit to `bind`, the chat's first transcript `th_1`
+/// (PQ_LAYER.md §11.1).
+pub const SAFETY_NUMBER_VERSION_PQ: u8 = 3;
+const DOMAIN_V3: &[u8] = b"FUZZZYINK_SAFETY_NUMBER_V3";
+/// Version 4 of the safety pictures: a chat born protected (PQ_LAYER.md §11.2).
+pub const SAFETY_PICTURES_VERSION_PQ: u8 = 4;
+const PICTURES_DOMAIN_V4: &[u8] = b"FUZZZYINK_SAFETY_PICTURES_V4";
+const COMMIT_DOMAIN_V4: &[u8] = b"FUZZZYINK_PICTURES_COMMIT_V4";
+
+/// `ctx = SHA-256(a_curve25519 ‖ a_ed25519 ‖ a_one_time_key ‖ kem_ek)` — the
+/// fixed-length invitation fields the version 4 commitment covers.
+pub fn commit_ctx(
+    a_curve25519: &[u8; 32],
+    a_ed25519: &[u8; 32],
+    a_one_time_key: &[u8; 32],
+    kem_ek: &[u8],
+) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(a_curve25519);
+    hasher.update(a_ed25519);
+    hasher.update(a_one_time_key);
+    hasher.update(kem_ek);
+    hasher.finalize().into()
+}
+
+/// `SHA-256("FUZZZYINK_PICTURES_COMMIT_V4" ‖ 0x00 ‖ chat_id ‖ 0x00 ‖ ctx ‖ r)`,
+/// the commitment of a `0x08` invitation.
+pub fn pictures_commit_v4(chat_id: &str, ctx: &[u8; 32], secret: &[u8; 32]) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(COMMIT_DOMAIN_V4);
+    hasher.update([0u8]);
+    hasher.update(chat_id.as_bytes());
+    hasher.update([0u8]);
+    hasher.update(ctx);
+    hasher.update(secret);
+    hasher.finalize().into()
+}
+
+/// Whether `secret` opens a version 4 `commit`, in constant time.
+pub fn opens_commit_v4(
+    commit: &[u8; 32],
+    chat_id: &str,
+    ctx: &[u8; 32],
+    secret: &[u8; 32],
+) -> bool {
+    bool::from(pictures_commit_v4(chat_id, ctx, secret).ct_eq(commit))
+}
+
+/// The version 4 pictures: `SHA-512("FUZZZYINK_SAFETY_PICTURES_V4" ‖ 0x00 ‖
+/// chat_id ‖ 0x00 ‖ low ‖ high ‖ bind ‖ r)[0..4]`.
+pub fn safety_pictures_v4_for(
+    chat_id: &str,
+    key_1: &[u8; 32],
+    key_2: &[u8; 32],
+    bind: &[u8],
+    secret: &[u8; 32],
+) -> [u8; SAFETY_PICTURE_COUNT] {
+    let (low, high) = sorted(key_1, key_2);
+    let mut hasher = Sha512::new();
+    hasher.update(PICTURES_DOMAIN_V4);
+    hasher.update([0u8]);
+    hasher.update(chat_id.as_bytes());
+    hasher.update([0u8]);
+    hasher.update(low);
+    hasher.update(high);
+    hasher.update(bind);
+    hasher.update(secret);
+    let digest = hasher.finalize();
+    let mut pictures = [0u8; SAFETY_PICTURE_COUNT];
+    pictures.copy_from_slice(&digest[..SAFETY_PICTURE_COUNT]);
+    pictures
+}
+
+/// The version 3 number: `SHA-512("FUZZZYINK_SAFETY_NUMBER_V3" ‖ 0x00 ‖
+/// chat_id ‖ 0x00 ‖ low ‖ high ‖ bind)`, then the 12 groups of version 1.
+pub fn safety_number_v3_for(
+    chat_id: &str,
+    key_1: &[u8; 32],
+    key_2: &[u8; 32],
+    bind: &[u8],
+) -> String {
+    let (low, high) = sorted(key_1, key_2);
+    let mut hasher = Sha512::new();
+    hasher.update(DOMAIN_V3);
+    hasher.update([0u8]);
+    hasher.update(chat_id.as_bytes());
+    hasher.update([0u8]);
+    hasher.update(low);
+    hasher.update(high);
+    hasher.update(bind);
+    digits_of(&hasher.finalize())
+}
+
 /// `low, high` in lexicographic byte order, so both sides agree.
 fn sorted<'a>(key_1: &'a [u8; 32], key_2: &'a [u8; 32]) -> (&'a [u8; 32], &'a [u8; 32]) {
     if key_1 <= key_2 {
@@ -135,17 +229,38 @@ pub enum PicturesState {
     CommitMismatch,
 }
 
+/// The version of a chat's safety pictures: 4 for a chat born protected,
+/// 2 otherwise (an upgraded chat keeps its version 2 pictures, §11.5).
+pub fn safety_pictures_version(state: &ChatState) -> Result<u8, CoreError> {
+    Ok(if state.pq()?.born {
+        SAFETY_PICTURES_VERSION_PQ
+    } else {
+        SAFETY_PICTURES_VERSION
+    })
+}
+
 /// The chat's safety pictures; `UnknownChat` until the peer's identity key is
-/// known, like [`safety_number`].
+/// known, like [`safety_number`]. Version 4 for a chat born protected (over
+/// `bind`), version 2 otherwise ([`safety_pictures_version`]).
 pub fn safety_pictures(state: &ChatState) -> Result<PicturesState, CoreError> {
     let peer_ed25519 = state.peer_ed25519.ok_or(CoreError::UnknownChat)?;
+    let pq = state.pq()?;
+    let bind = match (pq.born, pq.bind.as_deref()) {
+        (true, Some(bind)) => Some(bind),
+        (true, None) => return Err(CoreError::Internal),
+        (false, _) => None,
+    };
     let ready = |secret: &[u8; 32]| {
-        PicturesState::Ready(safety_pictures_for(
-            &state.chat_id,
-            &state.our_ed25519,
-            &peer_ed25519,
-            secret,
-        ))
+        PicturesState::Ready(match bind {
+            Some(bind) => safety_pictures_v4_for(
+                &state.chat_id,
+                &state.our_ed25519,
+                &peer_ed25519,
+                bind,
+                secret,
+            ),
+            None => safety_pictures_for(&state.chat_id, &state.our_ed25519, &peer_ed25519, secret),
+        })
     };
     Ok(match state.role {
         Role::Inviter => match &state.pictures_secret {
@@ -180,8 +295,11 @@ pub fn safety_number_for(chat_id: &str, key_1: &[u8; 32], key_2: &[u8; 32]) -> S
     hasher.update([0u8]);
     hasher.update(low);
     hasher.update(high);
-    let digest = hasher.finalize();
+    digits_of(&hasher.finalize())
+}
 
+/// 12 groups of 5 digits from a 64-byte digest (P§5.1).
+fn digits_of(digest: &[u8]) -> String {
     let (chunks, _unused_tail) = digest.as_chunks::<GROUP_BYTES>();
     chunks
         .iter()
@@ -196,29 +314,59 @@ pub fn safety_number_for(chat_id: &str, key_1: &[u8; 32], key_2: &[u8; 32]) -> S
         .join(" ")
 }
 
-/// The chat's safety number; `UnknownChat` until the peer's identity key is
-/// known (an inviter still waiting for the acceptance has nothing to compare).
-pub fn safety_number(state: &ChatState) -> Result<String, CoreError> {
+/// The chat's safety number and its version; `UnknownChat` until the peer's
+/// identity key is known (an inviter still waiting for the acceptance has
+/// nothing to compare). Version 3 once the chat holds `bind` (born protected,
+/// or upgraded), version 1 otherwise (PQ_LAYER.md §11.1).
+pub fn safety_number(state: &ChatState) -> Result<(u8, String), CoreError> {
     let peer_ed25519 = state.peer_ed25519.ok_or(CoreError::UnknownChat)?;
-    Ok(safety_number_for(
-        &state.chat_id,
-        &state.our_ed25519,
-        &peer_ed25519,
-    ))
+    Ok(match state.pq()?.bind.as_deref() {
+        Some(bind) => (
+            SAFETY_NUMBER_VERSION_PQ,
+            safety_number_v3_for(&state.chat_id, &state.our_ed25519, &peer_ed25519, bind),
+        ),
+        None => (
+            SAFETY_NUMBER_VERSION,
+            safety_number_for(&state.chat_id, &state.our_ed25519, &peer_ed25519),
+        ),
+    })
 }
 
-/// Records whether the user compared the full number (the digits). Refused
-/// (`UnknownChat`) while there is no peer key: a flag set before the pairing
-/// would otherwise survive `complete_handshake`, which fills the peer key into
-/// the same state in place, and vouch for a peer nobody has seen yet. Always
-/// allowed once there is a peer: the number is the deeper check. Either way
-/// the check no longer counts as a pictures check.
-pub fn mark_verified(state: &mut ChatState, verified: bool) -> Result<(), CoreError> {
+/// Records whether the user compared the full number (the digits), and which
+/// version was on the screen (PQ_LAYER.md §12.1). Refused (`UnknownChat`)
+/// while there is no peer key: a flag set before the pairing would otherwise
+/// survive `complete_handshake`, which fills the peer key into the same state
+/// in place, and vouch for a peer nobody has seen yet.
+///
+/// `version` must be the chat's current number version (3 with `bind`, else
+/// 1), or 1 for a chat that was not created protected (a screen opened on
+/// version 1 digits while a pasted message upgraded the chat underneath it);
+/// anything else is `Internal` and writes nothing. A chat created protected
+/// never shows version 1. `verified` with version 3 also sets the quantum
+/// check; with version 1 it leaves it as it was; `false` clears both. Either
+/// way the check no longer counts as a pictures check.
+pub fn mark_verified(state: &mut ChatState, verified: bool, version: u8) -> Result<(), CoreError> {
     if state.peer_ed25519.is_none() {
         return Err(CoreError::UnknownChat);
     }
+    let pq = state.pq()?;
+    let current = if pq.bind.is_some() {
+        SAFETY_NUMBER_VERSION_PQ
+    } else {
+        SAFETY_NUMBER_VERSION
+    };
+    let allowed = version == current || (version == SAFETY_NUMBER_VERSION && !pq.born);
+    if !allowed {
+        return Err(CoreError::Internal);
+    }
     state.verified = verified;
     state.verified_by_pictures = false;
+    let pq = state.pq_mut()?;
+    if !verified {
+        pq.verified_pq = false;
+    } else if version == SAFETY_NUMBER_VERSION_PQ {
+        pq.verified_pq = true;
+    }
     Ok(())
 }
 
@@ -243,6 +391,13 @@ pub fn mark_verified_by_pictures(state: &mut ChatState) -> Result<(), CoreError>
         PicturesState::Ready(_) => {
             state.verified = true;
             state.verified_by_pictures = true;
+            // Version 4 pictures (a chat born protected) cover `bind`, whose
+            // inputs are fixed at pairing; version 2 never do, and leave
+            // the quantum check as it was (§11.5, §12.1).
+            let pq = state.pq_mut()?;
+            if pq.born {
+                pq.verified_pq = true;
+            }
             Ok(())
         }
         PicturesState::WaitingForFirstMessage
@@ -465,9 +620,11 @@ mod tests {
         use crate::error::CoreError;
         use crate::formats::{decode_text, BlobKind, COMMITTED_INVITATION_TYPE};
         use crate::formats::{ContentType, FileKeyBody};
-        use crate::messages::{decrypt_payload, decrypt_text, encrypt_payload, encrypt_text};
+        use crate::messages::{
+            decrypt_classical, decrypt_text, encrypt_payload, encrypt_text, Sealed,
+        };
         use crate::pairing::{
-            accept_invitation, complete_handshake, create_invitation, create_invitation_with,
+            accept_invitation, complete_handshake, create_classical_invitation_with,
             create_plain_invitation, verify_acceptance, verify_invitation,
         };
         use crate::safety::{
@@ -479,8 +636,25 @@ mod tests {
 
         const CHAT_X: &str = "6f1e9b2c-3d4a-4f5b-8c6d-7e8f9a0b1c2d";
 
+        /// These tests pin the version 2 pictures of a committed `0x06`
+        /// invitation, which classical chats (made before the post-quantum
+        /// layer) keep; the version 4 pictures have their own tests (`v4`).
+        fn create_invitation(chat_id: &str) -> Result<(ChatState, String), CoreError> {
+            create_classical_invitation_with(chat_id, crate::store::random_array()?)
+        }
+
+        fn create_invitation_with(
+            chat_id: &str,
+            secret: [u8; 32],
+        ) -> Result<(ChatState, String), CoreError> {
+            create_classical_invitation_with(chat_id, secret)
+        }
+
         /// B accepts `invitation_text` and A completes with B's acceptance.
+        /// Both sides send as the 1.1.7 build did, so the chat stays on
+        /// version 1 / 2 (an in-band upgrade would move the number to 3).
         fn connect(a: &mut ChatState, invitation_text: &str) -> ChatState {
+            crate::pq::emulate_1_1_7_sender(true);
             let invitation =
                 verify_invitation(CHAT_X, &decode_text(invitation_text).unwrap()).unwrap();
             let (b, acceptance_text) = accept_invitation(CHAT_X, &invitation).unwrap();
@@ -633,9 +807,9 @@ mod tests {
             assert!(a.verified && b.verified);
             assert_eq!(checked_by(&a), CheckedBy::Pictures);
             // The full number may always check, and then it is a number check.
-            mark_verified(&mut a, true).unwrap();
+            mark_verified(&mut a, true, 1).unwrap();
             assert_eq!(checked_by(&a), CheckedBy::FullNumber);
-            mark_verified(&mut a, false).unwrap();
+            mark_verified(&mut a, false, 1).unwrap();
             assert_eq!(checked_by(&a), CheckedBy::Nobody);
 
             // An old invite: never by pictures, always by the number.
@@ -644,7 +818,7 @@ mod tests {
             for state in [&mut old_a, &mut old_b] {
                 assert_eq!(mark_verified_by_pictures(state), Err(CoreError::Internal));
                 assert!(!state.verified);
-                mark_verified(state, true).unwrap();
+                mark_verified(state, true, 1).unwrap();
                 assert_eq!(checked_by(state), CheckedBy::FullNumber);
             }
 
@@ -668,7 +842,7 @@ mod tests {
                 send(&mut a, &mut b, "first").unwrap();
                 ready(&b);
                 if by_number {
-                    mark_verified(&mut b, true).unwrap();
+                    mark_verified(&mut b, true, 1).unwrap();
                 } else {
                     mark_verified_by_pictures(&mut b).unwrap();
                 }
@@ -725,8 +899,12 @@ mod tests {
             }
             .encode()
             .unwrap();
-            let message = encrypt_payload(&mut a, ContentType::FileKeyEnvelope, &body).unwrap();
-            let name = decrypt_payload(
+            let Sealed::Classical(message) =
+                encrypt_payload(&mut a, ContentType::FileKeyEnvelope, &body).unwrap()
+            else {
+                panic!("a classical chat sends classical messages");
+            };
+            let name = decrypt_classical(
                 &mut b,
                 message.olm_type,
                 &message.olm_body,
@@ -832,6 +1010,7 @@ mod tests {
                 CHAT_X,
                 one_time_key,
                 a_invitation.pictures_commit,
+                None,
             )
             .unwrap();
             state.last_invitation = Some(blob.clone());

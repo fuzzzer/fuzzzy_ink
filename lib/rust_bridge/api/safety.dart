@@ -25,7 +25,8 @@ enum CheckedBy {
 /// it differently show different versions rather than silently different
 /// digits (PROTOCOL.md §5).
 class SafetyNumber {
-  /// [`safety::SAFETY_NUMBER_VERSION`] of the build that computed `digits`.
+  /// The version of the computation: 1, or 3 for a chat with the
+  /// post-quantum layer (PQ_LAYER.md §11.1).
   final int version;
 
   /// 60 digits, `"12345 67890 …"` (12 groups, single spaces).
@@ -52,7 +53,8 @@ class SafetyNumber {
 /// the status, and — only when the status is `Ready` — the 4 indices (each
 /// 0..=255 into the set of 256 drawings) in the order they are shown and said.
 class SafetyPictures {
-  /// [`safety::SAFETY_PICTURES_VERSION`] of the build that computed them.
+  /// The version of the computation: 2, or 4 for a chat created protected
+  /// (PQ_LAYER.md §11.2).
   final int version;
   final SafetyPicturesStatus status;
 

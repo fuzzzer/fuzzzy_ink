@@ -1,0 +1,716 @@
+//! The post-quantum layer (documents/security/PQ_LAYER.md): ML-KEM-768 key
+//! exchanges, the outer key schedule, the per-chat epoch state and the outer
+//! index window. Every protected message is `AEAD(outer key, Olm message)`;
+//! the outer keys come from ML-KEM shared secrets only (§4.7), so nothing of
+//! Olm enters them and nothing of them enters Olm.
+//!
+//! Pure functions and state; no I/O. The message, file and pairing code calls
+//! in here; persistence stays the API layer's (`with_state_mut`, save on `Ok`).
+
+use hkdf::Hkdf;
+use libcrux_ml_kem::mlkem768;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256, Sha512};
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
+
+use crate::error::CoreError;
+use crate::formats::{OlmType, KEM_CT_LEN, KEM_EK_LEN, PQ_NONCE_LEN};
+use crate::state::Role;
+use crate::store;
+
+/// ML-KEM-768 key-generation seed `d ‖ z` (FIPS 203).
+pub const KEM_SEED_LEN: usize = 64;
+/// ML-KEM shared secret length.
+pub const KEM_SS_LEN: usize = 32;
+/// Length of a transcript hash `th_e` (SHA-512).
+pub const TH_LEN: usize = 64;
+/// Outer indexes kept behind the newest one (= the counter window, P§8.2).
+pub const PQ_WINDOW: u32 = 64;
+/// Largest forward jump of an outer index (= Olm's `MAX_MESSAGE_GAP`).
+pub const PQ_MAX_GAP: u32 = 2000;
+/// Receiving epochs kept per chat (= Olm's `MAX_RECEIVING_CHAINS`).
+pub const PQ_MAX_RECV_EPOCHS: usize = 5;
+/// Messages in an epoch before the inviter offers a re-key (§8.1).
+pub const PQ_REKEY_AFTER_INVITER: u32 = 50;
+/// Messages in an epoch before the accepter offers a re-key (§8.1).
+pub const PQ_REKEY_AFTER_ACCEPTER: u32 = 60;
+/// A re-key offer rides on every 4th message until answered (§8.2).
+pub const PQ_OFFER_RESEND: u8 = 4;
+
+const DOMAIN_PAIRING: &[u8] = b"FUZZZYINK_PQ_PAIRING_V1";
+const DOMAIN_REKEY: &[u8] = b"FUZZZYINK_PQ_REKEY_V1";
+const DOMAIN_EPOCH: &[u8] = b"FUZZZYINK_PQ_EPOCH_V1";
+const DOMAIN_STEP: &[u8] = b"FUZZZYINK_PQ_STEP_V1";
+
+pub(crate) type Secret32 = Zeroizing<[u8; 32]>;
+
+// ---------------------------------------------------------------------------
+// ML-KEM-768 (§4.1)
+// ---------------------------------------------------------------------------
+
+/// A fresh 64-byte key-generation seed from the OS CSPRNG.
+pub(crate) fn new_seed() -> Result<Zeroizing<Vec<u8>>, CoreError> {
+    let seed: Zeroizing<[u8; KEM_SEED_LEN]> = Zeroizing::new(store::random_array()?);
+    Ok(Zeroizing::new(seed.to_vec()))
+}
+
+fn seed_array(seed: &[u8]) -> Result<Zeroizing<[u8; KEM_SEED_LEN]>, CoreError> {
+    let mut out = Zeroizing::new([0u8; KEM_SEED_LEN]);
+    if seed.len() != KEM_SEED_LEN {
+        return Err(CoreError::Internal);
+    }
+    out.copy_from_slice(seed);
+    Ok(out)
+}
+
+/// `kem_keygen(seed).ek`: the encapsulation key of a stored seed. The key pair
+/// (and its expanded private key, wiped by the crate on drop) lives only here.
+pub(crate) fn kem_ek(seed: &[u8]) -> Result<Vec<u8>, CoreError> {
+    let seed = seed_array(seed)?;
+    let pair = mlkem768::generate_key_pair(*seed);
+    Ok(pair.pk().to_vec())
+}
+
+/// FIPS 203 §7.2 modulus check of a received encapsulation key: `Corrupt`
+/// unless it is [`KEM_EK_LEN`] bytes and valid.
+pub(crate) fn kem_validate(ek: &[u8]) -> Result<mlkem768::MlKem768PublicKey, CoreError> {
+    let key = mlkem768::MlKem768PublicKey::try_from(ek).map_err(|_| CoreError::Corrupt)?;
+    if !mlkem768::validate_public_key(&key) {
+        return Err(CoreError::Corrupt);
+    }
+    Ok(key)
+}
+
+/// `kem_encaps(ek, m)` after [`kem_validate`]; `m` is the 32-byte
+/// encapsulation randomness (fresh from the CSPRNG in production).
+pub(crate) fn kem_encaps_with(
+    ek: &[u8],
+    m: &Zeroizing<[u8; 32]>,
+) -> Result<(Vec<u8>, Secret32), CoreError> {
+    let key = kem_validate(ek)?;
+    let (ct, ss) = mlkem768::encapsulate(&key, **m);
+    let ss = Zeroizing::new(ss);
+    Ok((ct.as_slice().to_vec(), ss))
+}
+
+/// [`kem_encaps_with`] with fresh randomness.
+pub(crate) fn kem_encaps(ek: &[u8]) -> Result<(Vec<u8>, Secret32), CoreError> {
+    let m = Zeroizing::new(store::random_array()?);
+    kem_encaps_with(ek, &m)
+}
+
+/// `kem_decaps(kem_keygen(seed).dk, ct)`. Implicit rejection: a wrong
+/// ciphertext yields a pseudo-random secret, never an error (§2); only the
+/// length is checked.
+pub(crate) fn kem_decaps(seed: &[u8], ct: &[u8]) -> Result<Secret32, CoreError> {
+    if ct.len() != KEM_CT_LEN {
+        return Err(CoreError::Corrupt);
+    }
+    let ct = mlkem768::MlKem768Ciphertext::try_from(ct).map_err(|_| CoreError::Corrupt)?;
+    let seed = seed_array(seed)?;
+    let pair = mlkem768::generate_key_pair(*seed);
+    let ss = Zeroizing::new(mlkem768::decapsulate(pair.private_key(), &ct));
+    Ok(ss)
+}
+
+// ---------------------------------------------------------------------------
+// KDF, transcripts, epoch secrets, chain steps (§4.2 – §4.5)
+// ---------------------------------------------------------------------------
+
+/// `HKDF-SHA-512(salt, ikm, info)` truncated to `N` bytes. The `Hkdf` object
+/// holds the pseudo-random key and does not wipe it, so it never leaves this
+/// function (§4.1).
+fn kdf<const N: usize>(
+    salt: Option<&[u8]>,
+    ikm: &[u8],
+    info: &[u8],
+) -> Result<Zeroizing<[u8; N]>, CoreError> {
+    let hkdf = Hkdf::<Sha512>::new(salt, ikm);
+    let mut okm = Zeroizing::new([0u8; N]);
+    hkdf.expand(info, &mut *okm)
+        .map_err(|_| CoreError::Internal)?;
+    Ok(okm)
+}
+
+/// `step(ck) -> (ck', mk)` (§4.5).
+pub(crate) fn step(ck: &[u8; 32]) -> Result<(Secret32, Secret32), CoreError> {
+    let out = kdf::<64>(None, ck, DOMAIN_STEP)?;
+    let mut next = Zeroizing::new([0u8; 32]);
+    let mut mk = Zeroizing::new([0u8; 32]);
+    next.copy_from_slice(&out[..32]);
+    mk.copy_from_slice(&out[32..]);
+    Ok((next, mk))
+}
+
+/// `th_1` of a chat born protected (§4.3): `I` and `R` are the signed parts
+/// (everything before the 64-byte signature) of the `0x08` invitation and the
+/// `0x09` acceptance.
+pub(crate) fn th_pairing(invitation: &[u8], acceptance: &[u8]) -> Result<[u8; TH_LEN], CoreError> {
+    let len_i = u32::try_from(invitation.len()).map_err(|_| CoreError::Internal)?;
+    let len_r = u32::try_from(acceptance.len()).map_err(|_| CoreError::Internal)?;
+    let mut hasher = Sha512::new();
+    hasher.update(DOMAIN_PAIRING);
+    hasher.update([0u8]);
+    hasher.update(len_i.to_be_bytes());
+    hasher.update(invitation);
+    hasher.update(len_r.to_be_bytes());
+    hasher.update(acceptance);
+    Ok(hasher.finalize().into())
+}
+
+/// The four identity keys ordered by role, and the chat id: the fixed part of
+/// every re-key transcript.
+pub(crate) struct ChatIds<'a> {
+    pub chat_id: &'a str,
+    pub a_ed25519: [u8; 32],
+    pub a_curve25519: [u8; 32],
+    pub b_ed25519: [u8; 32],
+    pub b_curve25519: [u8; 32],
+}
+
+/// `th_e` of an upgrade or re-key (§4.3). `offerer` is `0x00` when A made the
+/// offer, `0x01` when B did; `th_prev` is `None` (64 zero bytes) for epoch 1
+/// of an upgraded chat.
+pub(crate) fn th_rekey(
+    ids: &ChatIds<'_>,
+    offerer: u8,
+    epoch: u32,
+    th_prev: Option<&[u8]>,
+    ek: &[u8],
+    ct: &[u8],
+) -> Result<[u8; TH_LEN], CoreError> {
+    let chat_id_len = u8::try_from(ids.chat_id.len()).map_err(|_| CoreError::Internal)?;
+    if ek.len() != KEM_EK_LEN || ct.len() != KEM_CT_LEN {
+        return Err(CoreError::Internal);
+    }
+    let zeros = [0u8; TH_LEN];
+    let th_prev = th_prev.unwrap_or(&zeros);
+    if th_prev.len() != TH_LEN {
+        return Err(CoreError::Internal);
+    }
+    let mut hasher = Sha512::new();
+    hasher.update(DOMAIN_REKEY);
+    hasher.update([0u8]);
+    hasher.update([chat_id_len]);
+    hasher.update(ids.chat_id.as_bytes());
+    hasher.update(ids.a_ed25519);
+    hasher.update(ids.a_curve25519);
+    hasher.update(ids.b_ed25519);
+    hasher.update(ids.b_curve25519);
+    hasher.update([offerer]);
+    hasher.update(epoch.to_be_bytes());
+    hasher.update(th_prev);
+    hasher.update(ek);
+    hasher.update(ct);
+    Ok(hasher.finalize().into())
+}
+
+/// One derived epoch: its root key, transcript and the two first chain keys
+/// already sorted into this device's sending and receiving direction.
+pub(crate) struct Epoch {
+    pub epoch: u32,
+    pub rk: Secret32,
+    pub th: [u8; TH_LEN],
+    pub send_ck: Secret32,
+    pub recv_ck: Secret32,
+}
+
+/// The raw output of §4.4: `rk`, `ck^AB`, `ck^BA`.
+pub(crate) fn epoch_secrets(
+    rk_prev: Option<&[u8; 32]>,
+    ss: &[u8; 32],
+    th: &[u8; TH_LEN],
+) -> Result<(Secret32, Secret32, Secret32), CoreError> {
+    let zero_salt = [0u8; 32];
+    let salt = rk_prev.unwrap_or(&zero_salt);
+    let mut info = Vec::with_capacity(DOMAIN_EPOCH.len() + 1 + TH_LEN);
+    info.extend_from_slice(DOMAIN_EPOCH);
+    info.push(0);
+    info.extend_from_slice(th);
+    let ms = kdf::<96>(Some(salt), ss, &info)?;
+    let mut rk = Zeroizing::new([0u8; 32]);
+    let mut ck_ab = Zeroizing::new([0u8; 32]);
+    let mut ck_ba = Zeroizing::new([0u8; 32]);
+    rk.copy_from_slice(&ms[..32]);
+    ck_ab.copy_from_slice(&ms[32..64]);
+    ck_ba.copy_from_slice(&ms[64..]);
+    Ok((rk, ck_ab, ck_ba))
+}
+
+/// `derive_epoch(role, rk_prev, ss, th, epoch)` (§17.1). `ss` is wiped by the
+/// caller's `Zeroizing`; `ms` inside [`epoch_secrets`].
+pub(crate) fn derive_epoch(
+    role: Role,
+    rk_prev: Option<&[u8; 32]>,
+    ss: &[u8; 32],
+    th: [u8; TH_LEN],
+    epoch: u32,
+) -> Result<Epoch, CoreError> {
+    let (rk, ck_ab, ck_ba) = epoch_secrets(rk_prev, ss, &th)?;
+    let (send_ck, recv_ck) = match role {
+        Role::Inviter => (ck_ab, ck_ba),
+        Role::Accepter => (ck_ba, ck_ab),
+    };
+    Ok(Epoch {
+        epoch,
+        rk,
+        th,
+        send_ck,
+        recv_ck,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// The outer AEAD (§4.6)
+// ---------------------------------------------------------------------------
+
+/// `AEAD(mk, nonce, aad, olm_type ‖ olm_body)`.
+pub(crate) fn seal_outer(
+    mk: &[u8; 32],
+    nonce: &[u8; PQ_NONCE_LEN],
+    aad: &[u8],
+    olm_type: OlmType,
+    olm_body: &[u8],
+) -> Result<Vec<u8>, CoreError> {
+    let mut plaintext = Vec::with_capacity(1 + olm_body.len());
+    plaintext.push(olm_type as u8);
+    plaintext.extend_from_slice(olm_body);
+    store::seal(mk, nonce, aad, &plaintext)
+}
+
+/// Inverse of [`seal_outer`]: `Corrupt` on a tag failure. Returns the raw
+/// `olm_type ‖ olm_body` (the Olm type byte is checked by the caller).
+pub(crate) fn open_outer(
+    mk: &[u8; 32],
+    nonce: &[u8; PQ_NONCE_LEN],
+    aad: &[u8],
+    sealed: &[u8],
+) -> Result<Vec<u8>, CoreError> {
+    store::open(mk, nonce, aad, sealed)
+}
+
+/// `SHA-256(kem_ct)`, the `answer_ct_hash` of the inner header.
+pub(crate) fn ct_hash(ct: &[u8]) -> [u8; 32] {
+    Sha256::digest(ct).into()
+}
+
+// ---------------------------------------------------------------------------
+// State (§12.1)
+// ---------------------------------------------------------------------------
+
+/// The sending chain of the newest epoch.
+#[derive(Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+pub struct PqSendChain {
+    pub epoch: u32,
+    pub ck: [u8; 32],
+    pub n: u32,
+}
+
+/// One receiving chain: `ck` stands at index `next`; `skipped` holds the
+/// message keys of indexes below `next` that were derived and not used yet.
+#[derive(Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+pub struct PqRecvChain {
+    pub epoch: u32,
+    pub ck: [u8; 32],
+    pub next: u32,
+    pub skipped: Vec<(u32, [u8; 32])>,
+}
+
+/// An own offer: the seed of the key sent to the partner for `epoch`.
+#[derive(Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+pub struct PqOffer {
+    pub epoch: u32,
+    pub seed: Vec<u8>,
+    pub skip: u8,
+}
+
+/// A pending answer: the ciphertext repeated on every message of `epoch`
+/// until the partner shows it installed the epoch.
+#[derive(Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+pub struct PqAnswer {
+    pub epoch: u32,
+    pub ct: Vec<u8>,
+}
+
+/// The post-quantum state of one chat. Neither `Debug` nor `Clone`: copies
+/// are made only by [`PqState::try_clone_zeroizing`] (§4.8).
+#[derive(Serialize, Deserialize, Zeroize, ZeroizeOnDrop, Default)]
+pub struct PqState {
+    pub born: bool,
+    pub peer_capable: bool,
+    pub epoch: u32,
+    pub rk: Option<[u8; 32]>,
+    pub th: Option<Vec<u8>>,
+    pub bind: Option<Vec<u8>>,
+    pub send: Option<PqSendChain>,
+    pub recv: Vec<PqRecvChain>,
+    pub since_epoch: u32,
+    pub my_since: Option<u64>,
+    pub peer_since: Option<u64>,
+    pub pairing_seed: Option<Vec<u8>>,
+    pub commit_ctx: Option<[u8; 32]>,
+    pub offer: Option<PqOffer>,
+    pub answer: Option<PqAnswer>,
+    pub verified_pq: bool,
+}
+
+/// A copy of a byte string into an exactly sized buffer (no spare capacity
+/// holding an unwiped tail).
+fn exact(bytes: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bytes.len());
+    out.extend_from_slice(bytes);
+    out
+}
+
+impl PqRecvChain {
+    fn try_clone_zeroizing(&self) -> Self {
+        let mut skipped = Vec::with_capacity(self.skipped.len());
+        skipped.extend(self.skipped.iter().copied());
+        Self {
+            epoch: self.epoch,
+            ck: self.ck,
+            next: self.next,
+            skipped,
+        }
+    }
+}
+
+impl PqState {
+    /// A field-by-field working copy (§4.8): arrays copied, byte strings into
+    /// exactly sized buffers, never through serde. Wiped on drop like the
+    /// original, so every exit of a failed receive wipes it.
+    pub fn try_clone_zeroizing(&self) -> Result<PqState, CoreError> {
+        let mut recv = Vec::new();
+        recv.try_reserve_exact(self.recv.len())
+            .map_err(|_| CoreError::Internal)?;
+        recv.extend(self.recv.iter().map(PqRecvChain::try_clone_zeroizing));
+        Ok(PqState {
+            born: self.born,
+            peer_capable: self.peer_capable,
+            epoch: self.epoch,
+            rk: self.rk,
+            th: self.th.as_deref().map(exact),
+            bind: self.bind.as_deref().map(exact),
+            send: self.send.as_ref().map(|send| PqSendChain {
+                epoch: send.epoch,
+                ck: send.ck,
+                n: send.n,
+            }),
+            recv,
+            since_epoch: self.since_epoch,
+            my_since: self.my_since,
+            peer_since: self.peer_since,
+            pairing_seed: self.pairing_seed.as_deref().map(exact),
+            commit_ctx: self.commit_ctx,
+            offer: self.offer.as_ref().map(|offer| PqOffer {
+                epoch: offer.epoch,
+                seed: exact(&offer.seed),
+                skip: offer.skip,
+            }),
+            answer: self.answer.as_ref().map(|answer| PqAnswer {
+                epoch: answer.epoch,
+                ct: exact(&answer.ct),
+            }),
+            verified_pq: self.verified_pq,
+        })
+    }
+
+    /// The load invariants of §12.1, each `Corrupt` when broken.
+    pub fn check(&self, role: Role, has_session: bool) -> Result<(), CoreError> {
+        let bad = Err(CoreError::Corrupt);
+        let len_ok =
+            |value: &Option<Vec<u8>>, len: usize| value.as_ref().is_none_or(|v| v.len() == len);
+        if !len_ok(&self.th, TH_LEN)
+            || !len_ok(&self.bind, TH_LEN)
+            || !len_ok(&self.pairing_seed, KEM_SEED_LEN)
+        {
+            return bad;
+        }
+        let installed = self.epoch >= 1;
+        let all_present = self.rk.is_some()
+            && self.th.is_some()
+            && self.bind.is_some()
+            && self.send.is_some()
+            && self.my_since.is_some();
+        let none_present = self.rk.is_none()
+            && self.th.is_none()
+            && self.bind.is_none()
+            && self.send.is_none()
+            && self.my_since.is_none();
+        if installed && !all_present || !installed && !none_present {
+            return bad;
+        }
+        if let Some(send) = &self.send {
+            if send.epoch != self.epoch {
+                return bad;
+            }
+        }
+        if self.recv.len() > PQ_MAX_RECV_EPOCHS
+            || self
+                .recv
+                .windows(2)
+                .any(|pair| pair[0].epoch >= pair[1].epoch)
+            || self
+                .recv
+                .iter()
+                .any(|chain| chain.epoch == 0 || chain.epoch > self.epoch)
+        {
+            return bad;
+        }
+        if let Some(offer) = &self.offer {
+            if Some(offer.epoch) != self.epoch.checked_add(1) || offer.seed.len() != KEM_SEED_LEN {
+                return bad;
+            }
+        }
+        if let Some(answer) = &self.answer {
+            if answer.epoch != self.epoch || answer.ct.len() != KEM_CT_LEN {
+                return bad;
+            }
+        }
+        if self.pairing_seed.is_some() && (role != Role::Inviter || has_session) {
+            return bad;
+        }
+        if self.commit_ctx.is_some() && (role != Role::Accepter || !self.born) {
+            return bad;
+        }
+        Ok(())
+    }
+
+    /// `install(pq, send_counter, E, recv_chain)` (§17.1), then the pruning of
+    /// §8.5 in the same write.
+    pub(crate) fn install(
+        &mut self,
+        send_counter: u64,
+        epoch: Epoch,
+        recv_chain: Option<PqRecvChain>,
+    ) {
+        self.epoch = epoch.epoch;
+        self.rk = Some(*epoch.rk);
+        self.th = Some(epoch.th.to_vec());
+        if epoch.epoch == 1 && self.bind.is_none() {
+            self.bind = Some(epoch.th.to_vec());
+        }
+        // Replacing the option drops (and wipes) the old sending chain.
+        self.send = Some(PqSendChain {
+            epoch: epoch.epoch,
+            ck: *epoch.send_ck,
+            n: 0,
+        });
+        let chain = recv_chain.unwrap_or_else(|| PqRecvChain {
+            epoch: epoch.epoch,
+            ck: *epoch.recv_ck,
+            next: 0,
+            skipped: Vec::new(),
+        });
+        // Keep `recv` ascending; an installed epoch is always the newest.
+        self.recv.retain(|existing| existing.epoch != chain.epoch);
+        self.recv.push(chain);
+        self.offer = None;
+        self.pairing_seed = None;
+        self.since_epoch = 0;
+        if self.my_since.is_none() {
+            self.my_since = Some(send_counter);
+        }
+        self.prune();
+    }
+
+    /// §8.5: drop a receiving chain once the newer chains together advanced
+    /// by [`PQ_WINDOW`] indexes, then keep at most [`PQ_MAX_RECV_EPOCHS`].
+    pub(crate) fn prune(&mut self) {
+        let mut newer_sum: u64 = 0;
+        let mut keep = vec![true; self.recv.len()];
+        for (index, chain) in self.recv.iter().enumerate().rev() {
+            if newer_sum >= u64::from(PQ_WINDOW) {
+                keep[index] = false;
+            }
+            newer_sum += u64::from(chain.next);
+        }
+        let mut index = 0;
+        self.recv.retain(|_| {
+            let kept = keep[index];
+            index += 1;
+            kept
+        });
+        while self.recv.len() > PQ_MAX_RECV_EPOCHS {
+            self.recv.remove(0);
+        }
+    }
+
+    /// The receiving chain of `epoch`, if kept.
+    pub(crate) fn recv_chain_mut(&mut self, epoch: u32) -> Option<&mut PqRecvChain> {
+        self.recv.iter_mut().find(|chain| chain.epoch == epoch)
+    }
+
+    /// The `(epoch, ek)` of the offer this message carries, if any, under the
+    /// resend rule of §8.2 for an installed epoch (`epoch >= 1`), or the
+    /// trigger of §8.1 when no offer is out. Mutates the offer's skip counter
+    /// (or creates the offer): call on a working copy.
+    pub(crate) fn offer_to_send(
+        &mut self,
+        role: Role,
+    ) -> Result<Option<(u32, Vec<u8>)>, CoreError> {
+        if let Some(offer) = self.offer.as_mut() {
+            if offer.skip == 0 {
+                offer.skip = PQ_OFFER_RESEND - 1;
+                return Ok(Some((offer.epoch, kem_ek(&offer.seed)?)));
+            }
+            offer.skip -= 1;
+            return Ok(None);
+        }
+        let threshold = match role {
+            Role::Inviter => PQ_REKEY_AFTER_INVITER,
+            Role::Accepter => PQ_REKEY_AFTER_ACCEPTER,
+        };
+        if self.answer.is_none() && self.epoch < u32::MAX && self.since_epoch >= threshold {
+            let seed = new_seed()?;
+            let epoch = self.epoch + 1;
+            let ek = kem_ek(&seed)?;
+            self.offer = Some(PqOffer {
+                epoch,
+                seed: exact(&seed),
+                skip: PQ_OFFER_RESEND - 1,
+            });
+            return Ok(Some((epoch, ek)));
+        }
+        Ok(None)
+    }
+
+    /// The upgrade offer of a classical chat (§7.2, §9.1 step 2): created
+    /// once, sent on every classical message while the epoch is 0.
+    pub(crate) fn upgrade_offer(&mut self) -> Result<Option<(u32, Vec<u8>)>, CoreError> {
+        if !self.peer_capable || self.epoch != 0 {
+            return Ok(None);
+        }
+        if self.offer.is_none() {
+            let seed = new_seed()?;
+            self.offer = Some(PqOffer {
+                epoch: 1,
+                seed: exact(&seed),
+                skip: 0,
+            });
+        }
+        let offer = self.offer.as_ref().ok_or(CoreError::Internal)?;
+        Ok(Some((offer.epoch, kem_ek(&offer.seed)?)))
+    }
+
+    /// `apply_offer(pq, state, x, ek)` (§17.4), after the carrying message
+    /// passed every check: ignore a stale offer or one that loses the
+    /// tie-break, otherwise encapsulate, install `x` and keep the answer.
+    pub(crate) fn apply_offer(
+        &mut self,
+        role: Role,
+        ids: &ChatIds<'_>,
+        send_counter: u64,
+        x: u32,
+        ek: &[u8],
+    ) -> Result<(), CoreError> {
+        if x <= self.epoch {
+            return Ok(());
+        }
+        if self.offer.is_some() && role == Role::Inviter {
+            return Ok(());
+        }
+        if Some(x) != self.epoch.checked_add(1) {
+            // Checked before the commit by the receive paths; a second line.
+            return Err(CoreError::Corrupt);
+        }
+        self.offer = None;
+        let (ct, ss) = kem_encaps(ek)?;
+        let offerer = peer_direction_byte(role);
+        let th = th_rekey(ids, offerer, x, self.th.as_deref(), ek, &ct)?;
+        let epoch = derive_epoch(role, self.rk.as_ref(), &ss, th, x)?;
+        drop(ss);
+        self.install(send_counter, epoch, None);
+        self.answer = Some(PqAnswer { epoch: x, ct });
+        Ok(())
+    }
+}
+
+/// The direction byte of this device's messages (and of its offers' role in a
+/// re-key transcript): `0x00` for the inviter A, `0x01` for the accepter B.
+pub(crate) fn our_direction_byte(role: Role) -> u8 {
+    match role {
+        Role::Inviter => 0x00,
+        Role::Accepter => 0x01,
+    }
+}
+
+/// The partner's direction byte.
+pub(crate) fn peer_direction_byte(role: Role) -> u8 {
+    our_direction_byte(role) ^ 1
+}
+
+// ---------------------------------------------------------------------------
+// The outer index window (§10)
+// ---------------------------------------------------------------------------
+
+/// `recv_slot(chain, n)`: the message key of index `n`, advancing the chain
+/// (on the caller's working copy). `TooOld` past the gap or below the window,
+/// `Replay` for an index already used.
+pub(crate) fn recv_slot(chain: &mut PqRecvChain, n: u32) -> Result<Secret32, CoreError> {
+    if n >= chain.next {
+        if n - chain.next > PQ_MAX_GAP {
+            return Err(CoreError::TooOld);
+        }
+        let mut used = None;
+        for i in chain.next..=n {
+            let (next_ck, mk) = step(&chain.ck)?;
+            chain.ck = *next_ck;
+            if i == n {
+                used = Some(mk);
+            } else if n - i < PQ_WINDOW {
+                chain.skipped.push((i, *mk));
+            }
+        }
+        chain.next = n.checked_add(1).ok_or(CoreError::TooOld)?;
+        for entry in chain
+            .skipped
+            .iter_mut()
+            .filter(|(i, _)| n - *i >= PQ_WINDOW)
+        {
+            entry.1.zeroize();
+        }
+        chain.skipped.retain(|(i, _)| n - *i < PQ_WINDOW);
+        used.ok_or(CoreError::Internal)
+    } else {
+        if chain.next - 1 - n >= PQ_WINDOW {
+            return Err(CoreError::TooOld);
+        }
+        let position = chain
+            .skipped
+            .iter()
+            .position(|(i, _)| *i == n)
+            .ok_or(CoreError::Replay)?;
+        let mk = Zeroizing::new(chain.skipped[position].1);
+        chain.skipped[position].1.zeroize();
+        chain.skipped.remove(position);
+        Ok(mk)
+    }
+}
+
+// Test-only: while on (per thread), this device sends exactly as the 1.1.7
+// build did — no capability flag in the counter, never an offer — so a test
+// can play a partner on an old app, or pin the classical Olm layer of a chat
+// that never upgrades.
+#[cfg(test)]
+thread_local! {
+    static EMULATE_1_1_7_SENDER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Turns the 1.1.7 sender emulation on or off for this thread (tests only).
+#[cfg(test)]
+pub(crate) fn emulate_1_1_7_sender(on: bool) {
+    EMULATE_1_1_7_SENDER.with(|cell| cell.set(on));
+}
+
+/// Whether the 1.1.7 sender emulation is on; always `false` outside tests.
+pub(crate) fn emulating_1_1_7_sender() -> bool {
+    #[cfg(test)]
+    {
+        EMULATE_1_1_7_SENDER.with(std::cell::Cell::get)
+    }
+    #[cfg(not(test))]
+    {
+        false
+    }
+}

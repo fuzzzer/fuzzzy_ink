@@ -32,8 +32,9 @@ use zeroize::Zeroizing;
 use crate::error::CoreError;
 use crate::formats::{
     Argon2Params, ContentType, FileHeader, FileKeyBody, FileKeyMode, CHUNK_SIZE, ENVELOPE_LEN,
+    KEM_CT_LEN, PQ_NONCE_LEN,
 };
-use crate::messages;
+use crate::messages::{self, Sealed};
 use crate::state::ChatState;
 use crate::store::{self, Key32, ARGON2_PARAMS};
 
@@ -48,9 +49,13 @@ pub(crate) const JOB_CANCELLED: u8 = 2;
 const TAG_LEN: usize = 16;
 /// How often a paused job re-reads its control word.
 const PAUSE_POLL: Duration = Duration::from_millis(50);
-/// Longest header the decoder can meet: envelope · key_mode · chunk_size ·
-/// nonce_prefix · the chat-mode `olm_type u8 · olm_len u16 · olm_body`.
-const MAX_HEADER_LEN: usize = ENVELOPE_LEN + 1 + 4 + 19 + 1 + 2 + u16::MAX as usize;
+/// Longest header the decoder can meet: the protected `0x0A` header with a
+/// ciphertext (PQ_LAYER.md §5.4) — envelope · chunk_size · nonce_prefix ·
+/// flags · epoch · n · nonce · kem_ct · `sealed_len u16 · sealed` = 66 687
+/// bytes; the chat-mode `0x04` header (envelope · key_mode · chunk_size ·
+/// nonce_prefix · `olm_type u8 · olm_len u16 · olm_body`, 65 568) is shorter.
+const MAX_HEADER_LEN: usize =
+    ENVELOPE_LEN + 4 + 19 + 1 + 4 + 4 + PQ_NONCE_LEN + KEM_CT_LEN + 2 + u16::MAX as usize;
 
 /// Progress callback: fraction of chunks done, once per chunk.
 pub(crate) type Progress<'a> = &'a mut dyn FnMut(f64);
@@ -122,7 +127,9 @@ pub(crate) fn decrypt_with_password(
 ) -> Result<(), CoreError> {
     let key_for = |header: &FileHeader| match &header.key_mode {
         FileKeyMode::Password { salt, params } => store::derive_kek(password, salt, *params),
-        FileKeyMode::Chat { .. } => Err(CoreError::UnsupportedFormat),
+        FileKeyMode::Chat { .. } | FileKeyMode::Protected { .. } => {
+            Err(CoreError::UnsupportedFormat)
+        }
     };
     decrypt_chunks(
         input,
@@ -209,14 +216,25 @@ pub(crate) fn wrap_named_file_key(
         original_name: name.to_owned(),
     };
     let encoded = body.encode()?;
-    let message = messages::encrypt_payload(state, ContentType::FileKeyEnvelope, &encoded)?;
-    let header = FileHeader {
-        chunk_size: setup.chunk_size,
-        nonce_prefix: setup.nonce_prefix,
-        key_mode: FileKeyMode::Chat {
+    // A chat with an epoch sends the protected `0x0A` container, any other the
+    // chat-mode `0x04` one (PQ_LAYER.md §9.5).
+    let key_mode = match messages::encrypt_payload(state, ContentType::FileKeyEnvelope, &encoded)? {
+        Sealed::Classical(message) => FileKeyMode::Chat {
             olm_type: message.olm_type,
             olm_body: message.olm_body,
         },
+        Sealed::Protected(out) => {
+            let aad = FileHeader::protected_aad(setup.chunk_size, &setup.nonce_prefix, &out.slot)?;
+            FileKeyMode::Protected {
+                sealed: out.seal(&aad)?,
+                slot: out.slot.clone(),
+            }
+        }
+    };
+    let header = FileHeader {
+        chunk_size: setup.chunk_size,
+        nonce_prefix: setup.nonce_prefix,
+        key_mode,
     };
     header.encode()?;
     Ok((body.file_key, header))
@@ -233,19 +251,31 @@ pub(crate) fn unwrap_file_key(
     state: &mut ChatState,
     header: &FileHeader,
 ) -> Result<(Key32, String), CoreError> {
-    let FileKeyMode::Chat { olm_type, olm_body } = &header.key_mode else {
-        return Err(CoreError::UnsupportedFormat);
+    let parse = |body: Vec<u8>| {
+        let body = Zeroizing::new(body);
+        FileKeyBody::decode(&body)
     };
-    let body = messages::decrypt_payload(
-        state,
-        *olm_type,
-        olm_body,
-        ContentType::FileKeyEnvelope,
-        |body| {
-            let body = Zeroizing::new(body);
-            FileKeyBody::decode(&body)
-        },
-    )?;
+    let body = match &header.key_mode {
+        FileKeyMode::Chat { olm_type, olm_body } => messages::decrypt_classical(
+            state,
+            *olm_type,
+            olm_body,
+            ContentType::FileKeyEnvelope,
+            parse,
+        )?,
+        FileKeyMode::Protected { slot, sealed } => {
+            let aad = FileHeader::protected_aad(header.chunk_size, &header.nonce_prefix, slot)?;
+            messages::decrypt_protected(
+                state,
+                slot,
+                &aad,
+                sealed,
+                ContentType::FileKeyEnvelope,
+                parse,
+            )?
+        }
+        FileKeyMode::Password { .. } => return Err(CoreError::UnsupportedFormat),
+    };
     // The name is the peer's choice: it is made safe here rather than refused,
     // so no name — too long, a Windows device name, `:` or a trailing dot —
     // can make a file impossible to receive (or waste the ratchet step).

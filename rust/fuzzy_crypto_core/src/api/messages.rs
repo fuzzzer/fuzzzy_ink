@@ -120,6 +120,26 @@ mod tests {
             .unwrap();
     }
 
+    /// Pairs classically (a `0x06` invitation) with both devices sending as the
+    /// 1.1.7 build did, so the chat never upgrades: the tests that pin the
+    /// classical Olm layer itself (its message types, its keys, its inner
+    /// header) run on it. The protected layer has its own tests (`pq::tests`).
+    fn pair_classical(inviter: &mut Device, accepter: &mut Device, chat_id: &str) {
+        crate::pq::emulate_1_1_7_sender(true);
+        let invitation = inviter
+            .core
+            .create_classical_invitation(chat_id.into())
+            .unwrap();
+        let acceptance = accepter
+            .core
+            .accept_invitation(chat_id.into(), invitation)
+            .unwrap();
+        inviter
+            .core
+            .complete_handshake(chat_id.into(), acceptance)
+            .unwrap();
+    }
+
     /// The Olm message inside a `Fuzz/` message blob.
     fn olm_of(text: &str) -> OlmMessage {
         let message = Message::decode(&decode_text(text).unwrap()).unwrap();
@@ -150,7 +170,7 @@ mod tests {
     fn round_trip_both_directions() {
         let mut a = Device::new();
         let mut b = Device::new();
-        pair(&mut a, &mut b, CHAT_X);
+        pair_classical(&mut a, &mut b, CHAT_X);
 
         // B has not decrypted anything from A yet, so its first message is a
         // pre-key; A has already received B's handshake, so A's is normal.
@@ -274,7 +294,7 @@ mod tests {
     fn forward_secrecy() {
         let mut a = Device::new();
         let mut b = Device::new();
-        pair(&mut a, &mut b, CHAT_X);
+        pair_classical(&mut a, &mut b, CHAT_X);
 
         const N: usize = 5;
         let blobs: Vec<String> = (0..N)
@@ -462,7 +482,7 @@ mod tests {
         let mut newer_version = decode_text(&blob).unwrap();
         newer_version[4] = 0x02;
         let mut unknown_type = decode_text(&blob).unwrap();
-        unknown_type[5] = 0x07;
+        unknown_type[5] = 0x0b;
         for newer in [newer_version, unknown_type] {
             assert_eq!(
                 b.core
@@ -485,7 +505,7 @@ mod tests {
     fn wrong_inner_header_is_rejected_without_state_change() {
         let mut a = Device::new();
         let mut b = Device::new();
-        pair(&mut a, &mut b, CHAT_X);
+        pair_classical(&mut a, &mut b, CHAT_X);
         let a_state = a.state(CHAT_X);
 
         // A's honest header for its next message; `corrupt` rewrites it.
@@ -497,6 +517,7 @@ mod tests {
             counter: a_state.send_counter,
             content_type: ContentType::Text,
             pictures_secret: a_state.pictures_secret,
+            pq: None,
             body: b"honest".to_vec(),
         };
         // Encrypt `plaintext` on a clone of A's real session (nothing persisted

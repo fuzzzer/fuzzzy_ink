@@ -9,6 +9,7 @@ import 'api/formats.dart';
 import 'api/health.dart';
 import 'api/pairing.dart';
 import 'api/passwords.dart';
+import 'api/pq.dart';
 import 'api/safety.dart';
 import 'api/vault.dart';
 import 'dart:async';
@@ -171,6 +172,12 @@ abstract class FuzzyCryptoCoreLibApiImplPlatform
 
   @protected
   PeekKind dco_decode_peek_kind(dynamic raw);
+
+  @protected
+  PqChatState dco_decode_pq_chat_state(dynamic raw);
+
+  @protected
+  PqStatus dco_decode_pq_status(dynamic raw);
 
   @protected
   RecoveredStore dco_decode_recovered_store(dynamic raw);
@@ -337,6 +344,12 @@ abstract class FuzzyCryptoCoreLibApiImplPlatform
 
   @protected
   PeekKind sse_decode_peek_kind(SseDeserializer deserializer);
+
+  @protected
+  PqChatState sse_decode_pq_chat_state(SseDeserializer deserializer);
+
+  @protected
+  PqStatus sse_decode_pq_status(SseDeserializer deserializer);
 
   @protected
   RecoveredStore sse_decode_recovered_store(SseDeserializer deserializer);
@@ -508,6 +521,12 @@ abstract class FuzzyCryptoCoreLibApiImplPlatform
 
   @protected
   void sse_encode_peek_kind(PeekKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_pq_chat_state(PqChatState self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_pq_status(PqStatus self, SseSerializer serializer);
 
   @protected
   void sse_encode_recovered_store(

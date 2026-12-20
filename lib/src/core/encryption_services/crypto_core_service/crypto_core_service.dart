@@ -734,13 +734,23 @@ class CryptoCoreService {
 
   /// Records whether the user compared the safety number with the peer. The
   /// flag lives in the chat's core state, so it resets with the keys on a
-  /// re-pair; a chat without a peer is `unknownChat`.
+  /// re-pair; a chat without a peer is `unknownChat`. [version] is the
+  /// `SafetyNumber.version` the screen showed when the user tapped (1 or 3);
+  /// a version the chat does not have is `internal`.
+  // TODO(post-quantum app step): every caller must pass the version of the
+  // SafetyNumber its screen was built from; the default 1 only keeps the
+  // build compiling and is refused for a chat created protected.
   Future<CryptoCoreResponse<void>> markVerified({
     required String chatId,
     required bool verified,
+    int version = 1,
   }) {
     return _withCore(
-      (core) => core.markVerified(chatId: chatId, verified: verified),
+      (core) => core.markVerified(
+        chatId: chatId,
+        verified: verified,
+        version: version,
+      ),
     );
   }
 
@@ -1150,6 +1160,7 @@ class CryptoCoreService {
       CoreError.unknownChat => CryptoCoreFailureType.unknownChat,
       CoreError.io => CryptoCoreFailureType.io,
       CoreError.cancelled => CryptoCoreFailureType.cancelled,
+      CoreError.unprotected => CryptoCoreFailureType.unprotected,
       CoreError.internal => CryptoCoreFailureType.internal,
     };
   }

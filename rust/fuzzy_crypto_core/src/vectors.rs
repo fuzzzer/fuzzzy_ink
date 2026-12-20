@@ -213,7 +213,7 @@ fn all_vectors() -> Vec<Vector> {
     // --- pairing blobs ------------------------------------------------------
 
     let invitation =
-        pairing::invitation_blob(&a, CHAT_ID, a_one_time_key, None).expect("invitation");
+        pairing::invitation_blob(&a, CHAT_ID, a_one_time_key, None, None).expect("invitation");
     vectors.push(Vector::blob(
         "invitation",
         invitation.clone(),
@@ -234,7 +234,7 @@ fn all_vectors() -> Vec<Vector> {
     let pictures_commit = safety::pictures_commit(CHAT_ID, &a_ed, &PICTURES_SECRET_77);
     vectors.push(Vector::blob(
         "invitation_committed",
-        pairing::invitation_blob(&a, CHAT_ID, a_one_time_key, Some(pictures_commit))
+        pairing::invitation_blob(&a, CHAT_ID, a_one_time_key, Some(pictures_commit), None)
             .expect("committed invitation"),
         json!({
             "chat_id": CHAT_ID,
@@ -253,6 +253,7 @@ fn all_vectors() -> Vec<Vector> {
         chat_id: CHAT_ID.to_string(),
         b_curve25519: b.curve25519_key().to_bytes(),
         b_ed25519: b_ed,
+        kem_ct: None,
         prekey_msg: PREKEY_PLACEHOLDER.to_vec(),
         signature: [0; SIGNATURE_LEN],
     };
@@ -302,6 +303,7 @@ fn all_vectors() -> Vec<Vector> {
         counter: 0,
         content_type: ContentType::Handshake,
         pictures_secret: None,
+        pq: None,
         body: Vec::new(),
     };
     vectors.push(Vector::bytes(
@@ -326,6 +328,7 @@ fn all_vectors() -> Vec<Vector> {
         counter: 7,
         content_type: ContentType::Text,
         pictures_secret: None,
+        pq: None,
         body: b"hello".to_vec(),
     };
     vectors.push(Vector::bytes(
@@ -344,6 +347,7 @@ fn all_vectors() -> Vec<Vector> {
 
     let text_reveal = InnerHeader {
         pictures_secret: Some(PICTURES_SECRET_77),
+        pq: None,
         ..text.clone()
     };
     vectors.push(Vector::bytes(
@@ -385,6 +389,7 @@ fn all_vectors() -> Vec<Vector> {
         counter: 8,
         content_type: ContentType::FileKeyEnvelope,
         pictures_secret: None,
+        pq: None,
         body: file_key_body.to_vec(),
     };
     vectors.push(Vector::bytes(
@@ -567,7 +572,9 @@ fn all_vectors() -> Vec<Vector> {
 
     // --- state file ---------------------------------------------------------
 
-    let mut state = ChatState::new(
+    // A version 1 body, as every build before the post-quantum layer wrote it
+    // (the test `state_file_vector_loads_and_migrates` opens it).
+    let mut state = ChatState::new_legacy(
         Role::Inviter,
         CHAT_ID.to_string(),
         a.pickle(),
