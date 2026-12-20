@@ -88,7 +88,7 @@ source in the crate) and never leaves it in the clear (§13).
 | **Recovery key** (19 random bytes + 1 check byte) | one per device, while the user keeps one | until replaced | a second password for the master key, drawn by the crate and shown to the user once as 32 base32 characters (§10.2). |
 | **Store key** (32 random bytes) | one per device | for the life of the install | seals every state file (§10.3) — and, through them, every history key — and the app settings (§10.7). Exists only wrapped under the master key (§10.2) outside a running process. |
 | **Pictures secret `r`** (32 random bytes) | A only, one per chat | from chat creation to chat deletion | the safety pictures' commitment (§5.2). Drawn by `create_invitation` with the account; the invitation carries only its hash; A reveals it inside every A→B message once connected, and B keeps it once it opens the commitment. Not secret after the first message — its job is to be unknown until the acceptance has fixed both identity keys. |
-| **History key** (32 random bytes) | one per **chat per device** | from chat creation to chat deletion | seals that chat's message history (§10.4) and nothing else (owner decision D-1). Drawn from the CSPRNG at the same moment as the chat's Olm account — `create_invitation` on A, `accept_invitation` on B — and stored as the `history_key` field of the chat's sealed state (§10.3, [`state.rs#L78`](../../rust/fuzzy_crypto_core/src/state.rs#L78)); it never crosses the wire, so A's and B's history keys for one chat are unrelated. It is **not** derived from the identity secret: vodozemac 0.10.0 exposes no accessor for the account's Curve25519 secret (`Account::curve25519_key()` is the public key and `AccountPickle`'s fields are private), and a fresh random key gives the same property — one chat's key opens no other chat's history — without parsing vodozemac's private pickle layout in library code. Regenerating an invitation (§4.2) or deleting a chat (§10.3) replaces or destroys the key; no history exists before the first message, so nothing is orphaned by regeneration. Vector: `local_seal_chat` (fixed key `55×32`). |
+| **History key** (32 random bytes) | one per **chat per device** | from chat creation to chat deletion | seals that chat's message history (§10.4) and nothing else (owner decision D-1). Drawn from the CSPRNG at the same moment as the chat's Olm account — `create_invitation` on A, `accept_invitation` on B — and stored as the `history_key` field of the chat's sealed state (§10.3, [`state.rs#L78`](../../rust/fuzzy_crypto_core/src/state.rs#L78)); it never crosses the wire, so A's and B's history keys for one chat are unrelated. It is **not** derived from the identity secret: vodozemac (0.10.0, and still 0.11.2) exposes no accessor for the account's Curve25519 secret (`Account::curve25519_key()` is the public key and `AccountPickle`'s fields are private), and a fresh random key gives the same property — one chat's key opens no other chat's history — without parsing vodozemac's private pickle layout in library code. Regenerating an invitation (§4.2) or deleting a chat (§10.3) replaces or destroys the key; no history exists before the first message, so nothing is orphaned by regeneration. Vector: `local_seal_chat` (fixed key `55×32`). |
 | **KEK** | derived | per unwrap | `Argon2id(password, salt, m, t, p)`, 32 bytes (§11). Wraps the master key (under the master password or the recovery key) and a vault key that has its own password; is the key of a password-sealed blob and of a password-mode file. |
 | **Vault key** (32 random bytes) | one per vault | for the life of the vault | seals vault items (§10.6). Wrapped under the master key by default, or under a password of the vault's own (§10.6). It opens no chat, and the store key opens no vault item. |
 
@@ -191,7 +191,8 @@ state mutation (§10.3 — the file is written only if every step passes, and is
    pre-key message's identity key equals `b_curve25519` (`MismatchedIdentityKey`), the session config
    version, that the account still holds the private one-time key (`MissingOneTimeKey`), the 3DH is
    contributory, and the embedded message decrypts — and **only then** removes the private one-time key
-   (`vodozemac-0.10.0/src/olm/account/mod.rs`, `create_inbound_session` → `remove_one_time_key_helper`).
+   (`vodozemac-0.11.2/src/olm/account/mod.rs`, `create_inbound_session` → `remove_one_time_key_helper`; unchanged
+   from 0.10.0).
    The crate maps `MissingOneTimeKey` and `MismatchedIdentityKey` to `InvitationAlreadyUsed`, everything else
    to `Corrupt`.
 4. The decrypted plaintext must be a valid inner header (`Corrupt`, including an unknown inner version) with
@@ -832,17 +833,17 @@ Connect tap; nothing that arrives from outside spends a message key or a one-tim
 
 ## 8. Ordering, replay and windows
 
-### 8.1 What Olm does (vodozemac 0.10.0)
+### 8.1 What Olm does (vodozemac 0.11.2)
 
 - Each received message names its ratchet key and chain index. A message on the current chain that is *ahead*
   of the chain index advances the chain and caches the skipped message keys; a message *behind* it is looked
   up in the skipped-key store and its key is **deleted on use**; a message whose key is neither current nor
-  stored fails with `MissingMessageKey` (`vodozemac-0.10.0/src/olm/session/receiver_chain.rs`,
+  stored fails with `MissingMessageKey` (`vodozemac-0.11.2/src/olm/session/receiver_chain.rs`,
   `find_message_key`).
 - The skipped-key store holds at most **40** keys per receiving chain (`MAX_MESSAGE_KEYS`, line 50 of that
   file), oldest evicted; only keys within 40 of the delivered index are stored at all (line 202).
 - A message more than **2000** ahead of the chain index is refused (`MAX_MESSAGE_GAP`, line 31).
-- At most **5** receiving chains are kept (`MAX_RECEIVING_CHAINS`, `session/mod.rs` line 53); older chains —
+- At most **5** receiving chains are kept (`MAX_RECEIVING_CHAINS`, `session/mod.rs` line 55); older chains —
   and their skipped keys — are dropped when the peer ratchets again.
 - An account holds at most 50 one-time keys (irrelevant here: this protocol publishes exactly one).
 
@@ -1200,8 +1201,9 @@ it wrote before — so the `state_file` vector (a `0x01` chat) is unchanged and 
 
 The vodozemac pickles are stored as the plain serde structs vodozemac ships (their JSON shape —
 `signing_key.Normal`, `diffie_hellman_key`, `one_time_keys.{next_key_id, public_keys, private_keys}`,
-`fallback_keys`, and the session's chains — is vodozemac 0.10.0's serde form, reproduced verbatim in
-`state_file.body.json`; a vodozemac upgrade that changes it fails the vector check) — **not** through
+`fallback_keys`, and the session's chains — is vodozemac's serde form, unchanged from 0.10.0 to 0.11.2, reproduced
+verbatim in `state_file.body.json`; a vodozemac upgrade that changes it fails the vector check, and the states the
+published 1.1.7 app saved under 0.10.0 are opened and used by the test `published_state` — Appendix A) — **not** through
 `AccountPickle::encrypt`/`SessionPickle::encrypt` (whose scheme uses a deterministic IV and an 8-byte MAC).
 One AEAD scheme with random nonces covers all local state. The JSON is produced into an exactly-sized buffer
 that is wiped after use ([`state.rs#L27`](../../rust/fuzzy_crypto_core/src/state.rs#L27)), so no partial copy of a
@@ -1565,24 +1567,24 @@ build without a lock-file change. Toolchain: Rust 1.98.1 (`rust-toolchain.toml`)
 
 | Crate | Version | Role here | Audit / provenance |
 |---|---|---|---|
-| `vodozemac` | 0.10.0 (`default-features = false`) | Olm v1: accounts, one-time keys, 3DH, double ratchet, message encoding, Ed25519 verify (`verify_strict`) | Least Authority, "Matrix vodozemac Final Audit Report", March 2022 — no significant findings; https://matrix.org/media/Least%20Authority%20-%20Matrix%20vodozemac%20Final%20Audit%20Report.pdf. Olm spec: https://gitlab.matrix.org/matrix-org/olm/blob/master/docs/olm.md |
-| `chacha20poly1305` | 0.11.0 (`zeroize`) | XChaCha20-Poly1305 for every AEAD use (§6.7–6.9, §9) | RustCrypto AEADs; NCC Group audit of the `chacha20poly1305` crate, 2020, no significant findings (report linked from the crate README: https://github.com/RustCrypto/AEADs/tree/master/chacha20poly1305). Also present at 0.10.1 as vodozemac's dependency |
+| `vodozemac` | 0.11.2 (`default-features = false`, `features = ["precomputed-tables"]`) | Olm v1: accounts, one-time keys, 3DH, double ratchet, message encoding, Ed25519 verify (`verify_strict`) | Least Authority, "Matrix vodozemac Final Audit Report", March 2022 — no significant findings; https://matrix.org/media/Least%20Authority%20-%20Matrix%20vodozemac%20Final%20Audit%20Report.pdf. Olm spec: https://gitlab.matrix.org/matrix-org/olm/blob/master/docs/olm.md. Updated from 0.10.0 on 2026-12-21 for RUSTSEC-2026-0451 (incomplete wiping of secrets) and RUSTSEC-2026-0510 (panic on a malformed base64 Ed25519 key); the Olm message bytes, the pickle form and every vector are unchanged. `precomputed-tables` keeps curve25519-dalek's base-point tables, which 0.10.0 enabled through the dalek crates' defaults (without them keygen is ~2x and Ed25519 signing ~3x slower) |
+| `chacha20poly1305` | 0.11.0 (`zeroize`) | XChaCha20-Poly1305 for every AEAD use (§6.7–6.9, §9) | RustCrypto AEADs; NCC Group audit of the `chacha20poly1305` crate, 2020, no significant findings (report linked from the crate README: https://github.com/RustCrypto/AEADs/tree/master/chacha20poly1305). vodozemac 0.11.2 uses the same 0.11.0 |
 | `aead-stream` | 0.6.0 (`alloc`) | the STREAM construction (BE32 nonce layout) of §9.1 | RustCrypto AEADs (same repository); implements the STREAM construction of Hoang, Reyhanitabar, Rogaway, Vizár (2015) |
 | `argon2` | 0.6.0 (`zeroize`) | Argon2id of §11 | RustCrypto password-hashes; RFC 9106; parameters per OWASP Password Storage Cheat Sheet |
-| `sha2` | 0.11.0 | SHA-512 for the safety number and the safety pictures, SHA-256 for the pictures commitment (§5); SHA-256 for the recovery key's check byte and for the X9.63 KDF of the recovery lock and box (§6.10, §10.2) — the crate's only direct hash uses. The crate calls no HKDF of its own: the `hkdf` dependency became callerless when the store-derived local key was replaced by per-chat history keys (§3, §10.4) and was removed from `Cargo.toml`, the lock and the SBOM; the only HKDF in the core is inside vodozemac's ratchet | RustCrypto hashes (`sha2` 0.10.9 and `hkdf` 0.12.4 are also present as vodozemac's transitive dependencies) |
+| `sha2` | 0.11.3 | SHA-512 for the safety number and the safety pictures, SHA-256 for the pictures commitment (§5); SHA-256 for the recovery key's check byte and for the X9.63 KDF of the recovery lock and box (§6.10, §10.2) — the crate's only direct hash uses. The crate calls no HKDF of its own: the `hkdf` dependency became callerless when the store-derived local key was replaced by per-chat history keys (§3, §10.4) and was removed from `Cargo.toml`, the lock and the SBOM; the only HKDF in the core is inside vodozemac's ratchet | RustCrypto hashes (vodozemac 0.11.2 uses the same `sha2` 0.11.3, and `hkdf` 0.13.0 for its ratchet) |
 | `subtle` | 2.6.1 | constant-time comparisons (§4.4, §7.2) | dalek-cryptography |
-| `zeroize` | 1.9.0 (`zeroize_derive`) | wiped buffers and structs (§13) | RustCrypto utils |
-| `getrandom` | 0.4.3 (`sys_rng`) | the only randomness source: nonces, salts, keys, one-time-key seeds (through vodozemac's own `rand`/`getrandom` 0.2.17 for its keys) | rust-random |
+| `zeroize` | 1.9.2 (`zeroize_derive`) | wiped buffers and structs (§13) | RustCrypto utils |
+| `getrandom` | 0.4.3 (`sys_rng`) | the only randomness source: nonces, salts, keys, one-time-key seeds (vodozemac draws its keys through `rand` 0.10.5 on the same `getrandom` 0.4.3) | rust-random |
 | `base64` | 0.22.1 | base64url-no-pad text envelope (§6.1) | marshallpierce/rust-base64 |
-| `ed25519-dalek` / `x25519-dalek` / `curve25519-dalek` | 2.2.0 / 2.0.1 / 4.1.3 | vodozemac's curves (transitive); the recovery lock's X25519 goes through vodozemac's `Curve25519SecretKey`/`Curve25519PublicKey` (§6.10) | dalek-cryptography (transitive through vodozemac; not separately audited for this project) |
-| `serde` / `serde_json` | 1.0.229 / 1.0.151 | state-file body only (§10.3) | — |
+| `ed25519-dalek` / `x25519-dalek` / `curve25519-dalek` | 3.0.0 / 3.0.0 / 5.1.0 | vodozemac's curves (transitive); the recovery lock's X25519 goes through vodozemac's `Curve25519SecretKey`/`Curve25519PublicKey` (§6.10) | dalek-cryptography (transitive through vodozemac; not separately audited for this project) |
+| `serde` / `serde_json` | 1.0.230 / 1.0.157 | state-file body only (§10.3) | — |
 | `flutter_rust_bridge` | 2.13.0 (Rust, Dart and codegen in lockstep) | the FFI (§13) | — |
 | `thiserror` | 2.0.20 | `CoreError` | — |
 
 Nothing else in the crate is cryptographic: there is no hand-written primitive, no custom MAC, no custom encoding
 of Olm messages. The one KDF the crate composes itself is the standard ANSI X9.63 / SEC 1 KDF with SHA-256, one
 output block (a single `SHA-256(Z ‖ 00000001 ‖ shared info)` call), for the recovery lock and box (§6.10). `vodozemac`'s `libolm-compat` feature is disabled — libolm pickles are
-never read. The crate must never be built with `--cfg fuzzing`: under it vodozemac's `Ed25519PublicKey::verify`
+never read. vodozemac 0.11 also brings the `hpke` crate (Matrix QR login); this crate calls none of it. The crate must never be built with `--cfg fuzzing`: under it vodozemac's `Ed25519PublicKey::verify`
 is a no-op (a standing comment at the top of `lib.rs` records this).
 
 ---
@@ -1715,6 +1717,14 @@ and the independent derivation it was checked against.
 | `invitation_committed` | §6.3 | 235 | A's fixed account, `r = 77×32`, real Ed25519 signature |
 | `inner_header_text_reveal` | §7.1 | 153 | `inner_header_text` with `r = 77×32` (inner version `0x02`) |
 
+**What the published app saved.** `vectors/published_1_1_7/` is not generated by this build: it holds what the crypto
+core of the published Fuzzzy Ink 1.1.7 (vodozemac 0.10.0) wrote through its own API for two paired devices — their
+master-password and store wraps, sealed state files (with a skipped message key on one side), one waiting message
+each way, an unopened chat file, a kept file with its sealed key, a history row, and an invitation nobody answered.
+The test `published_state` (`rust/fuzzy_crypto_core/src/published_state.rs`) unlocks those stores with the master
+password, opens everything that was waiting and keeps chatting and sending files both ways, so a library update
+that stops reading an older build's state fails `cargo test`. `committed_vectors_match` skips that one folder.
+
 What cannot be pinned: vodozemac's outbound-session creation and message encryption draw randomness (base
 key, ratchet key) with no injection point, so no vector contains a real Olm message body; the Olm message
 format is vodozemac's own, audited, and outside this specification.
@@ -1783,4 +1793,4 @@ a file job's terminal event carries.
 | original name limit (after cleaning) | 120 bytes, extension kept up to 16 | [`files.rs#L277`](../../rust/fuzzy_crypto_core/src/files.rs#L277) |
 | longest header read | 65 568 | [`files.rs#L53`](../../rust/fuzzy_crypto_core/src/files.rs#L53) |
 | pause poll | 50 ms | [`files.rs#L50`](../../rust/fuzzy_crypto_core/src/files.rs#L50) |
-| Olm skipped keys / gap / chains | 40 / 2000 / 5 | `vodozemac-0.10.0/src/olm/session/receiver_chain.rs` lines 50, 31; `session/mod.rs` line 53 |
+| Olm skipped keys / gap / chains | 40 / 2000 / 5 | `vodozemac-0.11.2/src/olm/session/receiver_chain.rs` lines 50, 31; `session/mod.rs` line 55 |

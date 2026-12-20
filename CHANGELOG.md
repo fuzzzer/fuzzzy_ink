@@ -26,6 +26,11 @@ All notable changes to Fuzzzy Ink are documented here. The format follows
   their English names in these languages.
 
 ### Security
+- **Crypto library security update.** The library that runs chats and pairing (vodozemac) moves from 0.10.0 to
+  0.11.2, with the curve, JSON and hashing libraries under it, which closes six published security advisories,
+  the most important about keys that were not fully wiped from memory. Messages look exactly as before: chats,
+  waiting messages, kept files and invitations saved by version 1.1.7 keep opening after the update, and a person
+  who has not updated yet can still read what you send.
 - **My safe's own password means a new key.** Giving the safe its own password now draws a new safe key, re-locks
   every item under it and draws a new recovery key, shown right away; someone who knew the master password before,
   or who made a recovery key of their own with it, can no longer open the safe.

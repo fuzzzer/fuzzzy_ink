@@ -945,7 +945,7 @@ to this repository).
   history_key_survives_reload, delete_chat_makes_history_unreadable}`).
 - **"Derived from the chat's initial key material", as built:** the key is drawn from the CSPRNG at the same
   moment as the chat's identity keys and lives with them, not HKDF-derived from the Curve25519 identity
-  secret — vodozemac 0.10.0 gives no public accessor for that secret (the `AccountPickle` fields are private),
+  secret — vodozemac (0.10.0, and still 0.11.2) gives no public accessor for that secret (the `AccountPickle` fields are private),
   and a fresh random key has the same property without parsing vodozemac's private pickle layout in library
   code. The owner's intent — one chat's key opens no other chat's history — holds either way.
 - **What the per-chat key does and does not buy, honestly:** it bounds a *history-key* leak to one chat on one
@@ -999,6 +999,19 @@ hardened build ships as `v1.1.0`. D-4 (build fully, then test) and D-8/D-9 were 
   are caret ranges fixed by the lockfile. The audited crates and their audits are listed in
   `PROTOCOL.md` §15; `cargo audit` runs in the `rust` job
   ([`.github/workflows/main.yaml`](../../.github/workflows/main.yaml)).
+- **Advisories against the published 1.1.7 core, closed 2026-12-21.** `cargo audit` on the 1.1.7 lock reports six:
+  vodozemac 0.10.0 RUSTSEC-2026-0451 (secrets not fully wiped from memory) and RUSTSEC-2026-0510 (a panic on a
+  malformed base64 Ed25519 key — this crate never decodes base64 keys), curve25519-dalek 4.1.3 RUSTSEC-2026-0620
+  (wrong results in the AVX-512 backend, compiled only by a nightly compiler; the app builds with stable Rust
+  1.98.1, so it was never in the app), and serde_json
+  1.0.151 RUSTSEC-2026-0649, -0650 and -0659 (here serde_json reads only the state body, after the store key's
+  AEAD has authenticated it). None is reachable by a peer's blob; the wiping one mattered most, because key copies left in freed
+  memory are what a thief who takes an unlocked phone would look for. The update to vodozemac 0.11.2, curve25519-dalek 5.1.0,
+  serde_json 1.0.157, sha2 0.11.3 and zeroize 1.9.2 (plus the yanked serde 1.0.229 and pin-project-lite
+  0.2.17 replaced) leaves `cargo audit` clean, with every vector unchanged. The states, waiting messages and
+  files the 1.1.7 app saved still open and keep working (`PROTOCOL.md` Appendix A, `published_state`), and a
+  separate check showed the 1.1.7 core reads messages and files the updated core sends, so a chat with a
+  peer who has not updated yet keeps working.
 - **Format drift is a test failure.** Nineteen machine-generated vectors are committed and
   `vectors::committed_vectors_match` fails `cargo test` if any byte any format produces changes — so a
   dependency upgrade that alters output is a deliberate act, never an accident (`PROTOCOL.md` §12,
