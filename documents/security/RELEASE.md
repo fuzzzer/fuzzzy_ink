@@ -85,10 +85,20 @@ which workflow produced these exact bytes* — nothing more.
 
 - **Release tags are signed with the real keys, or they stop (since 2026-10-26).** No signing key exists in
   this repository, and none is ever generated in CI. On a `v*` tag:
-  - **Android:** the `android` job decodes the release keystore from repository secrets and `build.gradle` signs
-    with it; a missing secret stops the job, naming it. `build.gradle` reads release signing **only** from the
-    four `ANDROID_KEYSTORE_*` environment variables (no `key.properties`, no fallback) and refuses any release
-    build without them, naming the missing ones.
+  - **Android:** the build and the signing are two jobs (since 2026-12-21, security analysis round 1). The
+    `android` job always builds an **unsigned** release APK (`FUZZZY_UNSIGNED_RELEASE_PROOF=true`): it runs
+    every `build.rs`, proc macro, Gradle plugin and Dart build hook of the project and its dependencies, so
+    the release key never enters it. On a tag, the `android-sign` job then takes that APK from the run's
+    artifacts and signs it. It has no checkout and runs no project or dependency code; the four secrets are
+    in the environment of its one signing step only; the keystore is decoded into the runner's temporary
+    folder with `umask 077` and deleted when the step ends, whatever happens; `apksigner` (from the runner's
+    Android SDK) gets the passwords through its `env:` form, never on a command line. The job then runs
+    `apksigner verify` and checks that the native libraries are still 16 KB aligned (`zipalign -c -P 16 4`).
+    A missing secret stops the job, naming it. The attestation covers the **signed** APK
+    (`android-apk-signed`), and `attest` checks that the crypto core inside it is the reproducibly built one.
+    `build.gradle` still signs a local or Codemagic release build **only** from the four `ANDROID_KEYSTORE_*`
+    environment variables (no `key.properties`, no fallback) and refuses a release build without them, naming
+    the missing ones, unless the unsigned proof is asked for.
   - **macOS:** `scripts/sign_macos_direct.sh` signs the finished app with a Developer ID certificate, the
     hardened runtime and `macos/Runner/Release.entitlements`, stops unless the signed app carries
     `com.apple.security.app-sandbox` and no network entitlement, then notarizes (status must be `Accepted`) and
@@ -97,13 +107,13 @@ which workflow produced these exact bytes* — nothing more.
     code-signing certificate and verifies both — a **placeholder** until the owner chooses a certificate; a
     cloud or hardware-token service would replace it.
 
-  Every other run (branches, pull requests) is a compile proof: the Android APK is an **unsigned** release
-  build that no device installs (`FUZZZY_UNSIGNED_RELEASE_PROOF=true`, set only there), and the macOS and
-  Windows bundles are unsigned. Nothing from such a run is attested or published.
+  Every other run (branches, pull requests) is a compile proof: the Android APK stays the **unsigned** release
+  build that no device installs (`android-sign` runs on tags only), and the macOS and Windows bundles are
+  unsigned. Nothing from such a run is attested or published.
 
   Repository secrets a release tag needs (names only; values exist only in GitHub's secret store):
   `ANDROID_RELEASE_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_ALIAS`, `ANDROID_KEYSTORE_PASSWORD`,
-  `ANDROID_KEYSTORE_PRIVATE_KEY_PASSWORD`; `MACOS_DEVELOPER_ID_P12_BASE64`, `MACOS_DEVELOPER_ID_P12_PASSWORD`,
+  `ANDROID_KEYSTORE_PRIVATE_KEY_PASSWORD` (read by `android-sign` only); `MACOS_DEVELOPER_ID_P12_BASE64`, `MACOS_DEVELOPER_ID_P12_PASSWORD`,
   `MACOS_DEVELOPER_ID_PROFILE_BASE64`, `APPLE_TEAM_ID`, `APP_STORE_CONNECT_PRIVATE_KEY_BASE64`,
   `APP_STORE_CONNECT_KEY_IDENTIFIER`, `APP_STORE_CONNECT_ISSUER_ID`; `WINDOWS_SIGNING_PFX_BASE64`,
   `WINDOWS_SIGNING_PFX_PASSWORD`. Which Android key signs the downloadable APK is an owner decision: a phone
