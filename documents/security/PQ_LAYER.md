@@ -1048,12 +1048,24 @@ In `open_state`, after the body parsed, for `format_version == 1`:
 
 ```
 pq = PqState { everything false / 0 / None / empty }
-if send_counter & !COUNTER_SEQ_MASK != 0                       -> Corrupt   (no old build ever wrote one)
-if recv_highest & COUNTER_CAP_FLAG != 0:                        // an old build accepted flagged counters
+if recv_highest >> 63 != 0:                                     // only a dishonest 1.1.x partner sends bit 63
+    recv_highest = COUNTER_SEQ_MASK;  recv_seen_bitmap = 1      // the window stays shut, as 1.1.7 left it
+else if recv_highest & COUNTER_CAP_FLAG != 0:                   // an old build accepted flagged counters
     recv_highest &= COUNTER_SEQ_MASK;  pq.peer_capable = true   // the bitmap is kept as it is (see below)
-if recv_highest >> 63 != 0                                      -> Corrupt
+send_counter is kept as written                                 // no old build reached 2^62; sending would answer Internal
 state.pq = Some(pq);  state.format_version = 2
 ```
+
+The migration is **total**: every `recv_highest` and `send_counter` a 1.1.x build could have stored loads
+(security analysis round 1). 1.1.7 took any larger counter whole, so an Olm-authenticated partner could make
+it store a value with bit 63 set; 1.1.7 then answered "too old" to every honest message of that chat. The
+migration keeps exactly that (the window at the highest value this build can hold, nothing taken as a sign of
+a capable partner) instead of refusing the file, which would have locked the chat's history and kept files
+too. Bit 63 is tested before the flag, so a value with both bits set never passes as a small counter.
+
+History seals and kept-file seals need only the chat's `history_key`. The store reads it from the sealed body
+without the Olm pickles, the post-quantum state or this migration (`store::open_history_key`), so no
+invariant of the rest of a state file can make a chat's history unreadable.
 
 The bitmap is kept unchanged **on purpose**. When the old build accepted its first flagged counter the jump
 was 64 or more, so it reset the bitmap to `1`; after the flag is removed, the bits of the earlier unflagged

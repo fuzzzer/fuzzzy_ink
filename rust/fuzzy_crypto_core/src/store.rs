@@ -19,7 +19,7 @@ use std::time::Duration;
 use argon2::{Algorithm, Argon2, Params, Version};
 use chacha20poly1305::aead::{Aead, Payload};
 use chacha20poly1305::{KeyInit, XChaCha20Poly1305};
-use zeroize::{ZeroizeOnDrop, Zeroizing};
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::error::CoreError;
 use crate::formats::{Argon2Params, LocalSeal, WrappedStoreKey, WRAPPED_STORE_KEY_CT_LEN};
@@ -367,10 +367,25 @@ fn open_state(store_key: &[u8; 32], chat_id: &str, file: &[u8]) -> Result<ChatSt
 }
 
 /// The in-memory migration of a version 1 body (PQ_LAYER.md §12.3): an empty
-/// post-quantum state, and the capability flag an old build stored in
-/// `recv_highest` (it accepted a flagged counter as a larger one) removed and
-/// remembered as `peer_capable`. The bitmap is kept unchanged on purpose: the
-/// messages the old build refused as too old become readable again (§7.1).
+/// post-quantum state, and the counter window an old build stored made fit for
+/// this one. Total over every value a 1.1.x build could have written, so a
+/// chat that build could open is never locked out by the update:
+///
+/// - `recv_highest` with bit 63 set: only a dishonest (or broken) partner sends
+///   such a counter, and 1.1.7 took it whole, so it then refused every honest
+///   counter as too old. That stays so — the window is set to the highest
+///   value this build can hold (`COUNTER_SEQ_MASK`, the bitmap to "that one
+///   seen") and the flag is not taken as a sign of a capable partner. The
+///   chat's history, kept files and sending keep working; Olm still refuses
+///   a replay on its own.
+/// - otherwise, the capability flag (bit 62) an old build stored as part of a
+///   larger counter is removed and remembered as `peer_capable`. The bitmap
+///   is kept unchanged on purpose: the messages the old build refused as too
+///   old become readable again (§7.1).
+/// - `send_counter` is kept as written. No old build could reach 2^62 sends;
+///   if one ever had, sending answers `Internal` (as it does at the end of
+///   the counter) while history and receiving keep working.
+///
 /// A pure function of the bytes on disk; written back only with the chat's
 /// next mutation, by the normal atomic write.
 fn migrate_legacy_state(state: &mut ChatState) -> Result<(), CoreError> {
@@ -379,19 +394,49 @@ fn migrate_legacy_state(state: &mut ChatState) -> Result<(), CoreError> {
         return Err(CoreError::Corrupt);
     }
     let mut pq = PqState::default();
-    if state.send_counter & !COUNTER_SEQ_MASK != 0 {
-        return Err(CoreError::Corrupt);
-    }
-    if state.recv_highest & COUNTER_CAP_FLAG != 0 {
+    if state.recv_highest >> 63 != 0 {
+        state.recv_highest = COUNTER_SEQ_MASK;
+        state.recv_seen_bitmap = 1;
+    } else if state.recv_highest & COUNTER_CAP_FLAG != 0 {
         state.recv_highest &= COUNTER_SEQ_MASK;
         pq.peer_capable = true;
-    }
-    if state.recv_highest >> 63 != 0 {
-        return Err(CoreError::Corrupt);
     }
     state.pq = Some(pq);
     state.format_version = STATE_FORMAT_VERSION;
     Ok(())
+}
+
+/// The part of a state body the history seals need: read without the Olm
+/// pickles, the post-quantum state or the migration, so no invariant of the
+/// rest of the state can ever lock a chat's history or kept files.
+#[derive(serde::Deserialize, Zeroize, ZeroizeOnDrop)]
+struct HistoryKeyOnly {
+    format_version: u8,
+    chat_id: String,
+    history_key: [u8; 32],
+}
+
+/// Opens `<chat_id>.state` far enough to read its history key (see
+/// [`HistoryKeyOnly`]). A body version this build does not read is
+/// `UnsupportedFormat`, anything that does not open `Corrupt`.
+fn open_history_key(store_key: &[u8; 32], chat_id: &str, file: &[u8]) -> Result<Key32, CoreError> {
+    let sealed = LocalSeal::decode(file)?;
+    let body = Zeroizing::new(open(
+        store_key,
+        &sealed.nonce,
+        &chat_aad(STATE_AAD_PREFIX, chat_id),
+        &sealed.ciphertext,
+    )?);
+    let part: HistoryKeyOnly = serde_json::from_slice(&body).map_err(|_| CoreError::Corrupt)?;
+    if part.format_version != LEGACY_STATE_FORMAT_VERSION
+        && part.format_version != STATE_FORMAT_VERSION
+    {
+        return Err(CoreError::UnsupportedFormat);
+    }
+    if part.chat_id != chat_id {
+        return Err(CoreError::Corrupt);
+    }
+    Ok(Zeroizing::new(part.history_key))
 }
 
 /// Creates the temp file, `0o600` on unix so the sealed state is never group- or
@@ -572,14 +617,19 @@ impl OpenStore {
 
     /// Reads and opens `<chat_id>.state`; missing → `UnknownChat`.
     pub fn load_state(&self, chat_id: &str) -> Result<ChatState, CoreError> {
-        let file = fs::read(self.state_path(chat_id)?).map_err(|error| {
+        let file = self.read_state_file(chat_id)?;
+        open_state(&self.store_key, chat_id, &file)
+    }
+
+    /// The sealed bytes of `<chat_id>.state`; missing → `UnknownChat`.
+    fn read_state_file(&self, chat_id: &str) -> Result<Vec<u8>, CoreError> {
+        fs::read(self.state_path(chat_id)?).map_err(|error| {
             if error.kind() == io::ErrorKind::NotFound {
                 CoreError::UnknownChat
             } else {
                 CoreError::Io
             }
-        })?;
-        open_state(&self.store_key, chat_id, &file)
+        })
     }
 
     /// Persists a new or replaced state and caches it.
@@ -652,11 +702,11 @@ impl OpenStore {
     /// read from disk (`UnknownChat` when the chat does not exist). The state's
     /// copy is wiped with the state; this one with the returned `Key32`.
     fn history_key(&self, chat_id: &str) -> Result<Key32, CoreError> {
-        let key = match self.cache.get(chat_id) {
-            Some(state) => Zeroizing::new(state.history_key),
-            None => Zeroizing::new(self.load_state(chat_id)?.history_key),
-        };
-        Ok(key)
+        if let Some(state) = self.cache.get(chat_id) {
+            return Ok(Zeroizing::new(state.history_key));
+        }
+        let file = self.read_state_file(chat_id)?;
+        open_history_key(&self.store_key, chat_id, &file)
     }
 
     /// Seals `bytes` of one `row` of `chat_id`'s message history under that
@@ -807,6 +857,29 @@ pub(crate) mod test_support {
             Ok(_) => panic!("expected an error"),
             Err(error) => error,
         }
+    }
+
+    /// A sealed state file with its JSON body changed by `edit` and sealed
+    /// again under the same key and chat: what an old build could have
+    /// written with other values (the published-state fixture cases).
+    pub fn reseal_body(
+        store_key: &[u8; 32],
+        chat_id: &str,
+        file: &[u8],
+        edit: impl FnOnce(&mut serde_json::Value),
+    ) -> Vec<u8> {
+        let sealed = super::LocalSeal::decode(file).unwrap();
+        let aad = super::chat_aad(super::STATE_AAD_PREFIX, chat_id);
+        let body = super::open(store_key, &sealed.nonce, &aad, &sealed.ciphertext).unwrap();
+        let mut json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        edit(&mut json);
+        let body = serde_json::to_vec(&json).unwrap();
+        let ciphertext = super::seal(store_key, &sealed.nonce, &aad, &body).unwrap();
+        super::LocalSeal {
+            nonce: sealed.nonce,
+            ciphertext,
+        }
+        .encode()
     }
 
     /// The minimal state F2-3 will fill: an unpaired inviter with a fresh Olm

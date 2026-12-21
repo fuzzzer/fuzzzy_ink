@@ -6,7 +6,7 @@ use std::path::Path;
 use super::super::*;
 use crate::api::core::{open_store, CryptoCore};
 use crate::api::pq::PqChatState;
-use crate::formats::COUNTER_CAP_FLAG;
+use crate::formats::{COUNTER_CAP_FLAG, COUNTER_SEQ_MASK};
 use crate::pq::tests::support::*;
 use crate::state::{ChatState, LEGACY_STATE_FORMAT_VERSION, STATE_FORMAT_VERSION};
 
@@ -192,18 +192,7 @@ fn migration_strips_a_flag_an_old_build_stored() {
     b.recv_highest = 5;
     let plain = open_state(&KEY, CHAT_X, &as_written_by_1_1_7(&b)).unwrap();
     assert!(!plain.pq().unwrap().peer_capable);
-    // What no old build ever wrote is Corrupt.
-    b.send_counter = COUNTER_CAP_FLAG | 3;
-    assert_eq!(
-        open_state(&KEY, CHAT_X, &as_written_by_1_1_7(&b)).map(|_| ()),
-        Err(CoreError::Corrupt)
-    );
     b.send_counter = 3;
-    b.recv_highest = 1 << 63;
-    assert_eq!(
-        open_state(&KEY, CHAT_X, &as_written_by_1_1_7(&b)).map(|_| ()),
-        Err(CoreError::Corrupt)
-    );
     let mut with_pq = copy_state(&b);
     with_pq.recv_highest = 5;
     with_pq.format_version = LEGACY_STATE_FORMAT_VERSION;
@@ -221,6 +210,115 @@ fn migration_strips_a_flag_an_old_build_stored() {
     let once = body(&open_state(&KEY, CHAT_X, &file).unwrap());
     let twice = body(&open_state(&KEY, CHAT_X, &file).unwrap());
     assert_eq!(once, twice);
+}
+
+/// Every counter a 1.1.x build could have stored migrates (security analysis
+/// round 1: bit 63 of `recv_highest` refused the whole state, or was masked
+/// away together with the flag). 1.1.7 took any larger counter whole, so a
+/// dishonest partner could make it store bit 63; an honest one never did.
+#[test]
+fn migration_is_total_over_every_counter_an_old_build_could_store() {
+    let (_, b) = classical_pair(CHAT_X);
+    let mask = COUNTER_SEQ_MASK;
+    // (stored recv_highest, bitmap) -> (recv_highest, bitmap, peer_capable)
+    let cases: [(u64, u64, u64, u64, bool); 8] = [
+        (0, 0, 0, 0, false),
+        (5, 0b1011, 5, 0b1011, false),
+        (mask, 0b11, mask, 0b11, false),
+        (COUNTER_CAP_FLAG | 5, 0b1011, 5, 0b1011, true),
+        (COUNTER_CAP_FLAG | mask, 1, mask, 1, true),
+        // Bit 63: the window stays shut as 1.1.7 left it; no capability.
+        (1 << 63 | 5, 0b1011, mask, 1, false),
+        (1 << 63 | COUNTER_CAP_FLAG | 5, 0b1011, mask, 1, false),
+        (u64::MAX, u64::MAX, mask, 1, false),
+    ];
+    for (stored, bitmap, highest, migrated_bitmap, capable) in cases {
+        let mut old = copy_state(&b);
+        old.recv_highest = stored;
+        old.recv_seen_bitmap = bitmap;
+        let migrated = open_state(&KEY, CHAT_X, &as_written_by_1_1_7(&old))
+            .unwrap_or_else(|error| panic!("{stored:#x}: {error:?}"));
+        assert_eq!(migrated.recv_highest, highest, "{stored:#x}");
+        assert_eq!(migrated.recv_seen_bitmap, migrated_bitmap, "{stored:#x}");
+        assert_eq!(migrated.pq().unwrap().peer_capable, capable, "{stored:#x}");
+        assert_eq!(migrated.format_version, STATE_FORMAT_VERSION);
+    }
+    // A send counter no old build could reach still loads; sending refuses.
+    let mut old = copy_state(&b);
+    old.send_counter = COUNTER_CAP_FLAG | 3;
+    let mut migrated = open_state(&KEY, CHAT_X, &as_written_by_1_1_7(&old)).unwrap();
+    assert_eq!(migrated.send_counter, COUNTER_CAP_FLAG | 3);
+    assert_eq!(
+        crate::messages::encrypt_text(&mut migrated, "x").map(|_| ()),
+        Err(CoreError::Internal)
+    );
+}
+
+/// The chat a dishonest 1.1.7 partner pushed to bit 63 keeps its history,
+/// kept-file seals and sending after the update; honest later messages are
+/// too old, exactly as in 1.1.7.
+#[test]
+fn a_state_with_bit_63_keeps_history_and_sending_after_the_update() {
+    let mut a = Device::new();
+    let mut b = Device::new();
+    let (state_a, state_b) = classical_pair(CHAT_X);
+    let file_of = |device: &Device, state: &ChatState| {
+        let mut old = copy_state(state);
+        old.format_version = LEGACY_STATE_FORMAT_VERSION;
+        old.pq = None;
+        device.core.opened().unwrap().save_state(&old).unwrap();
+    };
+    file_of(&a, &state_a);
+    file_of(&b, &state_b);
+    a.reopen();
+    b.reopen();
+    let row = b"\x01row".to_vec();
+    let history = a
+        .core
+        .seal_local(CHAT_X.into(), row.clone(), b"kept before".to_vec())
+        .unwrap();
+    // 1.1.7 on A accepted a counter of 2^63 | 7 from a dishonest B.
+    let mut hostile = copy_state(&state_a);
+    hostile.recv_highest = 1 << 63 | 7;
+    hostile.format_version = LEGACY_STATE_FORMAT_VERSION;
+    hostile.pq = None;
+    a.core.opened().unwrap().save_state(&hostile).unwrap();
+    a.reopen();
+    assert_eq!(
+        a.core.open_local(CHAT_X.into(), row, history).unwrap(),
+        b"kept before"
+    );
+    let from_b = b.send(CHAT_X, "honest, after the update");
+    assert_eq!(a.recv(CHAT_X, &from_b), Err(CoreError::TooOld));
+    let from_a = a.send(CHAT_X, "A still sends");
+    assert_eq!(b.recv(CHAT_X, &from_a).as_deref(), Ok("A still sends"));
+    assert_eq!(a.state(CHAT_X).recv_highest, COUNTER_SEQ_MASK);
+}
+
+/// History and kept-file seals read only the history key, so a state whose
+/// other parts no longer load (an invariant broken on disk) keeps them.
+#[test]
+fn history_opens_even_when_the_rest_of_the_state_does_not_load() {
+    let mut a = Device::new();
+    let mut b = Device::new();
+    pair_devices(&mut a, &mut b, CHAT_X);
+    let row = b"\x01row".to_vec();
+    let history = a
+        .core
+        .seal_local(CHAT_X.into(), row.clone(), b"kept".to_vec())
+        .unwrap();
+    let mut broken = a.state(CHAT_X);
+    broken.pq_mut().unwrap().rk = None;
+    a.core.opened().unwrap().save_state(&broken).unwrap();
+    a.reopen();
+    assert_eq!(
+        a.core.opened().unwrap().load_state(CHAT_X).map(|_| ()),
+        Err(CoreError::Corrupt)
+    );
+    assert_eq!(
+        a.core.open_local(CHAT_X.into(), row, history).unwrap(),
+        b"kept"
+    );
 }
 
 #[test]

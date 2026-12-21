@@ -268,3 +268,76 @@ fn history_saved_by_the_published_app_opens() {
         b"a1: hello from A"
     );
 }
+
+/// Every receive window a 1.1.7 build could have saved migrates without
+/// locking the chat (security analysis round 1): the published A's state
+/// with `recv_highest` as 1.1.7 would have stored it after an honest updated
+/// partner (the flag) or a dishonest one (bit 63). History and the kept file
+/// open in every case; B's waiting message opens unless 1.1.7 had already
+/// shut the window, exactly as it would have stayed in 1.1.7.
+#[test]
+fn published_states_with_any_stored_counter_keep_their_history() {
+    const FLAG: u64 = 1 << 62;
+    let source = Device::restore("a", PASSWORD_A, &[]);
+    let master_key =
+        crate::master::unwrap_with_password(&source.password_wrap, PASSWORD_A.as_bytes()).unwrap();
+    let store_key = crate::master::unwrap_key(
+        &master_key,
+        &source.store_wrap,
+        crate::master::STORE_KEY_WRAP_AAD,
+    )
+    .unwrap();
+    let original = fixture_hex("a.chat.state.hex");
+    let fixture = fs::read_to_string(fixture_path("fixture.json")).unwrap();
+    let inputs: serde_json::Value = serde_json::from_str(&fixture).unwrap();
+    let row_text = inputs["history_row_a1"]["row"].as_str().unwrap();
+    let mut row = vec![0x01u8];
+    row.extend_from_slice(row_text.strip_prefix("01 ‖ ").unwrap().as_bytes());
+    // (recv_highest as 1.1.7 stored it, whether B's waiting b3 still opens)
+    let cases: [(Option<u64>, bool); 5] = [
+        (None, true),
+        (Some(FLAG | 1), true),
+        (Some(1 << 63), false),
+        (Some(1 << 63 | FLAG | 9), false),
+        (Some(u64::MAX), false),
+    ];
+    for (stored, b3_opens) in cases {
+        let file = match stored {
+            None => original.clone(),
+            Some(value) => {
+                crate::store::test_support::reseal_body(&store_key, CHAT, &original, |json| {
+                    json["recv_highest"] = value.into();
+                })
+            }
+        };
+        let dev = Device::restore("a", PASSWORD_A, &[]);
+        let store = dev.dir.join(STORE_SUBDIR);
+        fs::create_dir_all(&store).unwrap();
+        fs::write(store.join(format!("{CHAT}.state")), &file).unwrap();
+        let mut a = dev.unlock();
+        let label = format!("{stored:x?}");
+        assert_eq!(
+            a.open_local(CHAT.into(), row.clone(), fixture_hex("history_row_a1.hex"))
+                .unwrap(),
+            b"a1: hello from A",
+            "{label}"
+        );
+        let kept = dev.write("photo.txt.fuzz", &fixture_hex("kept_file_b_to_a.hex"));
+        let mut ticket = a
+            .reopen_kept_file(CHAT.into(), kept, fixture_hex("kept_file_b_to_a.key.hex"))
+            .unwrap();
+        let output = dev.path("photo.txt");
+        run(&mut ticket, &output);
+        assert_eq!(fs::read(&output).unwrap(), FILE_B_TO_A, "{label}");
+        let b3 = a.decrypt_text(CHAT.into(), fixture_text("pending_b3.txt"));
+        if b3_opens {
+            assert_eq!(b3.as_deref(), Ok("b3: waiting for A"), "{label}");
+        } else {
+            assert_eq!(b3, Err(CoreError::TooOld), "{label}");
+        }
+        assert!(
+            a.encrypt_text(CHAT.into(), "A still sends".into()).is_ok(),
+            "{label}"
+        );
+    }
+}
