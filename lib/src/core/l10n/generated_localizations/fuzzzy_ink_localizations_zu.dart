@@ -390,7 +390,8 @@ class FuzzzyInkLocalizationsZu extends FuzzzyInkLocalizations {
   String get biometricUnlockVaultTitle => 'Vula Isisefo Sami';
 
   @override
-  String get biometricSavePassword => 'Qinisekisa ukuze ulondoloze iphasiwedi';
+  String get biometricSavePassword =>
+      'Qinisekisa ukuthi nguwe ukuze uqalise ukuvula okusheshayo';
 
   @override
   String get vaultMoveUnfinishedTitle => 'Isisefo Sami asihanjiswanga';

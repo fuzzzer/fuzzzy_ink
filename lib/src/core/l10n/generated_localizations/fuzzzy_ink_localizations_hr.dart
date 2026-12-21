@@ -387,7 +387,7 @@ class FuzzzyInkLocalizationsHr extends FuzzzyInkLocalizations {
 
   @override
   String get biometricSavePassword =>
-      'Provjeri autentičnost za spremanje lozinke';
+      'Potvrdi da si to ti kako bi uključio brzo otključavanje';
 
   @override
   String get vaultMoveUnfinishedTitle => 'Moj sef nije premješten';

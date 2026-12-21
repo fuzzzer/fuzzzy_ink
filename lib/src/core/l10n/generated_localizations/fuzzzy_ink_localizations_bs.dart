@@ -387,7 +387,8 @@ class FuzzzyInkLocalizationsBs extends FuzzzyInkLocalizations {
   String get biometricUnlockVaultTitle => 'Otvori Moj sef';
 
   @override
-  String get biometricSavePassword => 'Potvrdite identitet da sačuvate lozinku';
+  String get biometricSavePassword =>
+      'Potvrdite da ste to vi da uključite brzo otključavanje';
 
   @override
   String get vaultMoveUnfinishedTitle => 'Moj sef nije premješten';

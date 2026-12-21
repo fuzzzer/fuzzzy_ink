@@ -389,7 +389,8 @@ class FuzzzyInkLocalizationsSw extends FuzzzyInkLocalizations {
   String get biometricUnlockVaultTitle => 'Fungua Sefu Yangu';
 
   @override
-  String get biometricSavePassword => 'Thibitisha ili kuhifadhi nenosiri';
+  String get biometricSavePassword =>
+      'Thibitisha kuwa ni wewe ili kuwasha kufungua haraka';
 
   @override
   String get vaultMoveUnfinishedTitle => 'Sefu Yangu haikuhamishwa';

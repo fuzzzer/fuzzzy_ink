@@ -390,7 +390,7 @@ class FuzzzyInkLocalizationsFil extends FuzzzyInkLocalizations {
 
   @override
   String get biometricSavePassword =>
-      'Mag-authenticate para i-save ang password';
+      'Kumpirmahing ikaw ito para i-on ang mabilis na pag-unlock';
 
   @override
   String get vaultMoveUnfinishedTitle => 'Hindi nailipat ang Aking Safe';

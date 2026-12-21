@@ -387,7 +387,7 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
 
   @override
   String get biometricSavePassword =>
-      'Vërteto identitetin për të ruajtur fjalëkalimin';
+      'Konfirmo që je ti për të aktivizuar shkyçjen e shpejtë';
 
   @override
   String get vaultMoveUnfinishedTitle => 'Kasaforta ime nuk u zhvendos';

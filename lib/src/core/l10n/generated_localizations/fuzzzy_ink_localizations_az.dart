@@ -383,7 +383,7 @@ class FuzzzyInkLocalizationsAz extends FuzzzyInkLocalizations {
 
   @override
   String get biometricSavePassword =>
-      'Parolu yadda saxlamaq üçün kimliyinizi təsdiqləyin';
+      'Sürətli açılışı aktiv etmək üçün kimliyinizi təsdiqləyin';
 
   @override
   String get vaultMoveUnfinishedTitle => 'Seyfim köçürülmədi';

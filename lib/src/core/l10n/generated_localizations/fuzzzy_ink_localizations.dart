@@ -791,7 +791,7 @@ abstract class FuzzzyInkLocalizations {
   /// No description provided for @biometricSavePassword.
   ///
   /// In en, this message translates to:
-  /// **'Authenticate to save password'**
+  /// **'Confirm it\'s you to turn on quick unlock'**
   String get biometricSavePassword;
 
   /// No description provided for @vaultMoveUnfinishedTitle.

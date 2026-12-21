@@ -384,7 +384,8 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
   String get biometricUnlockVaultTitle => 'ჩემი სეიფის გახსნა';
 
   @override
-  String get biometricSavePassword => 'პაროლის შესანახად დაადასტურეთ ვინაობა';
+  String get biometricSavePassword =>
+      'სწრაფი განბლოკვის ჩასართავად დაადასტურეთ ვინაობა';
 
   @override
   String get vaultMoveUnfinishedTitle => 'ჩემი სეიფის გადატანა ვერ მოხერხდა';

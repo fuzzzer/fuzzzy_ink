@@ -112,7 +112,7 @@
   "biometricUnlockChats": "Potvrdite da ste to vi da otključate Fuzzzy Ink",
   "biometricUnlockVault": "Potvrdite da ste to vi da otvorite Moj sef",
   "biometricUnlockVaultTitle": "Otvori Moj sef",
-  "biometricSavePassword": "Potvrdite identitet da sačuvate lozinku",
+  "biometricSavePassword": "Potvrdite da ste to vi da uključite brzo otključavanje",
   "vaultMoveUnfinishedTitle": "Moj sef nije premješten",
   "vaultMoveUnfinishedMessage": "Moj sef nije bilo moguće premjestiti na njegovo zaštićeno mjesto u aplikaciji. Ništa nije izbrisano. Zatvorite i ponovo otvorite aplikaciju da pokušate opet.",
   "copyRefused": "Može se kopirati samo zapečaćeni tekst.",

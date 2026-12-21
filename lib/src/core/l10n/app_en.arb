@@ -247,7 +247,7 @@
   "@biometricUnlockVault": {},
   "biometricUnlockVaultTitle": "Open My safe",
   "@biometricUnlockVaultTitle": {},
-  "biometricSavePassword": "Authenticate to save password",
+  "biometricSavePassword": "Confirm it's you to turn on quick unlock",
   "@biometricSavePassword": {},
   "vaultMoveUnfinishedTitle": "My safe wasn't moved",
   "@vaultMoveUnfinishedTitle": {},

@@ -382,7 +382,8 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
   String get biometricUnlockVaultTitle => 'Open My safe';
 
   @override
-  String get biometricSavePassword => 'Authenticate to save password';
+  String get biometricSavePassword =>
+      'Confirm it\'s you to turn on quick unlock';
 
   @override
   String get vaultMoveUnfinishedTitle => 'My safe wasn\'t moved';

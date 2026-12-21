@@ -390,7 +390,8 @@ class FuzzzyInkLocalizationsAf extends FuzzzyInkLocalizations {
   String get biometricUnlockVaultTitle => 'Maak My kluis oop';
 
   @override
-  String get biometricSavePassword => 'Staaf om wagwoord te stoor';
+  String get biometricSavePassword =>
+      'Bevestig dat dit jy is om vinnige ontsluiting aan te skakel';
 
   @override
   String get vaultMoveUnfinishedTitle => 'My kluis is nie geskuif nie';

@@ -255,7 +255,7 @@
   "@biometricUnlockVault": {},
   "biometricUnlockVaultTitle": "ჩემი სეიფის გახსნა",
   "@biometricUnlockVaultTitle": {},
-  "biometricSavePassword": "პაროლის შესანახად დაადასტურეთ ვინაობა",
+  "biometricSavePassword": "სწრაფი განბლოკვის ჩასართავად დაადასტურეთ ვინაობა",
   "@biometricSavePassword": {},
   "vaultMoveUnfinishedTitle": "ჩემი სეიფის გადატანა ვერ მოხერხდა",
   "@vaultMoveUnfinishedTitle": {},
