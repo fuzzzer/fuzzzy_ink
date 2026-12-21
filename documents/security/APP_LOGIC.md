@@ -37,7 +37,7 @@ Error names are the 14 payload-free `CoreError` variants (`R/error.rs:11-57`): `
 5. Crypto core mechanics (primitives, envelopes, handles, state files)
 6. Pairing (invitation `0x01` / `0x06`, accept, complete, already-used cases, deletion)
 7. Safety number and safety pictures
-8. Text messages (send, open, ordering, replay, history)
+8. Text messages (send, open, ordering, replay, history, results kept until saved)
 9. Files (chat mode, password mode, kept files, limits)
 10. Password-sealed text, Basics, archive export
 11. Share, copy, clipboard, screen guard, deep links, files from other apps
@@ -65,7 +65,7 @@ recovery key (20 B) ──Argon2id───────────────�
 
 | Secret | Generated | Lives | Wiped |
 |---|---|---|---|
-| master password | user | Dart `String` in text controllers (not wipeable); moved into `Zeroizing` on the first Rust line (`R/api/core.rs:66,97,113`); plaintext copy in `biometric_storage` when biometrics are on | Rust buffer on drop; Dart never |
+| master password | user | Dart `String` in text controllers (not wipeable); moved into `Zeroizing` on the first Rust line (`R/api/core.rs:66,97,113`); never stored anywhere (since 2026-12-22 biometrics keep a random quick-unlock secret instead, §2.1) | Rust buffer on drop; Dart never |
 | master key | `R/api/core.rs:68` | only on the Rust stack inside one call (`create_master_key`, `open_store`, `change_master_password`, `recover_master_password`, `new_recovery_key`, vault calls) | explicit `drop(master_key)` / `Zeroizing` (`R/api/core.rs:74,100,150,175`) |
 | store key | `R/api/core.rs:69` | `OpenStore.store_key` inside the opaque `CryptoCore` (`R/store.rs:488-497`) | `CryptoCore::close` → `inner = None` → `ZeroizeOnDrop` (`R/api/core.rs:203-205`) |
 | recovery key | `R/master.rs:118-122` (19 random + 1 check byte) | returned once as a Rust `String` → Dart state for display / print / save | Rust `Zeroizing`; Dart copy never |
@@ -99,11 +99,15 @@ answered "nothing stored"; now the error reaches the app as a `PlatformException
 | `crypto_store_key_v1` | legacy (pre-master-password) store key — only detected, never used | `:36` |
 | `auto_lock_settings_v1` | `0x20` `app-setting`‖`auto-lock` under store key | `L/.../auto_lock_settings_local_data_source.dart:17` |
 | `app_lock_throttle_v1`, `vault_password_throttle_v1` | `"<failures>;<untilMs or empty>;<servedMs>"` plaintext (older builds: no third part) | `L/.../app_lock_throttle_local_data_source.dart:19-22,44-50` |
-| `biometric_enabled_{chat,vault}`, `biometric_key_version_{chat,vault}`, `biometric_legacy_cleanup_{chat,vault}` | flags | `L/fuzzy_auth/data/repositories/biometric_auth_repository.dart:12-29` |
+| `biometric_enabled_{chat,vault}`, `biometric_key_version_{chat,vault}` (now `3`), `biometric_legacy_cleanup_{chat,vault}` | flags | `L/fuzzy_auth/data/repositories/biometric_auth_repository.dart` |
+| `quick_unlock_wrap_{chat,vault}` | base64 `0x10`: the store key (chat) or the vault key (vault) under the quick-unlock secret, AAD `store-key-quick-unlock` / `vault-key-quick-unlock` (`PROTOCOL.md` §10.2a) | same file |
 
-`biometric_storage` items `fuzzy_biometric_password_{chat,vault}` (Android `…_v2_…`) hold the **plaintext**
-master password (chat scope) or the vault password / master password (vault scope), released only after a
-biometric prompt (`authenticationValidityDurationSeconds: -1`, biometric-only) (`biometric_auth_repository.dart:206-214,285-289`).
+`biometric_storage` items `fuzzy_quick_unlock_secret_{chat,vault}` hold the **random quick-unlock secret** the
+core drew (32 base32 characters, the recovery key's form), released only after a biometric prompt
+(`authenticationValidityDurationSeconds: -1`, biometric-only). It opens one wrap on this device and is no
+password. The older items `fuzzy_biometric_password_{chat,vault}` (Android `…_v2_…`), which held the plaintext
+password, are never read again: a copy below version 3 is turned off and deleted on every platform
+(`discardOutdatedCopy`), and the person turns quick unlock on again once (security analysis round 1).
 
 `MasterKeyLocalDataSource.read()` returns blobs only if **both** the password wrap and the store wrap exist
 (`master_key_local_data_source.dart:74-85`).
@@ -231,7 +235,9 @@ confirmRecoveryKeySaved / skipRecoveryKey -> _keep(keepRecovery) -> completeSetU
   b writeSetup: write store_key_wrap_v2; write master_key_password_v2 LAST  (its presence = "set up")
   c write failure -> emit failed, stay on step, store stays open (retry possible)
   d prefs.first_run_pending = false; drop recovery key, wraps, pendingSetup from state
-optional quick unlock: biometric.enable(chat, password) — writes plaintext password, then version '2', then flag 'true'
+optional quick unlock: CCS.createQuickUnlock() on the open store -> {secret, wrap}; biometric.enable(chat, copy):
+  wrap -> quick_unlock_wrap_chat, secret -> biometric storage, then version '3', then flag 'true'
+  (no password is stored)
 finish(): FuzzyAuthStore.onSetUpComplete() -> emit authenticated                     fuzzy_auth_cubit.dart:224-232
 ```
 
@@ -282,8 +288,12 @@ master / own-password switch). A monotonic end is kept in process, and the part 
 (`served`, rewritten at each read when it moved ≥ 1 s), so a restart after moving the clock forward does not end a
 wait; time with the app closed does not count either (security analysis round 1).
 
-Biometric unlock (`fuzzy_auth_cubit.dart:86-106`): `readPassword(chat)` → `null` ⇒ copy gone: disable, emit
-`biometricInvalidated`; exception ⇒ stay locked; else `_verify(password)` — **no wait check on this path**.
+Biometric unlock (`fuzzy_auth_cubit.dart` `unlockWithBiometrics`): `readSecret(chat)` → secret and wrap →
+`CCS.openStoreWithQuickUnlock(wrap, secret)` (one Argon2id run): opened ⇒ clear the count, authenticated; a copy
+that is gone (no item, no wrap) or does not open (`wrongPassword` / `corrupt` / `unsupportedFormat`) ⇒ disable,
+emit `biometricInvalidated`, **nothing counted as a wrong password**; `io` ⇒ storage unavailable; a cancelled
+prompt or any other error ⇒ stay locked. No password is read, tried or counted on this path, and there is no
+wait check on it (the biometric prompt is the gate).
 
 ### 3.5 Change master password (`L/fuzzy_auth/bloc/fuzzy_user_auth_preferences_cubit/fuzzy_user_auth_preferences_cubit.dart:107-140`)
 
@@ -292,8 +302,10 @@ Biometric unlock (`fuzzy_auth_cubit.dart:86-106`): `readPassword(chat)` → `nul
 2 Rust change_master_password(passwordWrap, old, new)   R/api/core.rs:108-118
     new empty -> WrongPassword; master = unwrap(old) [Argon2]; return wrap(master, new) [Argon2]
 3 write master_key_password_v2 only (one write = atomic switch)        chat_auth_repository.dart:149-171
-4 wrongPassword -> count; ok -> clear count, disable chat biometrics; VaultAuthCubit.onMasterPasswordChanged()
-  (unawaited) disables vault biometrics if the vault follows the master password
+4 wrongPassword -> count; ok -> clear count, disable chat biometrics (its wrap deleted first), then, awaited
+  inside the change and before success is said, VaultAuthCubit.onMasterPasswordChanged(): disables vault
+  biometrics if the vault follows the master password. A copy that could not be dropped is reported as a
+  failure although the password did change (security analysis round 1)
 ```
 Nothing below the master key changes (store key, recovery wrap, vault wrap, state files).
 
@@ -369,7 +381,8 @@ not wiped: Dart Strings / Uint8Lists (passwords in controllers, recovery key in 
 ```
  1 CCS.close()
  2 secureStorage.deleteAll()  (PlatformException -> delete each named key); legacy-service keys deleted, errors ignored
- 3 biometric.disable(chat), disable(vault): delete flag, then storage.delete() (errors ignored)
+ 3 biometric.disable(chat), disable(vault): delete the quick-unlock wrap, then the flag, then storage.delete()
+   (errors of the last ignored: without its wrap the secret opens nothing)
  4 isar.writeTxn(clear); create .compact_database (compaction at next launch)
  5 rm -r <support>/fuzzy_crypto_store            (plain unlink; fuzzy_crypto_store.lock remains)
  6 VaultFileDataSource.clearAll()               (refuses a folder not named "vault")
@@ -572,6 +585,9 @@ ChatCreationCubit.createChat(name)                                          FI/b
       (an existing pending state is REPLACED: new account, new otk, new r, new history key = "regenerate")
      any failure -> failed(unknown); nothing written in Isar
   4 THEN Isar addChat({chatId, name, invited, didAcceptInvitation: false}); signal list updated
+     addChat throws -> CCS.deleteChat(chatId) (the state just made), failed(unknown): no orphan stays
+     (steps 3-4 run in PendingWorkRepository.createInvitation; a kill between them is cleaned at the next
+     unlock, 8.5)
   5 success -> ChatInvitationPage (re-display via current_invitation, read only, R/api/pairing.rs:100-107)
 ```
 
@@ -616,8 +632,9 @@ acceptInvitation(invitation, name)                                          :19-
 ```
 entry: paste/file on the invite or person page (connects at once), Open route (OpenRouteReply), or link
   (FLH:258-312: never connects without the Connect tap)
-HandshakeCubit.completeHandshake(acceptance, chatId)                        FI/bloc/handshake_cubit/handshake_cubit.dart:15-71
-  1 CCS.completeHandshake -> Rust CryptoCore::complete_handshake           R/api/pairing.rs:68-80
+HandshakeCubit.completeHandshake(acceptance, chatId) -> PendingWorkRepository.completeHandshake   (8.5)
+  1 CCS.completeHandshakeKept -> Rust CryptoCore::complete_handshake_kept  R/api/pending.rs
+      (complete_handshake as below, and in the same state write the reply is kept until acknowledged)
       validate; store open; decode_pasted; verify_acceptance (decode Corrupt, sig InvalidSignature,
       chat id WrongChat)                                                     R/pairing.rs:202-213
       with_state_mut(chatId, complete_handshake):                            R/pairing.rs:253-291
@@ -637,8 +654,13 @@ HandshakeCubit.completeHandshake(acceptance, chatId)                        FI/b
                   unprotected (0x02 reply to a pending 0x08) -> downgradedReply ("not the protected kind your
                   invite asked for; someone may be in between"),
                   unsupportedFormat/invalidSignature/corrupt -> invalidAcceptance, else unknown
-  2 THEN prefs paired_acceptance_<id> = acceptance (whitespace removed)
-  3 THEN Isar updateChat(status connected) if the record exists; missing record still emits success
+     invitationAlreadyUsed -> replay (8.5), then: the row is connected and the remembered reply is this one
+        -> success (an interrupted earlier try is finished, not refused); else the failure as before
+  2 THEN the Isar record must exist (missing -> failure, the core keeps the reply);
+     prefs paired_acceptance_<id> = acceptance (whitespace removed)
+  3 THEN Isar updateChat(status connected)
+  4 THEN CCS.acknowledge(chatId, receipt)
+  a kill or a failure after step 1 is finished at the next unlock from the kept reply (8.5)
 ```
 
 `check_acceptance` (read only, `R/api/pairing.rs:90-97`, `R/pairing.rs:223-248`): decode + signature + chat id; state
@@ -653,7 +675,7 @@ the acceptance's `b_curve25519` (ct_eq) — else `WrongChat`. Nothing decrypted 
 | different acceptance that answers this invitation | `check_acceptance` Ok | "Someone else may have answered" (AnsweredTwicePage) |
 | different acceptance that does not | `check_acceptance` err | "damaged" / toast; `Unprotected` → downgradedReply problem |
 | acceptance for an unknown chat | — | notFromYourPeople / toast |
-| second completion while Isar still says invited (core done) | `InvitationAlreadyUsed` | toast; no recovery except Remove (OBS-D3) |
+| second completion while Isar still says invited (core done) | `InvitationAlreadyUsed` | finished from the reply the core kept: marked connected, success (8.5); normally already done by the unlock replay |
 | acceptance built on a regenerated (replaced) invitation | `InvitationAlreadyUsed` (MissingOneTimeKey) | toast |
 | acceptance re-signed by a third party over B's prekey | `InvitationAlreadyUsed` (MismatchedIdentityKey); otk survives | toast |
 | own invitation pasted on A | — (Dart: record invited) | ownInvite |
@@ -751,7 +773,10 @@ was fail-open, OBS-D6).
 
 ```
 1 text.trim().isEmpty -> writeSomethingFirst  (no length limit in Dart)
-2 CCS.encryptText(chatId, text) -> Rust CryptoCore::encrypt_text           R/api/messages.rs:13-17
+2 PendingWorkRepository.lockText -> CCS.encryptTextKept(chatId, text) -> Rust CryptoCore::encrypt_text_kept
+    (R/api/pending.rs: encrypt_text as below and, in the same state write, the text sealed for its sent row and
+     kept with the blob until acknowledged; a chat with 32 unsaved results -> Io, nothing spent -> one replay,
+     one retry)
     validate; store open; with_state_mut(chatId, messages::encrypt_text):
     encrypt_payload(state, Text, utf8(text))                               R/messages.rs:79-123
       session = state.session() (copy) ; None -> Internal ; peer_ed None -> Internal
@@ -763,9 +788,11 @@ was fail-open, OBS-D6).
       state.session = session.pickle()
     -> state sealed + renamed BEFORE the "Fuzz/" + base64url(0x03 ‖ olm_type ‖ body) is returned
    failure (incl. not connected -> Internal) -> LockFailure.failed
-3 THEN MessageDataRepository.addMessage(row{encryptedMessage = blob minus "Fuzz/", decrypted = text, isSent})
-   (seal 8.4); Isar throws -> failed and the blob is DISCARDED although the ratchet advanced (OBS-D2)
-4 emit locked(full blob); share/copy (11)
+3 THEN MessageDataRepository.addMessage(row{encryptedMessage = blob minus "Fuzz/", decrypted = text, isSent},
+   seal = the core's seal) (8.4), THEN CCS.acknowledge(chatId, receipt)
+   Isar throws -> nothing acknowledged; the blob is handed over all the same (its keys are spent), with
+   "couldn't add it to the history now"; the next unlock writes the row (8.5)
+4 emit locked(full blob, row id or none); share/copy (11)
 ```
 
 ### 8.2 Open (Open screen) — `FI/bloc/open_flow_cubit/open_flow_cubit.dart`
@@ -774,21 +801,28 @@ was fail-open, OBS-D6).
 open(request): busy -> ignore; drop previous plain/arrived copies; emit reading            :52-68
 pasted text: full link -> its blob; CCS.peekPasted(text, connected chat ids) (6.5); route:   :136-265
   Message with chat -> pasted/chosen: _openMessage now ; arrived/link: confirm screen ("Open the message from X?")
-  Message without chat -> damaged    (link path says notFromYourPeople — OBS-D10a)
+  Message without chat -> this phone's history has it -> alreadyOpened with its person; else, when the core says
+      it is a well-formed protected blob it has no key for (Peek.unplaced -> CryptoCorePeek.isUnplaced) ->
+      unplaced: "it may be too old, already opened on this phone, or meant for someone else" (neutral: nothing
+      is authenticated, no person is named); else damaged (link path: notFromYourPeople)
   ChatFile without chat -> compared with this phone's kept received containers (length, first and last 64 KiB);
-      a match -> alreadyOpened with its person, else damaged (security analysis round 1)
+      a match -> alreadyOpened with its person; else unplaced when the core says so; else damaged
+      (security analysis round 1)
   Acceptance for a connected chat, different reply: check_acceptance ok -> second reply; Unprotected ->
       downgradedReply problem; else damaged
 _openMessage(chat, blob)                                                                     :270-326
   1 Isar record must be connected (check-then-act, no per-chat lock)
-  2 CCS.decryptText(chatId, blob) -> Rust CryptoCore::decrypt_text                          R/api/messages.rs:25-30
+  2 PendingWorkRepository.openText -> CCS.decryptTextKept(chatId, blob) -> Rust decrypt_text_kept   R/api/pending.rs
+      (decrypt_text as below and, in the same state write, the text sealed for its history row — which the
+       core forms: 00 ‖ blob text without "Fuzz/" and whitespace — and kept until acknowledged)
       validate; decode_pasted (UnsupportedFormat / NewerVersion; any wire kind passes here);
       store open; with_state_mut(chatId, messages::decrypt_text) (8.3)
      map: replay -> alreadyOpened; tooOld; newerVersion -> newerApp; storeLocked/io/internal -> failed;
           everything else (wrongChat, corrupt, unsupportedFormat, invalidSignature) -> damaged
-  3 addMessage(row{encryptedMessage = blob without whitespace and "Fuzz/", decrypted = text, sentAt = now,
-                   isSent = false}) (8.4)
-  4 emit openedText (non-selectable, SensitiveScreen); Isar throws -> failed, text NEVER shown, message lost (OBS-D1)
+  3 addMessage(row{encryptedMessage = the core's row text, decrypted = text, sentAt = now, isSent = false},
+               seal = the core's seal) (8.4), THEN CCS.acknowledge(chatId, receipt)
+  4 emit openedText (non-selectable, SensitiveScreen), with the row id or none. Isar throws -> nothing
+    acknowledged, the text is shown all the same, and the next unlock writes the row (8.5)
 ```
 
 ### 8.3 The receive check list (`R/messages.rs:64-73,178-265`) — one implementation for text and file keys
@@ -829,10 +863,11 @@ vodozemac 0.11.2 limits (unchanged from 0.10.0, checked in the registry source):
 addMessage(m):                                                                :23-48
   sealedPlaintext =
      file row  -> m.keptFileKey (received: base64 kept-key seal; sent: null)
-     text row  -> row = [isSent ? 0x01 : 0x00] ‖ utf8(encryptedMessage)   (encryptedMessage has no "Fuzz/")
-                  CCS.sealLocal(chatId, row, utf8(text)) -> Rust seal_local: history key of chatId (cache or disk;
-                  UnknownChat), 0x20 "local-seal"‖id‖row, fresh nonce        R/store.rs:625-632
-                  FAILURE -> log warning, store NULL (row still written)  :101-119
+     text row  -> the seal passed in: made by the core in the same write that spent the message's key
+                  (8.1, 8.2), so no lock or failure after it can leave the row without one
+                  no seal passed (no app flow does that any more) -> CCS.sealLocal(chatId, row, utf8(text)) with
+                  row = [isSent ? 0x01 : 0x00] ‖ utf8(encryptedMessage); FAILURE -> MessageNotSealed is thrown
+                  and NOTHING is written: a text row never exists without a seal
   Isar writeTxn(put); signal NewMessageAdded (plaintext in memory)
 open: text row -> null / bad base64 / open_local error (Corrupt, UnknownChat, StoreLocked) -> isUnreadable;
       ok -> utf8.decode (no allowMalformed: invalid UTF-8 THROWS, OBS-D17)     :144-175
@@ -841,6 +876,46 @@ history list: pages of 30, every row's seal opened on load (plaintext held in cu
 
 Note the row binding uses the blob **without** the `Fuzz/` prefix; PROTOCOL §10.4 says "the row's `Fuzz/` blob text"
 (§15 D-11).
+
+### 8.5 Nothing spent is lost before it is saved — `FI/data/repositories/pending_work_repository/`
+
+The core spends one-time keys; the app's own record is a second write. Between the two the result used to exist
+only in memory. Now the core keeps it in the chat's sealed state, in the write that spends the key
+(`PROTOCOL.md` §10.3a), and `PendingWorkRepository` is the only way the app spends:
+
+```
+spend (openText, lockText, completeHandshake, receiveFile):
+  in turn on one queue with every replay:
+    res = core call (…Kept); Io (the chat keeps 32 unsaved results) -> replay now, call once more
+    success -> the receipt is CLAIMED (a replay skips claimed receipts)
+save: write the app's record from the result            (history row with the core's seal / chat row connected /
+                                                          file row, then the container's rename)
+      ok   -> CCS.acknowledge(chatId, receipt)           (the core drops its copy; failure is only logged: the
+                                                          next replay finds the record and acknowledges)
+      fail -> nothing acknowledged
+  release the claim; after a failed save, one replay at once
+replay() — right after every unlock (GlobalBlocListeners, before the verified flags are read), after a failed
+           save, and inside a spend that met Io; single flight:
+  CCS.storedChats() -> every state file that opens {chatId, connected?, pending}
+  for each chat with pending > 0 and a chat row: CCS.pendingItems(chatId), oldest first, unclaimed only:
+    text   row exists (chat, direction, blob text) -> acknowledge
+           else open the kept seal (text for the list), write the row with that seal, acknowledge
+    file   row with this kept key exists -> if its container is still under the old name, finish the rename
+             (or point the row back at it) -> acknowledge
+           else container exists -> write the row under its inner name, rename, acknowledge
+           else (deleted as damaged) -> acknowledge
+    paired chat row -> remember the reply, mark connected, acknowledge
+  then, per stored chat: row "invited" (this phone invited) while the core says connected -> mark connected
+        (repairs handshakes interrupted on older builds too);
+        no row at all and the core says "invited" -> CCS.deleteChat (an invite whose creation was killed) —
+        never one made in this process run, never a connected state, and only if the row read did not throw
+```
+
+When each copy is deleted: with the acknowledgement, i.e. right after the app's database write returned
+(normally milliseconds after the spend), or with the chat. A replay of a replay writes nothing twice. Rows
+written by a replay carry the time of the replay, not of the original open or send. What is still not covered:
+a failed file send spends its message (9.2), and a connected state whose chat row is missing (an accept killed
+before its row) is left alone until the same invitation is accepted again (6.2 step 3).
 
 ---
 
@@ -888,19 +963,28 @@ Dart FileProcessingCubit<FileEncryptionOption>                              FI/b
 ```
 Dart:  _isInputStable (two sizes 500 ms apart must match, else stillArriving)                     :37,215-220
        kept = unique <chat folder>/<cleaned outside name>; COPY input there first
-CCS.decryptFileForChat(chatId, kept, handoff folder)                                              CCS:402-427
-  1 Rust prepare_file_receive(chatId, kept)                                 R/api/files.rs:248-268
+PendingWorkRepository.receiveFile -> CCS.decryptFileForChat(chatId, kept, handoff folder, keptTag = stored path)
+  1 Rust prepare_file_receive_kept(chatId, kept, tag)                       R/api/files.rs
       validate; peek_header: open, regular file (Io), read header (Corrupt / UnsupportedFormat / NewerVersion),
         structure check (Corrupt)  — BEFORE the message is spent
       with_state_mut: unwrap_file_key: password mode -> UnsupportedFormat; decrypt_payload(..., FileKeyEnvelope,
-        FileKeyBody::decode) (8.3 in full); name = safe_file_name(name)   -> state persisted (message SPENT)
-  2 Rust keep_received_file(chatId, ticket): Receive ticket only (else Internal);
-      0x20 "kept-file-key"‖id under the history key                        R/api/files.rs:280-295
-  3 output = unique <handoff>/<sender's cleaned name>
-  4 run_file_job: decrypt_chunks with key_for = (header on disk == ticket header ? key : Corrupt), chunk-0 failure Corrupt
-  failure after step 1 -> kept copy deleted; error -> cannotOpenAskResend; cancel -> askResend
-complete: rename kept container to <inner name>.fuzz (unique); wipe plain handoff copy; row {file, path, isSent false,
-          sealedPlaintext = base64(kept key)}
+        FileKeyBody::decode) (8.3 in full); name = safe_file_name(name);
+        kept key = 0x20 "kept-file-key"‖id under the history key; item {ReceivedFile, tag, kept key, name}
+        -> state persisted ONCE: the message SPENT and its key KEPT in the same write (PROTOCOL §10.3a)
+      a failure here spends nothing: the kept copy is deleted, the person can try again from their own file
+  2 output = unique <handoff>/<sender's cleaned name>; run_file_job: decrypt_chunks with
+      key_for = (header on disk == ticket header ? key : Corrupt), chunk-0 failure Corrupt
+      (cannot start -> the answer still carries the kept key and the receipt)
+from here the container is never thrown away unless the run proves it damaged:
+  complete -> wipe the plain handoff copy; PendingWorkRepository.saveReceivedFile: row {file, stored path of
+              <inner name>.fuzz (unique), isSent false, sealedPlaintext = base64(kept key)} FIRST, THEN rename
+              the container to that name (a failed rename points the row back), THEN acknowledge; the queue
+              reports the file only after that, with the row id
+  run error "corrupt" (a chunk did not open) -> wipe, delete the container, acknowledge -> cannotOpenAskResend
+  cancel, any other run error (io, store locked, …), a run that could not start -> the same row and rename,
+              acknowledge -> keptInHistory: "It's kept safe. Open it from the person's history."
+  row write fails -> nothing acknowledged, the container stays where the core knows it; kill at any point ->
+              the next unlock finishes it (8.5)
 reopen (ChatFileCubit.unfuzz -> CCS.openKeptFileForChat)                   FI/bloc/chat_file_cubit/chat_file_cubit.dart:45-103
   Rust reopen_kept_file: open kept seal (Corrupt / UnknownChat); peek_header; password mode -> UnsupportedFormat;
   Receive ticket; run -> handoff copy; viewer (images png/jpg/jpeg/gif/webp/bmp; text ≤ 1 MiB) or Save; wiped after
@@ -1032,7 +1116,11 @@ behind `ARGON_LOCK` (`R/store.rs:55,123`) whatever the Dart queue does.
 | `new_recovery_key(&core, pw_wrap, pw)` :165 | async | → `NewRecoveryKey` | :166 (queue+core) | StoreLocked, WrongPassword |
 | `CryptoCore::close` / `delete_chat` / `seal_setting` / `open_setting` / `store_dir` core.rs:203-229 | async | | close :187, deleteChat :340, sealSetting :699, openSetting :708 | Corrupt, Io |
 | `create_invitation`, `accept_invitation`, `complete_handshake`, `check_acceptance`, `current_invitation`, `current_acceptance`, `chat_status` pairing.rs:32-127 | async | | :269-336 (`chat_status` unused) | see §6 |
-| `encrypt_text`, `decrypt_text` messages.rs:13-30 | async | | :347, :358 | Replay, TooOld, WrongChat, Corrupt, Internal |
+| `encrypt_text`, `decrypt_text` messages.rs:13-30 | async | | encryptText, decryptText (tests and tools only) | Replay, TooOld, WrongChat, Corrupt, Internal |
+| `encrypt_text_kept`, `decrypt_text_kept`, `complete_handshake_kept` pending.rs | async | → text / blob, history seal, receipt | encryptTextKept, decryptTextKept, completeHandshakeKept (the app's flows, through `PendingWorkRepository`) | as the plain calls, plus Io (too many unsaved results) |
+| `pending_items`, `acknowledge`, `stored_chats` pending.rs | async | | pendingItems, acknowledge, storedChats | UnknownChat, StoreLocked |
+| `prepare_file_receive_kept` files.rs | async | → `FileTicket` with `kept_key()`, `receipt()` | decryptFileForChat | as `prepare_file_receive`, plus Io |
+| `create_quick_unlock` (store, vault key), `open_store_with_quick_unlock`, `vault_unlock_with_quick_unlock` quick_unlock.rs | async | → `QuickUnlock{secret, wrap}` / `CryptoCore` / `VaultKey` | createQuickUnlock, openStoreWithQuickUnlock, vaultCreateQuickUnlock, vaultUnlockWithQuickUnlock (queue) | WrongPassword (copy unusable), StoreLocked, Io |
 | `seal_local`, `open_local` local.rs:11-30 | async | | :673, :686 | UnknownChat, Corrupt, StoreLocked |
 | `safety_number`, `safety_pictures`, `mark_verified`, `mark_verified_by_pictures`, `checked_by`, `is_verified` safety.rs:63-131 | async | | :718-752 (`checked_by` unused) | UnknownChat, Internal |
 | `new_file_job`; `FileJob::pause/resume/cancel` files.rs:76-112 | pause/resume/cancel **sync** | `FileJob` | _startFileJob :521 | — |
@@ -1068,6 +1156,9 @@ Never: master, store, KEK, history, vault, file keys, Olm state, recovery-lock s
 - Dart's Argon2 queue covers store/vault key calls; password blobs and password-mode files bypass it, but Rust's
   `ARGON_LOCK` still allows one Argon2 buffer at a time.
 - No per-chat lock in Dart: checks of the Isar record and the core call are separate awaits.
+- `PendingWorkRepository` runs every spending core call and every replay in turn on one Dart queue, and a
+  spend's receipt is claimed in the same turn; the save that follows runs outside the queue. So a replay never
+  sees a result before its flow claimed it and never writes a record a flow is still writing (8.5).
 
 ---
 
@@ -1076,6 +1167,8 @@ Never: master, store, KEK, history, vault, file keys, Olm state, recovery-lock s
 | # | Invariant | Enforced by |
 |---|---|---|
 | I1 | Ratchet state (session, counters, reveal outcome) is on disk before any encrypt/decrypt/file-key result is returned | `with_state_mut` writes then returns (`R/store.rs:556-576`); used by `encrypt_text`, `decrypt_text`, `complete_handshake`, `prepare_file_*`, `mark_verified*` |
+| I1a | The result of a spent key is on disk in the same write that spends it, and stays until the app acknowledged its own durable save | `keep_pending` inside `with_state_mut` (`R/api/pending.rs`, `R/api/files.rs` `prepare_file_receive_kept`); `acknowledge` only after the database write (`PendingWorkRepository`); replay after every unlock (`global_bloc_listeners.dart`) |
+| I1b | A text history row is never written without a seal | the seal comes with the message from the core; `MessageDataRepository.addMessage` throws `MessageNotSealed` rather than write a null seal |
 | I2 | A rejected operation leaves the state file byte-identical and the cache consistent with disk | Olm decrypt on a copy (`R/messages.rs:197`); commit only at the end (`:245-263`); cache evicted on any error (`R/store.rs:572-574`) |
 | I3 | A send counter is never reused | counter incremented and persisted before the blob exists outside Rust (`R/messages.rs:120-121`), `checked_add` (`:120`) |
 | I4 | One-time key consumed at most once and only by a fully valid acceptance | `complete_handshake` writes account back only after header checks (`R/pairing.rs:253-291`); session-exists check first (`:254`) |
@@ -1084,7 +1177,7 @@ Never: master, store, KEK, history, vault, file keys, Olm state, recovery-lock s
 | I7 | Inner header binds chat, both identities and direction; content type matches the call | `R/messages.rs:208-223`; handshake `R/pairing.rs:271-281` |
 | I8 | A reveal is required exactly on A→B messages of a committed chat; a wrong one marks the chat sticky and withdraws a pictures-based check | `R/messages.rs:230-236,248-263` |
 | I9 | The pictures can mark a chat checked only when Ready | `R/safety.rs:241-252` |
-| I10 | No key bytes cross the bridge | opaque handles (`R/api/core.rs:16`, `R/api/vault.rs:15`, `R/api/files.rs:71,180`); no API returns a key |
+| I10 | No key bytes cross the bridge | opaque handles (`R/api/core.rs:16`, `R/api/vault.rs:15`, `R/api/files.rs:71,180`); no API returns a key. The recovery key and the quick-unlock secret cross as text: both are random secrets used as a password into Argon2id, never a key of the hierarchy |
 | I11 | No Argon2 run on attacker parameters beyond 256 MiB / 16 passes, and one Argon2 buffer per process at a time | `R/store.rs:106-125` |
 | I12 | Empty passwords never wrap a key | `refuse_empty` (`R/master.rs:98-104`) in master/vault wraps (not in `0x05` / password files) |
 | I13 | Decrypted file plaintext reaches disk only per verified chunk and only under `<out>.part`, removed on any failure | `R/files.rs:474-485,588-633` |
@@ -1161,20 +1254,25 @@ Never: master, store, KEK, history, vault, file keys, Olm state, recovery-lock s
 
 - **OBS-D1 An opened message can be lost.** `_openMessage` decrypts (ratchet persisted) and only then writes Isar;
   a kill or an Isar exception in between loses the single-use message (`open_flow_cubit.dart:280-325`); the
-  comment at `:267-269` overstates the guarantee.
+  comment at `:267-269` overstates the guarantee. **Fixed** (security analysis round 1): the core keeps the
+  sealed text with the spend, the row is written from it and acknowledged, the next unlock replays (§8.5).
 - **OBS-D2 A sent message or file spends a ratchet step even when the app fails afterwards** (history write throws,
   file job cancelled or failing) — the blob is discarded; the peer sees a gap (`lock_flow_cubit.dart:106-139`,
-  `file_processing_cubit.dart:222-266`).
+  `file_processing_cubit.dart:222-266`). **Fixed for texts** (the blob is always handed over, the sent row
+  replayed, §8.1, §8.5); a failed or cancelled file *send* still spends its message.
 - **OBS-D3 Pairing half-commit.** Core → prefs → Isar on A; a kill after the core leaves "invited" forever, every
   retry `InvitationAlreadyUsed`, only Remove helps; `HandshakeCubit` reports success when the record is missing
-  (`handshake_cubit.dart:40-57`).
+  (`handshake_cubit.dart:40-57`). **Fixed**: the core keeps the reply, the unlock replay or the same reply
+  pasted again finishes the pairing, a missing record is a failure (§6.3, §8.5).
 - **OBS-D4 Orphan core states.** `createChat` writes core state before Isar with a fresh uuid: an interrupted create
   leaves a state file nobody deletes. `acceptInvitation` cleans its orphan with an unconditional `deleteChat` whose
-  result is ignored (`invitation_acceptance_cubit.dart:68-71`).
+  result is ignored (`invitation_acceptance_cubit.dart:68-71`). **Fixed for invites**: a failed row write deletes
+  the new state, the unlock replay deletes an invite state without a row (§6.1, §8.5).
 - **OBS-D5 Lock during open/send → unreadable row.** If the store closes between `decryptText`/`encryptText` and
   `sealLocal`, the row is stored with a null seal, unreadable forever; the archive export checks `isOpen` once and
   then silently exports such rows as `"unreadable": true` (`message_data_repository.dart:101-119`,
-  `chat_archive_repository.dart:38-60`).
+  `chat_archive_repository.dart:38-60`). **Fixed**: the seal leaves the core with the message, and a text row
+  is never written without one (§8.4). Rows an older build already stored without a seal stay unreadable.
 - **OBS-D6 "Checked" is fail-open in the home list** (`home_page.dart:123-131`): a connected chat absent from
   `unverifiedChatIds` (initially empty; not recomputed on `updateChat`/`deleteChat`) shows as checked. **Fixed**
   (security analysis round 1): `verifiedChatIds`, fail closed, stale reads dropped (§7).
@@ -1212,7 +1310,9 @@ Never: master, store, KEK, history, vault, file keys, Olm state, recovery-lock s
 - **OBS-D17 `utf8.decode` without `allowMalformed`** on an opened seal throws and aborts the whole history load or
   export instead of marking one row (`message_data_repository.dart:174`).
 - **OBS-D18 Biometric storage holds the plaintext master password** (and vault password); anyone passing the
-  biometric gate with code in the app obtains the password itself, not a session key.
+  biometric gate with code in the app obtains the password itself, not a session key. **Fixed** (2026-12-22):
+  it holds a random quick-unlock secret that opens one key wrap on this device (§2.1, §3.4, `PROTOCOL.md`
+  §10.2a); older copies are deleted unread.
 - **OBS-D19 Idle auto-lock ignores soft-keyboard typing** — the timer is reset by pointer and hardware keys only
   (`app_auto_lock.dart:68-77`): a user typing a long message without touching the screen can be locked mid-text;
   conversely a mounted app without touch locks as designed.

@@ -33,7 +33,8 @@ What an attacker wants, in the order the product cares about it.
 | A5a | **The recovery key** (152 random bits + a check byte) | shown once; then wherever the user printed or saved it — never in the app | the user. It opens the master key exactly like the master password and, through its recovery lock, a vault with its own password (§4.3, R37) |
 | A6 | **The vault key** and **vault item content** | the wrapped vault key in the `vault.meta` file (JSON field `verificationToken`): a `0x20` under the master key by default, or a `0x10` under the vault's own password; items as `0x20` files under `items/`, each bound to its id and version, with a separately sealed list label (username or file name) beside each password and file item, bound the same way in a domain of its own and padded to one size (`PROTOCOL.md` §10.6); no label stays under the old key after the switch below; all in the app-private vault folder `<app support directory>/vault/` (§2.5) — not in Isar | the master password (default) or the vault's own password — and, for a vault with its own password, the recovery key, through a `0x11` box sealed to the recovery lock (secure storage `vault_key_recovery_v2`, only while a recovery key is kept); sealed items (`PROTOCOL.md` §6.10, §10.6). The master password alone does not open a vault with its own password — not even together with a copy of `vault.meta` taken while the master password still opened it: giving the vault its own password draws a **new** vault key, re-seals every item under it and commits in one rename, and draws a **new** recovery key in the same step, shown to the user then, so no recovery key made earlier with the master password opens the vault (security review 2026-10-26). What that does not cover: someone who learns the vault's own password, or who holds the recovery key shown at the switch, or who copied an item *file* before the switch and also kept the old `vault.meta` (that copy is the item's content at that time, R33). Independent of the chat store: neither the store key nor any history key (A7) opens a vault item, and the vault key opens no chat history |
 | A7 | **Local message history** (sent *and* received **text** plaintext; a received file row holds its kept file key instead, under its own AAD `kept-file-key` ‖ chat id, `PROTOCOL.md` §9.6, see A12) | `StoredMessageData.sealedPlaintext`, one `0x20` seal per row, AAD `local-seal` ‖ chat id ‖ row (the row's direction byte and blob text, so a seal opens only on its own row) | **that chat's history key** — 32 random bytes drawn with the chat's Olm account and kept only inside the chat's sealed state (A4), so it is protected by the store key and, through it, the master password (`PROTOCOL.md` §3, §10.4). Owner decision D-1 (§8): design (a) with a per-chat key. One chat's key opens no other chat's history and not the peer device's copy of the same chat; a captured **store key** still opens every state and therefore every history key — the per-chat key bounds a history-key leak, not a store-key leak |
-| A8 | **The master password** and **a vault's own password** | typed by the user, never kept in the app's state after the unlock; optionally copied into the OS biometric-gated keystore when biometric unlock is enabled (§2.3) | the OS; the user |
+| A8 | **The master password** and **a vault's own password** | typed by the user, never kept in the app's state after the unlock and, since 2026-12-22, never stored anywhere: biometric unlock keeps a random quick-unlock secret instead (§2.3, A8a) | the user |
+| A8a | **The quick-unlock secret** of each scope (chats, safe) while biometric unlock is on: 152 random bits drawn by the core, and the `0x10` wrap of the store key (or the vault key) it opens (`PROTOCOL.md` §10.2a) | the secret in the OS biometric-gated keystore, the wrap in the secure storage beside the other wraps | the OS biometric gate. It opens one key on this device and nothing else; deleting the wrap ends it |
 | A9 | **Metadata**: chat names, chat ids, timestamps, message counts and ordering, file names, sizes and the stored paths of the kept sealed files (A12), the ciphertext blobs themselves, vault item titles/tags/groups/types; in the vault folder, which items have a list label file (every password and file item without a password of its own — what the row's type already says) and every vault file's modification time (each content save). A label's length, and whether a password item has a username, are not shown: every label is padded to 256 bytes (`PROTOCOL.md` §10.5, §10.6) | plaintext columns of the Isar database; the vault folder's file names and times | **not protected** — an explicit non-goal (§7.4, `PROTOCOL.md` §10.5) |
 | A10 | **Peer authenticity** — that the person at the other end of a chat is the person the user thinks | the safety check (`PROTOCOL.md` §5): 4 safety pictures said aloud on a call (everyday), the 60-digit safety number (deeper) | the users' out-of-band comparison |
 | A11 | **Availability of history**: that a blob a user already read stays readable | the local seal (A7) | the master password, and the recovery key if the password is forgotten; the ratchet makes the blob itself single-use by design (§7.6) |
@@ -98,28 +99,35 @@ Two things the reader must know:
    Apple certificate (owner decision D-3); unsigned developer builds would otherwise throw at boot. Staging
    and production builds use the data-protection keychain. A development build's wrapped key is readable
    by any process the same macOS user runs and allows via the keychain prompt (`PROTOCOL.md` §17.8).
-2. **Biometric unlock stores the password itself.** When a user enables biometric unlock for the master password
-   or the vault, the *password* is written to a `biometric_storage` entry
-   (`lib/src/fuzzy_auth/data/repositories/biometric_auth_repository.dart`, entry
-   `fuzzy_biometric_password_<scope>`, on Android `fuzzy_biometric_password_v2_<scope>`) that the OS
-   releases only after a successful biometric prompt, on every read (`authenticationValidityDurationSeconds:
-   -1`). The crate never sees this: it receives the password as if typed. Per platform (`biometric_storage`
-   5.0.1 as configured in that repository): **Android** — the password is encrypted under a Keystore key
+2. **Biometric unlock stores a random secret, never the password** (since 2026-12-22; before, it stored the
+   password itself). When a user enables biometric unlock for the chats or the safe, the core wraps the open
+   store's key (or the unlocked vault key) under a new random **quick-unlock secret** (`PROTOCOL.md` §10.2a).
+   The wrap goes into the ordinary secure storage (`quick_unlock_wrap_<scope>`); the secret is written to a
+   `biometric_storage` entry (`lib/src/fuzzy_auth/data/repositories/biometric_auth_repository.dart`, entry
+   `fuzzy_quick_unlock_secret_<scope>`) that the OS releases only after a successful biometric prompt, on
+   every read (`authenticationValidityDurationSeconds: -1`). A biometric unlock opens the store or the safe
+   from the two; no password is read, tried or counted, and a copy that no longer opens is dropped without
+   counting as a wrong password. What someone who passes the biometric gate with code in the app gets is
+   therefore one key of this device — the chats' store key or the safe's key — not the master key, not the
+   other scope and not a password the user may have used elsewhere. Turning a scope off (also on a password
+   change, a recovery, a safe password switch, a new enrolment and "erase everything") deletes the wrap first,
+   which needs no prompt, so a biometric entry the OS refuses to delete is no usable copy. Copies made by
+   older builds held a password: they are never read again; a copy below version 3 is deleted on every
+   platform and the user turns biometrics on again once. Per platform (`biometric_storage`
+   5.0.1 as configured in that repository): **Android** — the secret is encrypted under a Keystore key
    made with `setUserAuthenticationParameters(0, AUTH_BIOMETRIC_STRONG)` (no device PIN, no validity
    window; the key is used through a `CryptoObject` behind the prompt; StrongBox-backed where the device has
    it; `setInvalidatedByBiometricEnrollment` is left at its default, so enrolling a new fingerprint or face
    invalidates the key and the copy is deleted on the next read), ciphertext in the app's private
-   directory. Copies written before this (key version 2) sat under a key that also accepted the device PIN
-   and stayed open 30 s after any unlock; key parameters cannot change after creation, so on the first start
-   after the update such a copy is deleted with its key and the user turns biometrics on again (security
-   review 2026-10-22, item 2); **iOS/macOS** — a Keychain item with
+   directory; **iOS/macOS** — a Keychain item with
    `kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly` and `.biometryCurrentSet` (`darwinBiometricOnly: true`), so enrolling a new finger or face invalidates the
    entry, and it is **always** in the data-protection keychain — the development-flavour login-keychain
    exception of item 1 does *not* extend to the biometric copy (an unsigned development build cannot enable
    biometrics at all); **Linux and Windows** — `canAuthenticate` reports the hardware unavailable, so the
-   feature cannot be enabled and no password copy ever exists there. The consequence is that with
-   biometrics on, the strength of the master password is the strength of the OS biometric gate, not of the password
-   (§4.3, §10 R20).
+   feature cannot be enabled and no copy ever exists there. The consequence that stays: with
+   biometrics on, unlocking is as strong as the OS biometric gate, not as the password
+   (§4.3, §10 R20). The store key and the vault key are not rotated when a copy is dropped (R33): a wrap and
+   secret captured together before the drop keep opening that key.
 
 There is **no "lock off"** any more: the master password is set at the first run, must reach the "good" strength
 bar, and cannot become empty — the crate refuses an empty password before any Argon2 run (`PROTOCOL.md` §6.8,
@@ -513,8 +521,9 @@ locked — by the Lock button, the idle time or the time in the background; no b
   its protection is where the user keeps it — the app tells the user to keep it away from the device. A user who
   skipped it has none (no recovery wrap, lock or vault box is stored); a new key ends the old one — its wrap, lock
   and vault box are deleted at once (R37).
-- **Limit — biometrics.** With biometric unlock enabled the password sits in the OS biometric keystore
-  (§2.3); a thief who can satisfy the biometric prompt has it.
+- **Limit — biometrics.** With biometric unlock enabled a quick-unlock secret sits in the OS biometric keystore
+  (§2.3); a thief who can satisfy the biometric prompt opens the chats (or the safe) with it, but learns no
+  password.
 - **What the thief gets regardless:** every plaintext column of §2.4 — who the user talks to (chat names),
   when, how much, file names, and the ciphertext blobs. Files the app keeps are sealed (A12, since
   2026-10-26); a file the user saved or shared earlier is wherever the user put it, readable by anyone who can
@@ -726,6 +735,7 @@ Findings F-1 … F-9 are the nine defects the hardening brief opened (§6).
 | T29 | Downgrade: someone on the channel (or a rolled-back partner app) delivers a classical message, file or acceptance into a chat that is already protected, so it would be read without the outer layer | The core refuses it with the new error `Unprotected`: in a chat born protected before any Olm work; in an upgraded chat for every message at or after the partner's switch point (`pq_since`, inside the Olm plaintext, fixed per chat); a classical `0x02` acceptance for a protected `0x08` invitation writes nothing. A device with an epoch never sends classical again. The app shows a plain "Not quantum-protected" refusal, never "damaged" | §18; `PQ_LAYER.md` §6, §7.3, §7.4, §9.4 | owner 2026-12-20 ("refuse any unprotected message") | Mitigated. A stale classical message created before the partner switched still opens within today's windows (`PQ_LAYER.md` §7.4); someone who can drop messages can delay an upgrade, and the unprotected side shows it (§19 limit 7). Tests: `pq::tests::downgrade::classical_message_in_a_born_chat_is_unprotected`, `::classical_message_after_the_switch_point_is_unprotected`, `::classical_acceptance_for_a_pq_invitation_is_unprotected`, `::a_protected_device_never_emits_a_classical_blob`; app: `open_flow_cubit_test.dart`, `open_page_test.dart` |
 | T30 | A live quantum attacker at pairing time recovers both signing keys, swaps the ML-KEM key and ciphertext and re-signs both blobs (or turns a `0x08` invitation into a classical one towards the accepter) | Safety number version 3 and safety pictures version 4 commit to the whole pairing transcript (`th_1`, covering the ML-KEM key and ciphertext); the pictures keep their one-guess property (2⁻³²) whatever the attacker's computing power; a check counts only when both phones show the same version, and `mark_verified` is told the version on the screen (version 1 never confirms a chat created protected); a chat created protected treats a partner showing version 1 as a warning, never as "wait" | §18; `PQ_LAYER.md` §11.1–11.3, §12.1 | spec review 2026-12-21 (S2, M3) | Mitigated by the safety check, which people must still do (R1). The number's bound against a quantum collision search is stated in `PQ_LAYER.md` §11.3. Tests: `safety::tests::v3::differs_when_the_kem_key_or_ciphertext_is_swapped`, `safety::tests::v4::one_guess_flow_with_a_substituted_key`, `safety::tests::v3::mark_verified_refuses_a_version_the_chat_does_not_have`; app: `safety_number_page_test.dart`, `crypto_core_service_pq_test.dart` |
 | T31 | A live quantum attacker at the moment an existing chat upgrades reads the classical Olm messages that carry the offer and the answer and sits in the middle of the new outer layer | Against a recorder who breaks X25519 later nothing is lost (ML-KEM needs no secrecy for its key or ciphertext, and authentication cannot be broken backwards). Once both phones hold the first epoch the safety number becomes version 3 and covers the upgrade's key and ciphertext; the app offers "compare the new number" once on such a chat and keeps it on the safety screen; only the full number confirms it, never the pictures | §18; `PQ_LAYER.md` §11.5 | owner 2026-12-20 | **Residual** (R43): no such attacker is known today; closed only when the two people compare the version 3 number after the upgrade |
+| T32 | The app is killed, locks, or its database fails right after the core spent a one-time key (a message opened or locked, a file received, a pairing completed), so the result is lost for good and a re-paste reads as already opened or damaged | The result is written in the same atomic state write that spends the key (a text as its history seal, a file as its kept key, a pairing as its reply), acknowledged only after the app's own save, replayed after every unlock; at most 32 results per chat, and a full list refuses the next spend before anything is spent. A received container is deleted only when the run proves it damaged. A text row is never written without a seal. A well-formed protected blob no chat can place is described neutrally, never as damaged | `PROTOCOL.md` §10.3a; `APP_LOGIC.md` §8.5; tests `api/pending/tests.rs`, `pending_work_repository_test.dart` | security analysis round 1 | **Residual** (R45) |
 
 ---
 
@@ -855,6 +865,15 @@ MAC length (R23). Pairing blobs are not affected by the MAC length at all: they 
 By design (F-1): a message key is destroyed on use. Re-pasting a blob that was already read is `Replay`;
 a new device cannot read old blobs; the sender cannot read its own output (`PROTOCOL.md` §14). History
 therefore lives in the local seal (A7) under the chat's own history key, which is what D-1 (§8) decided.
+
+Because the key is gone the moment it is used, the **result** must never exist only in memory. Until
+2026-12-22 it did, between the core's write and the app's database write: a kill, a lock or a database error
+there lost an opened message, a received file, a sent message's own copy or a pairing for good (security
+analysis round 1). Now the core writes the result — sealed under the chat's history key, exactly as the
+history keeps it — in the same atomic write that spends the key, and drops it only when the app acknowledges
+its own save; whatever was not acknowledged is written right after the next unlock (`PROTOCOL.md` §10.3a,
+`APP_LOGIC.md` §8.5). This adds no new place where plaintext or a key rests: the kept text is the history
+row's own seal inside the sealed state file, for the moment before the row exists. See T32, R45.
 
 ### 7.7 The windows — 40 keys, 5 chains, gap 2000, and 63 counters behind
 
@@ -993,7 +1012,7 @@ The copy says: *each fuzzed message can be unfuzzed once, on this device only; a
 behind the newest one you already read can no longer be unfuzzed; a new device or a fresh install cannot
 re-read old blobs and there is no cloud copy; the readable **text** history is sealed per chat under a key only
 this device holds; **files** are kept sealed too and a file the user saves or shares is theirs (2026-10-26);
-"Copy as link" carries the chat id; biometric unlock keeps the password in the OS keystore; the chat store
+"Copy as link" carries the chat id; biometric unlock keeps a random secret (never the password) in the OS keystore; the chat store
 does not lock itself.* R10 is closed by this. What the copy does not say in as many words: that a password
 change re-keys nothing already copied (R33) — stated here and in `HARDENING_2026.md` §6 instead.
 
@@ -1147,7 +1166,7 @@ studio's flow directory; the review ids below are those records).
 | R17 | **Handshake half-commit window**: the core persists `complete_handshake` before the database record is updated; a kill between them leaves the record "invited" while the core is connected, and every retry is `InvitationAlreadyUsed` until the chat is deleted and re-paired. Recoverable; one chat wide. | F2-7 review nit 2 | developer (reconcile from `chat_status` at chat open) |
 | R18 | **Seal failure on write stores the row with a null seal** — reachable if the store closes between `decrypt_text` and `seal_local`. Since the whole-app auto-lock (2026-10-26) the store can close while a chat is open: a lock in that instant leaves the received text unreadable (the blob itself is already spent). | F2-8 review §2; R21 | product (hold the lock while a decrypt is in flight) |
 | R19 | **Passwords on the Dart side are not wipeable** (Dart `String`; the bridge's serialisation buffer is freed unwiped). Key material is unaffected. | §2.2; F2-2 review nits; brief F-8 | none (language limit) |
-| R20 | **Biometric unlock stores the password** in the OS biometric keystore (Android: Keystore key with `AUTH_BIOMETRIC_STRONG` only and timeout 0 — a prompt on every read, invalidated by a new enrolment; iOS/macOS: data-protection Keychain, `WhenPasscodeSetThisDeviceOnly` + `biometryCurrentSet`, no reuse window; not available on Linux/Windows); unlocking is then as strong as the OS biometric gate. | §2.3; `biometric_auth_repository.dart`; `biometric_storage` 5.0.1 | product copy |
+| R20 | **Biometric unlock is as strong as the OS biometric gate.** Since 2026-12-22 it stores a random quick-unlock secret, not the password (§2.3): passing the gate opens the chats' store key or the safe's key on this device, never the master key or a password. The secret sits in the OS biometric keystore (Android: Keystore key with `AUTH_BIOMETRIC_STRONG` only and timeout 0 — a prompt on every read, invalidated by a new enrolment; iOS/macOS: data-protection Keychain, `WhenPasscodeSetThisDeviceOnly` + `biometryCurrentSet`, no reuse window; not available on Linux/Windows). Everyone who had it on turns it on again once after the update. Not tried on a device in this change (the plugin is faked in tests). | §2.3; `PROTOCOL.md` §10.2a; `biometric_auth_repository.dart`; `biometric_storage` 5.0.1 | product copy; device check before release |
 | R21 | **Auto-lock and manual lock — built 2026-10-26.** The whole app locks after the idle time (default 5 minutes), after the time in the background (default 1 minute; "at once" available) and on the Lock button; locking closes the store and the vault. Residual: the idle time with the app open in the foreground; "at once" also locks while a system file picker or share sheet is in front. | §4.3, §4.5 | product (times are the owner's call) |
 | R22 | **Post-quantum: mitigated for protected messages (2026-12-21).** Hybrid ML-KEM-768 on top of Olm (T22). What stays classical: messages sent before a chat was protected, the first message each way after both apps updated, and the vault's recovery box (R44). Going back to an older app is unsupported for chats the new app wrote (`PQ_LAYER.md` §12.2). | §4.6, §7.9; `PROTOCOL.md` §18; `PQ_LAYER.md` §19 | owner (release notes) |
 | R23 | **Open audit question — MAC length.** Should a format version 2 adopt vodozemac's untruncated-MAC session config, given that the oracle argument rests on a product rule rather than on the primitive? | §7.5; R6 | auditor → owner |
@@ -1172,6 +1191,7 @@ studio's flow directory; the review ids below are those records).
 | R42 | **A wrong-password wait set by the clock can be shortened by a restart.** While the app runs, the wait is also kept on a monotonic clock; after a restart only the stored wall-clock end remains, so setting the device clock forward and restarting the app ends a wait. Each attempt still costs a full Argon2id run, and a new password must reach "good". | §4.3; security review 2026-10-26 (L2) | none (documented) |
 | R43 | **An upgraded chat's first post-quantum exchange is authenticated by classical cryptography only.** Safe against later decryption; not against an attacker who can break X25519 at the moment of the upgrade. Comparing the version 3 safety number afterwards closes it; the app offers that once per upgraded chat, without nagging (coordinator default). | T31; `PQ_LAYER.md` §11.5, §19 limit 2 | owner (whether to nag more) |
 | R44 | **The vault's recovery box (`0x11`) is still X25519.** Never on the wire, so not a harvest target for a channel observer; someone who holds the device's secure storage, the master password and a quantum computer gets a vault key without the vault's own password or the recovery key. Left for a later project. | `PQ_LAYER.md` §13, §19 limit 8 | owner (later project) |
+| R45 | **What the kept results do not cover.** (a) A failed or cancelled file *send* still spends its message; the sender sends again. (b) A row written by the unlock replay carries the time of the replay, not of the original open or send. (c) A database that keeps failing stops new opens and sends in a chat after 32 unsaved results, on purpose. (d) Rows an older build already stored without a seal stay unreadable. (e) A connected chat state whose chat row is missing (an accept killed before its row) stays until the same invitation is accepted again. (f) Going back to an older build drops what is kept (unsupported anyway, `PROTOCOL.md` §10.3). (g) The kept text has the protection of the history, not of the ratchet: the same as the row it becomes (§8). | `PROTOCOL.md` §10.3a; `APP_LOGIC.md` §8.5 | accepted; (a) a later task if wanted |
 
 ---
 
