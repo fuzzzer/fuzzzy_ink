@@ -203,6 +203,29 @@ void main() {
       expect(find.textContaining('quantum'), findsNothing);
     });
 
+    for (final isSent in [true, false]) {
+      testWidgets(
+          'a file locked before protection says so too (sent $isSent; '
+          'security analysis round 1)', (tester) async {
+        when(() => crypto.fileIsProtected('/kept/beach.jpg.fuzz'))
+            .thenAnswer((_) async => const CryptoCoreSuccess(false));
+        await pumpItem(
+          tester,
+          _message(isSent: isSent, type: MessageType.file),
+        );
+        await tester.pump();
+        expect(find.textContaining('· Not quantum-protected'), findsOneWidget);
+      });
+    }
+
+    testWidgets('a protected file says nothing more', (tester) async {
+      when(() => crypto.fileIsProtected(any()))
+          .thenAnswer((_) async => const CryptoCoreSuccess(true));
+      await pumpItem(tester, _message(isSent: true, type: MessageType.file));
+      await tester.pump();
+      expect(find.textContaining('quantum'), findsNothing);
+    });
+
     testWidgets('a type that cannot be read says nothing more', (tester) async {
       when(() => crypto.blobIsProtected(any())).thenReturn(
         const CryptoCoreFailure(CryptoCoreFailureType.unsupportedFormat),

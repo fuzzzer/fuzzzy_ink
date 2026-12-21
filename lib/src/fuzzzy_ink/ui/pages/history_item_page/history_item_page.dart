@@ -32,7 +32,7 @@ class HistoryItemPage extends StatelessWidget {
   }
 }
 
-class ProvidedHistoryItemPage extends StatelessWidget {
+class ProvidedHistoryItemPage extends StatefulWidget {
   const ProvidedHistoryItemPage({super.key, required this.payload});
 
   final HistoryItemPagePayload payload;
@@ -42,15 +42,49 @@ class ProvidedHistoryItemPage extends StatelessWidget {
       message.type.isText || !message.isSent;
 
   @override
+  State<ProvidedHistoryItemPage> createState() =>
+      _ProvidedHistoryItemPageState();
+}
+
+class _ProvidedHistoryItemPageState extends State<ProvidedHistoryItemPage> {
+  HistoryItemPagePayload get payload => widget.payload;
+
+  /// A file row whose kept container was locked without quantum
+  /// protection (`0x04`); read once from the container's first bytes.
+  bool _fileUnprotected = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (payload.message.type.isFile) unawaited(_readFileProtection());
+  }
+
+  /// Files are marked like texts (PQ_LAYER.md §1; security analysis round
+  /// 1, 2026-12-21). A container that cannot be read says nothing more.
+  Future<void> _readFileProtection() async {
+    if (!sl.isRegistered<CryptoCoreService>()) return;
+    final filePath =
+        context.read<ChatFileCubit>().sealedPathOf(payload.message);
+    final res = await sl.get<CryptoCoreService>().fileIsProtected(filePath);
+    if (!mounted || res is! CryptoCoreSuccess<bool> || res.data) return;
+    setState(() => _fileUnprotected = true);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final message = payload.message;
     final view = switch ((message.isSent, message.type)) {
       (true, MessageType.text) => _LockedTextView(payload: payload),
-      (true, MessageType.file) => _LockedFileView(payload: payload),
+      (true, MessageType.file) => _LockedFileView(
+          payload: payload,
+          unprotected: _fileUnprotected,
+        ),
       (false, MessageType.text) => _openedText(context),
       (false, MessageType.file) => _openedFile(context),
     };
-    return isPrivate(message) ? SensitiveScreen(child: view) : view;
+    return ProvidedHistoryItemPage.isPrivate(message)
+        ? SensitiveScreen(child: view)
+        : view;
   }
 
   Widget _openedText(BuildContext context) {
@@ -79,21 +113,31 @@ class ProvidedHistoryItemPage extends StatelessWidget {
           keptRow: message,
         ),
       ),
-      whenLine: _when(context, message, sent: false),
+      whenLine: _when(
+        context,
+        message,
+        sent: false,
+        fileUnprotected: _fileUnprotected,
+      ),
       fileSize: payload.fileSize,
       onDone: () => Navigator.of(context).maybePop(),
     );
   }
 }
 
-String _when(BuildContext context, MessageData message, {required bool sent}) {
+String _when(
+  BuildContext context,
+  MessageData message, {
+  required bool sent,
+  bool fileUnprotected = false,
+}) {
   final localizations = context.fuzzzyInkLocalizations;
   final day = HistoryFormat.dayLabel(context, message.sentAt);
   final time = HistoryFormat.timeLabel(context, message.sentAt);
   final when = sent
       ? localizations.itemYouLockedWhen(day, time)
       : localizations.itemOpenedWhen(day, time);
-  return _isUnprotectedText(message)
+  return _isUnprotectedText(message) || fileUnprotected
       ? '$when · ${localizations.itemNotQuantumProtected}'
       : when;
 }
@@ -273,9 +317,12 @@ class _LockedTextView extends StatelessWidget {
 }
 
 class _LockedFileView extends StatelessWidget {
-  const _LockedFileView({required this.payload});
+  const _LockedFileView({required this.payload, required this.unprotected});
 
   final HistoryItemPagePayload payload;
+
+  /// Locked without quantum protection: the when line says so.
+  final bool unprotected;
 
   @override
   Widget build(BuildContext context) {
@@ -325,7 +372,9 @@ class _LockedFileView extends StatelessWidget {
         ],
       ),
       children: [
-        _WhenLine(_when(context, message, sent: true)),
+        _WhenLine(
+          _when(context, message, sent: true, fileUnprotected: unprotected),
+        ),
         SizedBox(height: space.m),
         FileCard(
           qaId: 'item',
