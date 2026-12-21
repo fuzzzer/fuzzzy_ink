@@ -2544,4 +2544,9 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
   @override
   String get accessKeysMissing =>
       'Fuzzzy Ink-ის გასაღებები მოწყობილობის დაცულ მეხსიერებაში აღარ ჩანს, თქვენი ჩატები ან სეიფი კი ისევ აქაა. არაფერი წაშლილა. სცადეთ ხელახლა ან გადატვირთეთ მოწყობილობა. თუ გასაღებები ისევ არ გამოჩნდა, აქ არაფერი გაიხსნება და შეგიძლიათ, თავად აირჩიოთ ყველაფრის წაშლა და თავიდან დაწყება.';
+
+  @override
+  String accessStrengthHintShort(int count) {
+    return 'გამოიყენეთ მინიმუმ $count სიმბოლო. კარგია რამდენიმე შემთხვევითი სიტყვა.';
+  }
 }

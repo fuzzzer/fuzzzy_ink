@@ -719,5 +719,6 @@
   "fileUnprotected": "Ky skedar nuk është i mbrojtur kuantikisht, prandaj nuk u hap. Kërkoju ta dërgojnë sërish.",
   "gotInviteNotProtected": "Kjo ftesë është nga një Fuzzzy Ink më i vjetër. Filloni pa mbrojtje kuantike; ajo aktivizohet vetë sapo ta përditësojnë.",
   "itemNotQuantumProtected": "Jo i mbrojtur kuantikisht",
-  "accessKeysMissing": "Çelësat e Fuzzzy Ink mungojnë në hapësirën e sigurt të çelësave të kësaj pajisjeje, por bisedat ose kasaforta jote janë ende këtu. Asgjë nuk u fshi. Provo sërish ose rinis pajisjen. Nëse çelësat vazhdojnë të mungojnë, asgjë këtu nuk mund të hapet dhe mund të zgjedhësh t'i fshish të gjitha e të fillosh nga e para."
+  "accessKeysMissing": "Çelësat e Fuzzzy Ink mungojnë në hapësirën e sigurt të çelësave të kësaj pajisjeje, por bisedat ose kasaforta jote janë ende këtu. Asgjë nuk u fshi. Provo sërish ose rinis pajisjen. Nëse çelësat vazhdojnë të mungojnë, asgjë këtu nuk mund të hapet dhe mund të zgjedhësh t'i fshish të gjitha e të fillosh nga e para.",
+  "accessStrengthHintShort": "Përdor të paktën {count} karaktere. Disa fjalë të rastësishme funksionojnë mirë."
 }

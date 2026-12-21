@@ -25,7 +25,8 @@ void main() {
 
     await pumpRedesign(tester, const PasswordMeter(password: 'abc'));
     expect(find.text(l10n.accessStrengthWeak), findsOneWidget);
-    expect(find.text(l10n.accessStrengthHintWeak), findsOneWidget);
+    // Short of the length every new password needs: the meter says it.
+    expect(find.text(l10n.accessStrengthHintShort(12)), findsOneWidget);
 
     await pumpRedesign(
       tester,

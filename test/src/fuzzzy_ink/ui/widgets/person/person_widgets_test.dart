@@ -153,7 +153,12 @@ void main() {
 
         await tester.enterText(find.byType(TextField), 'abc');
         await tester.pump();
-        expect(find.text('Make it longer.'), findsOneWidget);
+        expect(
+          find.text(
+            'Use at least 12 characters. A few random words work well.',
+          ),
+          findsOneWidget,
+        );
         expect(saveButton(tester).onPressed, isNull);
 
         await tester.enterText(

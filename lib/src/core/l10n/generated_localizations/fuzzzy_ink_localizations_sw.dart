@@ -2561,4 +2561,9 @@ class FuzzzyInkLocalizationsSw extends FuzzzyInkLocalizations {
   @override
   String get accessKeysMissing =>
       'Funguo za Fuzzzy Ink hazipo kwenye hifadhi salama ya funguo ya kifaa hiki, lakini mazungumzo yako au sefu yako bado ziko hapa. Hakuna kilichofutwa. Jaribu tena, au zima kifaa na ukiwashe tena. Funguo zikiendelea kukosekana, hakuna kitakachofunguka hapa, na unaweza kuchagua kufuta kila kitu na kuanza upya.';
+
+  @override
+  String accessStrengthHintShort(int count) {
+    return 'Tumia angalau herufi $count. Maneno machache ya nasibu yanafaa.';
+  }
 }

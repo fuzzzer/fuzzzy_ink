@@ -2564,4 +2564,9 @@ class FuzzzyInkLocalizationsZu extends FuzzzyInkLocalizations {
   @override
   String get accessKeysMissing =>
       'Okhiye be-Fuzzzy Ink abekho esitoreji sokhiye esivikelekile sale divayisi, kodwa izingxoxo zakho noma isisefo sakho kusekhona. Akukho okusuliwe. Zama futhi, noma uqale kabusha idivayisi. Uma okhiye beqhubeka bengekho, akukho okungavulwa lapha, futhi ungakhetha ukusula konke uqale phansi.';
+
+  @override
+  String accessStrengthHintShort(int count) {
+    return 'Sebenzisa okungenani izinhlamvu ezingu-$count. Amagama ambalwa angahleliwe asebenza kahle.';
+  }
 }

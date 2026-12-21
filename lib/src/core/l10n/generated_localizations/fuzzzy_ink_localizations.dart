@@ -4435,6 +4435,12 @@ abstract class FuzzzyInkLocalizations {
   /// In en, this message translates to:
   /// **'Fuzzzy Ink\'s keys are missing from this device\'s secure key storage, but your chats or your safe are still here. Nothing was erased. Try again, or restart the device. If the keys stay missing, nothing here can be opened, and you can choose to erase everything and start over.'**
   String get accessKeysMissing;
+
+  /// Password meter hint while a new password is shorter than the app's minimum (security analysis round 1, 2026-12-21). {count} is the minimum length (12).
+  ///
+  /// In en, this message translates to:
+  /// **'Use at least {count} characters. A few random words work well.'**
+  String accessStrengthHintShort(int count);
 }
 
 class _FuzzzyInkLocalizationsDelegate

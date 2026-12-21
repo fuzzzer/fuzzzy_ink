@@ -85,7 +85,7 @@ void main() {
     );
     await tester.pump();
     final fields = find.byType(TextField);
-    await tester.enterText(fields.first, 'key-12345');
+    await tester.enterText(fields.first, 'key-12345-river');
     await tester.enterText(fields.last, 'some text');
   }
 

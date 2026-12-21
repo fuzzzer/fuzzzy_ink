@@ -18,9 +18,8 @@ class PasswordMeter extends StatelessWidget {
     final localizations = context.fuzzzyInkLocalizations;
     final colors = context.fuzzzyColors;
     final space = context.fuzzzySpace;
-    final level = password.isEmpty
-        ? null
-        : sl.get<PasswordStrengthService>().assess(password).level;
+    final service = sl.get<PasswordStrengthService>();
+    final level = password.isEmpty ? null : service.assess(password).level;
     final filled = level == null ? 0 : level.index + 1;
     final tint = switch (level) {
       null => colors.track,
@@ -29,7 +28,7 @@ class PasswordMeter extends StatelessWidget {
       PasswordStrengthLevel.good => colors.info,
       PasswordStrengthLevel.strong => colors.success,
     };
-    final (String hint, String name) = switch (level) {
+    var (String hint, String name) = switch (level) {
       null => (localizations.accessStrengthHintEmpty, ''),
       PasswordStrengthLevel.weak => (
           localizations.accessStrengthHintWeak,
@@ -48,6 +47,14 @@ class PasswordMeter extends StatelessWidget {
           localizations.accessStrengthStrong,
         ),
     };
+
+    // A short password is told the bar itself: the length every new
+    // password needs.
+    if (level != null && service.isTooShort(password)) {
+      hint = localizations.accessStrengthHintShort(
+        PasswordStrengthService.minNewPasswordLength,
+      );
+    }
 
     return Semantics(
       key: Key('meter.${qaId ?? 'password'}'),

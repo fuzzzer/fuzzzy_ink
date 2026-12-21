@@ -2556,4 +2556,9 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
   @override
   String get accessKeysMissing =>
       'Çelësat e Fuzzzy Ink mungojnë në hapësirën e sigurt të çelësave të kësaj pajisjeje, por bisedat ose kasaforta jote janë ende këtu. Asgjë nuk u fshi. Provo sërish ose rinis pajisjen. Nëse çelësat vazhdojnë të mungojnë, asgjë këtu nuk mund të hapet dhe mund të zgjedhësh t\'i fshish të gjitha e të fillosh nga e para.';
+
+  @override
+  String accessStrengthHintShort(int count) {
+    return 'Përdor të paktën $count karaktere. Disa fjalë të rastësishme funksionojnë mirë.';
+  }
 }

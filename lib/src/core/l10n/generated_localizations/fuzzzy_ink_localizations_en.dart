@@ -2526,4 +2526,9 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
   @override
   String get accessKeysMissing =>
       'Fuzzzy Ink\'s keys are missing from this device\'s secure key storage, but your chats or your safe are still here. Nothing was erased. Try again, or restart the device. If the keys stay missing, nothing here can be opened, and you can choose to erase everything and start over.';
+
+  @override
+  String accessStrengthHintShort(int count) {
+    return 'Use at least $count characters. A few random words work well.';
+  }
 }

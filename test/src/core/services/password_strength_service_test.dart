@@ -31,4 +31,45 @@ void main() {
     expect(result1.score, lessThan(40));
     expect(result1.level, PasswordStrengthLevel.weak);
   });
+
+  group('the bar for new passwords (security analysis round 1, 2026-12-21)',
+      () {
+    for (final password in [
+      'Xy7!',
+      r'aB3$',
+      'Ab1!',
+      'Summer',
+      'Hunter',
+      'Dallas',
+      'Mike1!',
+      'Tr0ub4dor&3',
+      'summersummer',
+      'abcabcabcabc',
+      'aaaaaaaabbbb',
+      'password1234',
+      'abcdefghijkl',
+    ]) {
+      test('refuses "$password"', () {
+        expect(service.isStrongEnough(password), isFalse);
+      });
+    }
+
+    for (final password in [
+      'correct horse battery staple',
+      r'Kx9#mQ2$vL7p',
+      'Strong!2Password',
+      'rivers under lime',
+    ]) {
+      test('takes "$password"', () {
+        expect(service.isStrongEnough(password), isTrue);
+      });
+    }
+
+    test('under 8 characters is weak, under 12 at most fair', () {
+      expect(service.assess('Kx9#mQ2').level, PasswordStrengthLevel.weak);
+      expect(service.assess(r'Kx9#mQ2$vL7').level, PasswordStrengthLevel.fair);
+      expect(service.isTooShort(r'Kx9#mQ2$vL7'), isTrue);
+      expect(service.isTooShort(r'Kx9#mQ2$vL7p'), isFalse);
+    });
+  });
 }

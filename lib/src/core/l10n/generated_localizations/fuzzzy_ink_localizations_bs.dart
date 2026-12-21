@@ -2550,4 +2550,9 @@ class FuzzzyInkLocalizationsBs extends FuzzzyInkLocalizations {
   @override
   String get accessKeysMissing =>
       'Ključevi aplikacije Fuzzzy Ink nedostaju u sigurnoj pohrani ključeva ovog uređaja, ali vaši razgovori ili sef su još ovdje. Ništa nije obrisano. Pokušajte ponovo ili ponovo pokrenite uređaj. Ako ključevi i dalje nedostaju, ništa se ovdje ne može otvoriti, pa možete odabrati da sve obrišete i počnete ispočetka.';
+
+  @override
+  String accessStrengthHintShort(int count) {
+    return 'Koristite najmanje $count znakova. Nekoliko nasumičnih riječi je dobar izbor.';
+  }
 }

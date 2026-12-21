@@ -719,5 +719,6 @@
   "fileUnprotected": "Ova datoteka nije kvantno zaštićena, pa nije otvorena. Zamoli da je ponovno pošalju.",
   "gotInviteNotProtected": "Ova je pozivnica iz starije verzije aplikacije Fuzzzy Ink. Počinjete bez kvantne zaštite; ona se uključuje sama čim druga osoba ažurira aplikaciju.",
   "itemNotQuantumProtected": "Nije kvantno zaštićeno",
-  "accessKeysMissing": "Ključevi aplikacije Fuzzzy Ink nedostaju u sigurnoj pohrani ključeva ovog uređaja, ali tvoji razgovori ili sef još su ovdje. Ništa nije obrisano. Pokušaj ponovno ili ponovno pokreni uređaj. Ako ključevi i dalje nedostaju, ovdje se ništa ne može otvoriti, pa možeš odabrati da sve obrišeš i kreneš ispočetka."
+  "accessKeysMissing": "Ključevi aplikacije Fuzzzy Ink nedostaju u sigurnoj pohrani ključeva ovog uređaja, ali tvoji razgovori ili sef još su ovdje. Ništa nije obrisano. Pokušaj ponovno ili ponovno pokreni uređaj. Ako ključevi i dalje nedostaju, ovdje se ništa ne može otvoriti, pa možeš odabrati da sve obrišeš i kreneš ispočetka.",
+  "accessStrengthHintShort": "Upotrijebi najmanje {count} znakova. Nekoliko nasumičnih riječi dobar je izbor."
 }
