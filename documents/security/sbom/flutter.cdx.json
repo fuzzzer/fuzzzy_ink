@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:85e01705-7d56-4832-be35-0839ffe8f9dd",
+  "serialNumber": "urn:uuid:885c61ef-272a-4089-8678-aaa9d1889531",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-10-26T04:47:22Z",
+    "timestamp": "2026-12-21T23:01:12Z",
     "tools": {
       "components": [
         {
@@ -36,9 +36,9 @@
     "component": {
       "name": "fuzzzy_ink",
       "description": "End to End encripted chat, It's content is stored locally only and can be read only by chat members",
-      "version": "1.1.4+6",
-      "purl": "pkg:pub/fuzzzy_ink@1.1.4%2B6",
-      "bom-ref": "pkg:pub/fuzzzy_ink@1.1.4+6",
+      "version": "1.1.5+7",
+      "purl": "pkg:pub/fuzzzy_ink@1.1.5%2B7",
+      "bom-ref": "pkg:pub/fuzzzy_ink@1.1.5+7",
       "type": "application"
     },
     "properties": [
@@ -56,11 +56,11 @@
     {
       "group": "",
       "name": "fuzzzy_ink",
-      "version": "1.1.4+6",
+      "version": "1.1.5+7",
       "description": "End to End encripted chat, It's content is stored locally only and can be read only by chat members",
-      "purl": "pkg:pub/fuzzzy_ink@1.1.4%2B6",
+      "purl": "pkg:pub/fuzzzy_ink@1.1.5%2B7",
       "type": "application",
-      "bom-ref": "pkg:pub/fuzzzy_ink@1.1.4+6"
+      "bom-ref": "pkg:pub/fuzzzy_ink@1.1.5+7"
     },
     {
       "group": "",
@@ -1075,80 +1075,6 @@
     },
     {
       "group": "",
-      "name": "device_info_plus",
-      "version": "11.3.0",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "72d146c6d7098689ff5c5f66bcf593ac11efc530095385356e131070333e64da"
-        }
-      ],
-      "purl": "pkg:pub/device_info_plus@11.3.0",
-      "type": "library",
-      "bom-ref": "pkg:pub/device_info_plus@11.3.0",
-      "properties": [
-        {
-          "name": "SrcFile",
-          "value": "pubspec.lock"
-        }
-      ],
-      "evidence": {
-        "identity": [
-          {
-            "field": "purl",
-            "confidence": 1,
-            "methods": [
-              {
-                "technique": "manifest-analysis",
-                "confidence": 1,
-                "value": "pubspec.lock"
-              }
-            ],
-            "concludedValue": "pubspec.lock"
-          }
-        ]
-      }
-    },
-    {
-      "group": "",
-      "name": "device_info_plus_platform_interface",
-      "version": "7.0.2",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "0b04e02b30791224b31969eb1b50d723498f402971bff3630bca2ba839bd1ed2"
-        }
-      ],
-      "purl": "pkg:pub/device_info_plus_platform_interface@7.0.2",
-      "type": "library",
-      "bom-ref": "pkg:pub/device_info_plus_platform_interface@7.0.2",
-      "properties": [
-        {
-          "name": "SrcFile",
-          "value": "pubspec.lock"
-        }
-      ],
-      "evidence": {
-        "identity": [
-          {
-            "field": "purl",
-            "confidence": 1,
-            "methods": [
-              {
-                "technique": "manifest-analysis",
-                "confidence": 1,
-                "value": "pubspec.lock"
-              }
-            ],
-            "concludedValue": "pubspec.lock"
-          }
-        ]
-      }
-    },
-    {
-      "group": "",
       "name": "diff_match_patch",
       "version": "0.4.1",
       "scope": "required",
@@ -1892,6 +1818,43 @@
       "purl": "pkg:pub/flutter_secure_storage_windows@4.1.0",
       "type": "library",
       "bom-ref": "pkg:pub/flutter_secure_storage_windows@4.1.0",
+      "properties": [
+        {
+          "name": "SrcFile",
+          "value": "pubspec.lock"
+        }
+      ],
+      "evidence": {
+        "identity": [
+          {
+            "field": "purl",
+            "confidence": 1,
+            "methods": [
+              {
+                "technique": "manifest-analysis",
+                "confidence": 1,
+                "value": "pubspec.lock"
+              }
+            ],
+            "concludedValue": "pubspec.lock"
+          }
+        ]
+      }
+    },
+    {
+      "group": "",
+      "name": "flutter_svg",
+      "version": "2.3.4",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "bce4a000275c0d0ac42f3fdcf0a6162fb95ac30983ba7ee6cffcf60f6ad33611"
+        }
+      ],
+      "purl": "pkg:pub/flutter_svg@2.3.4",
+      "type": "library",
+      "bom-ref": "pkg:pub/flutter_svg@2.3.4",
       "properties": [
         {
           "name": "SrcFile",
@@ -3382,6 +3345,43 @@
       "purl": "pkg:pub/path@1.9.1",
       "type": "library",
       "bom-ref": "pkg:pub/path@1.9.1",
+      "properties": [
+        {
+          "name": "SrcFile",
+          "value": "pubspec.lock"
+        }
+      ],
+      "evidence": {
+        "identity": [
+          {
+            "field": "purl",
+            "confidence": 1,
+            "methods": [
+              {
+                "technique": "manifest-analysis",
+                "confidence": 1,
+                "value": "pubspec.lock"
+              }
+            ],
+            "concludedValue": "pubspec.lock"
+          }
+        ]
+      }
+    },
+    {
+      "group": "",
+      "name": "path_parsing",
+      "version": "1.1.0",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "883402936929eac138ee0a45da5b0f2c80f89913e6dc3bf77eb65b84b409c6ca"
+        }
+      ],
+      "purl": "pkg:pub/path_parsing@1.1.0",
+      "type": "library",
+      "bom-ref": "pkg:pub/path_parsing@1.1.0",
       "properties": [
         {
           "name": "SrcFile",
@@ -5274,6 +5274,117 @@
     },
     {
       "group": "",
+      "name": "vector_graphics",
+      "version": "1.3.1",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "06081e4f2d8f17c306aa58989520694b463ad411bc7c7b93e76afa3e41ca17ac"
+        }
+      ],
+      "purl": "pkg:pub/vector_graphics@1.3.1",
+      "type": "library",
+      "bom-ref": "pkg:pub/vector_graphics@1.3.1",
+      "properties": [
+        {
+          "name": "SrcFile",
+          "value": "pubspec.lock"
+        }
+      ],
+      "evidence": {
+        "identity": [
+          {
+            "field": "purl",
+            "confidence": 1,
+            "methods": [
+              {
+                "technique": "manifest-analysis",
+                "confidence": 1,
+                "value": "pubspec.lock"
+              }
+            ],
+            "concludedValue": "pubspec.lock"
+          }
+        ]
+      }
+    },
+    {
+      "group": "",
+      "name": "vector_graphics_codec",
+      "version": "1.2.0",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "023f3afd1b08d040406e7ccc324f5173c04762a59e374f29d04cef00a4940742"
+        }
+      ],
+      "purl": "pkg:pub/vector_graphics_codec@1.2.0",
+      "type": "library",
+      "bom-ref": "pkg:pub/vector_graphics_codec@1.2.0",
+      "properties": [
+        {
+          "name": "SrcFile",
+          "value": "pubspec.lock"
+        }
+      ],
+      "evidence": {
+        "identity": [
+          {
+            "field": "purl",
+            "confidence": 1,
+            "methods": [
+              {
+                "technique": "manifest-analysis",
+                "confidence": 1,
+                "value": "pubspec.lock"
+              }
+            ],
+            "concludedValue": "pubspec.lock"
+          }
+        ]
+      }
+    },
+    {
+      "group": "",
+      "name": "vector_graphics_compiler",
+      "version": "1.3.4",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "4c9d2e7121eea8b4f160e6e435900a0ae7214cfc97c2d6cf84c25532b789b50d"
+        }
+      ],
+      "purl": "pkg:pub/vector_graphics_compiler@1.3.4",
+      "type": "library",
+      "bom-ref": "pkg:pub/vector_graphics_compiler@1.3.4",
+      "properties": [
+        {
+          "name": "SrcFile",
+          "value": "pubspec.lock"
+        }
+      ],
+      "evidence": {
+        "identity": [
+          {
+            "field": "purl",
+            "confidence": 1,
+            "methods": [
+              {
+                "technique": "manifest-analysis",
+                "confidence": 1,
+                "value": "pubspec.lock"
+              }
+            ],
+            "concludedValue": "pubspec.lock"
+          }
+        ]
+      }
+    },
+    {
+      "group": "",
       "name": "vector_math",
       "version": "2.2.0",
       "scope": "required",
@@ -5323,80 +5434,6 @@
       "purl": "pkg:pub/very_good_analysis@5.1.0",
       "type": "library",
       "bom-ref": "pkg:pub/very_good_analysis@5.1.0",
-      "properties": [
-        {
-          "name": "SrcFile",
-          "value": "pubspec.lock"
-        }
-      ],
-      "evidence": {
-        "identity": [
-          {
-            "field": "purl",
-            "confidence": 1,
-            "methods": [
-              {
-                "technique": "manifest-analysis",
-                "confidence": 1,
-                "value": "pubspec.lock"
-              }
-            ],
-            "concludedValue": "pubspec.lock"
-          }
-        ]
-      }
-    },
-    {
-      "group": "",
-      "name": "vibration",
-      "version": "2.1.0",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "3b08a0579c2f9c18d5d78cb5c74f1005f731e02eeca6d72561a2e8059bf98ec3"
-        }
-      ],
-      "purl": "pkg:pub/vibration@2.1.0",
-      "type": "library",
-      "bom-ref": "pkg:pub/vibration@2.1.0",
-      "properties": [
-        {
-          "name": "SrcFile",
-          "value": "pubspec.lock"
-        }
-      ],
-      "evidence": {
-        "identity": [
-          {
-            "field": "purl",
-            "confidence": 1,
-            "methods": [
-              {
-                "technique": "manifest-analysis",
-                "confidence": 1,
-                "value": "pubspec.lock"
-              }
-            ],
-            "concludedValue": "pubspec.lock"
-          }
-        ]
-      }
-    },
-    {
-      "group": "",
-      "name": "vibration_platform_interface",
-      "version": "0.0.3",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "6ffeee63547562a6fef53c05a41d4fdcae2c0595b83ef59a4813b0612cd2bc36"
-        }
-      ],
-      "purl": "pkg:pub/vibration_platform_interface@0.0.3",
-      "type": "library",
-      "bom-ref": "pkg:pub/vibration_platform_interface@0.0.3",
       "properties": [
         {
           "name": "SrcFile",
@@ -5656,43 +5693,6 @@
       "purl": "pkg:pub/win32@5.10.1",
       "type": "library",
       "bom-ref": "pkg:pub/win32@5.10.1",
-      "properties": [
-        {
-          "name": "SrcFile",
-          "value": "pubspec.lock"
-        }
-      ],
-      "evidence": {
-        "identity": [
-          {
-            "field": "purl",
-            "confidence": 1,
-            "methods": [
-              {
-                "technique": "manifest-analysis",
-                "confidence": 1,
-                "value": "pubspec.lock"
-              }
-            ],
-            "concludedValue": "pubspec.lock"
-          }
-        ]
-      }
-    },
-    {
-      "group": "",
-      "name": "win32_registry",
-      "version": "1.1.5",
-      "scope": "required",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "21ec76dfc731550fd3e2ce7a33a9ea90b828fdf19a5c3bcf556fa992cfa99852"
-        }
-      ],
-      "purl": "pkg:pub/win32_registry@1.1.5",
-      "type": "library",
-      "bom-ref": "pkg:pub/win32_registry@1.1.5",
       "properties": [
         {
           "name": "SrcFile",
@@ -7535,7 +7535,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pkg:pub/fuzzzy_ink@1.1.4+6",
+      "ref": "pkg:pub/fuzzzy_ink@1.1.5+7",
       "dependsOn": [
         "pkg:pub/app_links@7.0.0",
         "pkg:pub/archive@4.0.9",
@@ -7555,6 +7555,7 @@
         "pkg:pub/flutter_localizations@0.0.0",
         "pkg:pub/flutter_rust_bridge@2.13.0",
         "pkg:pub/flutter_secure_storage@10.3.4",
+        "pkg:pub/flutter_svg@2.3.4",
         "pkg:pub/fuzzy_crypto_core@0.0.1",
         "pkg:pub/fuzzzy_cast@0.1.0",
         "pkg:pub/fuzzzy_ui_kit@0.1.0",
@@ -7581,7 +7582,6 @@
         "pkg:pub/url_launcher@6.3.1",
         "pkg:pub/uuid@4.5.3",
         "pkg:pub/version@3.0.0",
-        "pkg:pub/vibration@2.1.0",
         "pkg:pub/yaml@3.1.2"
       ]
     }
@@ -7590,7 +7590,7 @@
     {
       "bom-ref": "metadata-annotations",
       "subjects": [
-        "pkg:pub/fuzzzy_ink@1.1.4+6"
+        "pkg:pub/fuzzzy_ink@1.1.5+7"
       ],
       "annotator": {
         "component": {
@@ -7608,8 +7608,8 @@
           ]
         }
       },
-      "timestamp": "2026-10-26T04:47:22Z",
-      "text": "This Software Bill-of-Materials (SBOM) document was created on Monday, October 26, 2026 with cdxgen. The data was captured during the build lifecycle phase. The document describes an application named 'fuzzzy_ink' with version '1.1.4+6'."
+      "timestamp": "2026-12-21T23:01:12Z",
+      "text": "This Software Bill-of-Materials (SBOM) document was created on Monday, December 21, 2026 with cdxgen. The data was captured during the build lifecycle phase. The document describes an application named 'fuzzzy_ink' with version '1.1.5+7'."
     }
   ]
 }
