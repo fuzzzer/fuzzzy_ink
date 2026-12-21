@@ -39,7 +39,7 @@ class HomePage extends StatelessWidget {
                       onLock: () => showLockWhoSheet(
                         context,
                         people: people,
-                        unverifiedChatIds: state.unverifiedChatIds,
+                        verifiedChatIds: state.verifiedChatIds,
                       ),
                       onOpen: () => context.push(AppRouter.open),
                     ),
@@ -86,7 +86,7 @@ class HomePage extends StatelessWidget {
             itemBuilder: (context, index) => _personRow(
               context,
               people[index],
-              state.unverifiedChatIds,
+              state.verifiedChatIds,
             ),
           ),
           SliverToBoxAdapter(
@@ -102,13 +102,13 @@ class HomePage extends StatelessWidget {
   Widget _personRow(
     BuildContext context,
     ChatGeneralData chat,
-    Set<String> unverifiedChatIds,
+    Set<String> verifiedChatIds,
   ) {
     return PersonRow(
       key: ValueKey(chat.chatId),
       qaId: chat.chatId,
       name: chat.chatName,
-      trust: trustOf(chat, unverifiedChatIds),
+      trust: trustOf(chat, verifiedChatIds),
       onTap: () => openPerson(context, chat),
       onLongPress: () => showChatDeletionDialog(
         context,
@@ -122,12 +122,12 @@ class HomePage extends StatelessWidget {
   /// whose numbers were not compared (or could not be read).
   static PersonTrust trustOf(
     ChatGeneralData chat,
-    Set<String> unverifiedChatIds,
+    Set<String> verifiedChatIds,
   ) {
     if (chat.setupStatus == ChatSetupStatus.invited) return PersonTrust.waiting;
-    return unverifiedChatIds.contains(chat.chatId)
-        ? PersonTrust.notChecked
-        : PersonTrust.checked;
+    return verifiedChatIds.contains(chat.chatId)
+        ? PersonTrust.checked
+        : PersonTrust.notChecked;
   }
 
   /// A person's page: waiting for their reply, or connected with their

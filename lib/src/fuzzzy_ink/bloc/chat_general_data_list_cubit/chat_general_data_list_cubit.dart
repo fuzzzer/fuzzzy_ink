@@ -32,6 +32,10 @@ class ChatGeneralDataListCubit extends Cubit<ChatGeneralDataListState> {
       _chatListUpdatesSubscription;
   late final StreamSubscription<AppDataErased> _appDataErasedSubscription;
 
+  /// Counts trust reads; a read whose list is older than the last one
+  /// started is dropped.
+  int _trustGeneration = 0;
+
   @override
   Future<void> close() {
     _chatListUpdatesSubscription.cancel();
@@ -52,13 +56,14 @@ class ChatGeneralDataListCubit extends Cubit<ChatGeneralDataListState> {
 
     try {
       final chats = await chatRepository.getAllChats();
+      ++_trustGeneration;
       final trust = await _trustOf(chats);
 
       emit(
         state.copyWith(
           status: StateStatus.success,
           chatList: chats,
-          unverifiedChatIds: trust.unverified,
+          verifiedChatIds: trust.verified,
           protectionOf: trust.protection,
           quantumCheckOfferIds: trust.offers,
         ),
@@ -76,12 +81,13 @@ class ChatGeneralDataListCubit extends Cubit<ChatGeneralDataListState> {
   Future<void> _fetchChatsInBackground() async {
     try {
       final chats = await chatRepository.getAllChats();
+      ++_trustGeneration;
       final trust = await _trustOf(chats);
 
       emit(
         state.copyWith(
           chatList: chats,
-          unverifiedChatIds: trust.unverified,
+          verifiedChatIds: trust.verified,
           protectionOf: trust.protection,
           quantumCheckOfferIds: trust.offers,
         ),
@@ -103,11 +109,14 @@ class ChatGeneralDataListCubit extends Cubit<ChatGeneralDataListState> {
   Future<void> refreshVerification() async {
     final chats = state.chatList;
     if (chats == null) return;
+    final generation = ++_trustGeneration;
     final trust = await _trustOf(chats);
-    if (isClosed) return;
+    // A newer read (a fetch with a newly paired chat, say) started
+    // meanwhile: its answer stands, never this older list's.
+    if (isClosed || generation != _trustGeneration) return;
     emit(
       state.copyWith(
-        unverifiedChatIds: trust.unverified,
+        verifiedChatIds: trust.verified,
         protectionOf: trust.protection,
         quantumCheckOfferIds: trust.offers,
       ),
@@ -128,11 +137,11 @@ class ChatGeneralDataListCubit extends Cubit<ChatGeneralDataListState> {
 
   Future<
       ({
-        Set<String> unverified,
+        Set<String> verified,
         Map<String, PqStatus> protection,
         Set<String> offers,
       })> _trustOf(List<ChatGeneralData> chats) async {
-    final unverified = <String>{};
+    final verified = <String>{};
     final protection = <String, PqStatus>{};
     final offers = <String>{};
     for (final chat in chats) {
@@ -140,7 +149,7 @@ class ChatGeneralDataListCubit extends Cubit<ChatGeneralDataListState> {
       final verifiedRes = await cryptoCoreService.isVerified(chat.chatId);
       final isVerified =
           verifiedRes is CryptoCoreSuccess<bool> && verifiedRes.data;
-      if (!isVerified) unverified.add(chat.chatId);
+      if (isVerified) verified.add(chat.chatId);
 
       final statusRes = await cryptoCoreService.pqStatus(chat.chatId);
       if (statusRes is! CryptoCoreSuccess<PqStatus>) continue;
@@ -151,7 +160,7 @@ class ChatGeneralDataListCubit extends Cubit<ChatGeneralDataListState> {
         offers.add(chat.chatId);
       }
     }
-    return (unverified: unverified, protection: protection, offers: offers);
+    return (verified: verified, protection: protection, offers: offers);
   }
 
   /// A chat that upgraded itself and is now fully protected, whose new

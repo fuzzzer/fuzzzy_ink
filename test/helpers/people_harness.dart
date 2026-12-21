@@ -160,7 +160,13 @@ MockChatGeneralDataListCubit chatListOf(
     initialState: ChatGeneralDataListState(
       status: status,
       chatList: chats,
-      unverifiedChatIds: unverified,
+      // Fail closed: every connected chat not named unchecked is checked.
+      verifiedChatIds: {
+        for (final chat in chats)
+          if (chat.setupStatus == ChatSetupStatus.connected &&
+              !unverified.contains(chat.chatId))
+            chat.chatId,
+      },
       protectionOf: protection,
       quantumCheckOfferIds: quantumCheckOffers,
     ),

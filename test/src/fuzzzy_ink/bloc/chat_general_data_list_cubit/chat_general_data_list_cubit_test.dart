@@ -103,7 +103,7 @@ void main() {
 
     expect(cubit.state.status, StateStatus.success);
     expect(cubit.state.chatList, isEmpty);
-    expect(cubit.state.unverifiedChatIds, isEmpty);
+    expect(cubit.state.verifiedChatIds, isEmpty);
     expect(cubit.state.actionStatus, StateStatus.initial);
   });
 

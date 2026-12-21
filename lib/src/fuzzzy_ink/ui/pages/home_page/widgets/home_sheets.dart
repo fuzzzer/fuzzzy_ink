@@ -51,7 +51,7 @@ Future<void> showAddPersonSheet(BuildContext context) {
 Future<void> showLockWhoSheet(
   BuildContext context, {
   required List<ChatGeneralData> people,
-  required Set<String> unverifiedChatIds,
+  required Set<String> verifiedChatIds,
 }) {
   final localizations = context.fuzzzyInkLocalizations;
   final connected = people
@@ -84,7 +84,7 @@ Future<void> showLockWhoSheet(
             for (final chat in connected)
               _PersonChoice(
                 chat: chat,
-                trust: HomePage.trustOf(chat, unverifiedChatIds),
+                trust: HomePage.trustOf(chat, verifiedChatIds),
                 onTap: () {
                   close();
                   context.push(

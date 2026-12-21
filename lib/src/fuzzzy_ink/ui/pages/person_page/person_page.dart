@@ -310,7 +310,7 @@ class _ProvidedPersonPageState extends State<ProvidedPersonPage> {
           );
         }
 
-        final trust = HomePage.trustOf(chat, listState.unverifiedChatIds);
+        final trust = HomePage.trustOf(chat, listState.verifiedChatIds);
         final protection = listState.protectionOf[chat.chatId];
         _latchQuantumOffer(
           listState.quantumCheckOfferIds.contains(chat.chatId),

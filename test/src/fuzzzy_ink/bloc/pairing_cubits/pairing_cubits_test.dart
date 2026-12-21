@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fuzzzy_ink/lib.dart';
@@ -742,8 +744,8 @@ void main() {
     }
 
     blocTest<ChatGeneralDataListCubit, ChatGeneralDataListState>(
-      'marks every connected chat that is not verified, or unreadable; '
-      'never a chat still waiting for its acceptance',
+      'only a chat the core answers "verified" for is checked: an unverified '
+      'or unreadable one is not, nor one still waiting for its acceptance',
       build: build,
       act: (cubit) => cubit.fetchChats(),
       skip: 1,
@@ -751,9 +753,9 @@ void main() {
         isA<ChatGeneralDataListState>()
             .having((s) => s.status, 'status', StateStatus.success)
             .having(
-          (s) => s.unverifiedChatIds,
-          'unverifiedChatIds',
-          {lockedId, '33333333-3333-4333-8333-333333333333'},
+          (s) => s.verifiedChatIds,
+          'verifiedChatIds',
+          {verifiedId},
         ),
       ],
       verify: (_) => verifyNever(() => mockService.isVerified(_chatId)),
@@ -771,9 +773,35 @@ void main() {
       skip: 2,
       expect: () => [
         isA<ChatGeneralDataListState>().having(
-          (s) => s.unverifiedChatIds,
-          'unverifiedChatIds',
-          {'33333333-3333-4333-8333-333333333333'},
+          (s) => s.verifiedChatIds,
+          'verifiedChatIds',
+          {verifiedId, lockedId},
+        ),
+      ],
+    );
+
+    blocTest<ChatGeneralDataListCubit, ChatGeneralDataListState>(
+      'a trust read started on an older list never overwrites a newer one '
+      '(security analysis round 1)',
+      build: build,
+      act: (cubit) async {
+        await cubit.fetchChats();
+        final gate = Completer<CryptoCoreResponse<bool>>();
+        when(() => mockService.isVerified(verifiedId))
+            .thenAnswer((_) => gate.future);
+        final stale = cubit.refreshVerification();
+        when(() => mockService.isVerified(verifiedId))
+            .thenAnswer((_) async => const CryptoCoreSuccess(false));
+        await cubit.refreshVerification();
+        gate.complete(const CryptoCoreSuccess(true));
+        await stale;
+      },
+      skip: 2,
+      expect: () => [
+        isA<ChatGeneralDataListState>().having(
+          (s) => s.verifiedChatIds,
+          'verifiedChatIds',
+          isEmpty,
         ),
       ],
     );

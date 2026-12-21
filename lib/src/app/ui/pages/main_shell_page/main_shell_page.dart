@@ -69,7 +69,7 @@ class MainShellPage extends StatelessWidget {
     showLockWhoSheet(
       context,
       people: people.chatList ?? const [],
-      unverifiedChatIds: people.unverifiedChatIds,
+      verifiedChatIds: people.verifiedChatIds,
     );
   }
 

@@ -5,9 +5,11 @@ class ChatGeneralDataListState {
   final List<ChatGeneralData>? chatList;
   final DefaultFailure? failure;
 
-  /// Connected chats whose safety number is not marked verified (or could
-  /// not be read). Each shows an "unverified" mark until it is verified.
-  final Set<String> unverifiedChatIds;
+  /// Connected chats the core answered "verified" for. Only these show as
+  /// checked: a chat missing from the set (not checked, unreadable, or
+  /// added since the last read) shows as not checked — fail closed
+  /// (security analysis round 1, 2026-12-21).
+  final Set<String> verifiedChatIds;
 
   /// Each connected chat's post-quantum status, by chat id (missing when it
   /// could not be read).
@@ -24,7 +26,7 @@ class ChatGeneralDataListState {
     required this.status,
     this.chatList,
     this.failure,
-    this.unverifiedChatIds = const {},
+    this.verifiedChatIds = const {},
     this.protectionOf = const {},
     this.quantumCheckOfferIds = const {},
     this.actionStatus = StateStatus.initial,
@@ -36,7 +38,7 @@ class ChatGeneralDataListState {
     StateStatus? status,
     List<ChatGeneralData>? chatList,
     DefaultFailure? failure,
-    Set<String>? unverifiedChatIds,
+    Set<String>? verifiedChatIds,
     Map<String, PqStatus>? protectionOf,
     Set<String>? quantumCheckOfferIds,
     StateStatus? actionStatus,
@@ -47,7 +49,7 @@ class ChatGeneralDataListState {
       status: status ?? this.status,
       chatList: chatList ?? this.chatList,
       failure: failure ?? this.failure,
-      unverifiedChatIds: unverifiedChatIds ?? this.unverifiedChatIds,
+      verifiedChatIds: verifiedChatIds ?? this.verifiedChatIds,
       protectionOf: protectionOf ?? this.protectionOf,
       quantumCheckOfferIds: quantumCheckOfferIds ?? this.quantumCheckOfferIds,
       actionStatus: actionStatus ?? this.actionStatus,
@@ -58,6 +60,6 @@ class ChatGeneralDataListState {
 
   @override
   String toString() {
-    return 'ChatGeneralDataListState(status: $status, chatList: $chatList, failure: $failure, unverifiedChatIds: $unverifiedChatIds, actionStatus: $actionStatus, actionType: $actionType, actionFailure: $actionFailure)';
+    return 'ChatGeneralDataListState(status: $status, chatList: $chatList, failure: $failure, verifiedChatIds: $verifiedChatIds, actionStatus: $actionStatus, actionType: $actionType, actionFailure: $actionFailure)';
   }
 }

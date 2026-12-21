@@ -229,7 +229,7 @@ void main() {
         ChatGeneralDataListState(
           status: _loaded,
           chatList: [_mom, _nino, _tamar],
-          unverifiedChatIds: const {'tamar'},
+          verifiedChatIds: const {'nino'},
         ),
       );
       await pumpHome(tester);
@@ -342,9 +342,12 @@ void main() {
     });
   });
 
-  test('trust comes from the setup status and the verified flags', () {
+  test(
+      'trust comes from the setup status and the verified flags; a chat the '
+      'core did not answer "verified" for is not checked (fail closed)', () {
     expect(HomePage.trustOf(_mom, const {}), PersonTrust.waiting);
-    expect(HomePage.trustOf(_nino, const {}), PersonTrust.checked);
-    expect(HomePage.trustOf(_tamar, const {'tamar'}), PersonTrust.notChecked);
+    expect(HomePage.trustOf(_nino, const {'nino'}), PersonTrust.checked);
+    expect(HomePage.trustOf(_tamar, const {'nino'}), PersonTrust.notChecked);
+    expect(HomePage.trustOf(_nino, const {}), PersonTrust.notChecked);
   });
 }
