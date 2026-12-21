@@ -9,11 +9,20 @@ import 'package:fuzzzy_ink/lib.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:path/path.dart' as path;
 
+import '../../../../helpers/kept_results.dart';
+
 // ---------------------------------------------------------------------------
 // Mocks
 // ---------------------------------------------------------------------------
 
 class MockCryptoCoreService extends Mock implements CryptoCoreService {}
+
+class MockMessageDataRepository extends Mock implements MessageDataRepository {}
+
+class MockChatGeneralDataListRepository extends Mock
+    implements ChatGeneralDataListRepository {}
+
+const _receipt = 'receipt-file';
 
 const _chatId = '6f1e9b2c-3d4a-4f5b-8c6d-7e8f9a0b1c2d';
 const _chatName = 'Bob';
@@ -39,6 +48,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late MockCryptoCoreService mockService;
+  late MockMessageDataRepository mockMessages;
   late UserFileStore userFileStore;
   late Directory documents;
   late Directory support;
@@ -56,6 +66,10 @@ void main() {
   setUp(() {
     markedForBackupExclusion.clear();
     mockService = MockCryptoCoreService();
+    stubKeptCore(mockService);
+    mockMessages = MockMessageDataRepository();
+    when(() => mockMessages.addMessage(any(), notifyListeners: true))
+        .thenAnswer((_) async => 77);
     documents = Directory.systemTemp.createTempSync('file_processing_cubit_');
     support = Directory(path.join(documents.path, 'support'))..createSync();
     temporary = Directory(path.join(documents.path, 'tmp'))..createSync();
@@ -99,6 +113,12 @@ void main() {
         cryptoCoreService: mockService,
         userFileStore: userFileStore,
         processingOption: const FileDecryptionOption(),
+        pendingWork: PendingWorkRepository(
+          cryptoCoreService: mockService,
+          messageDataRepository: mockMessages,
+          chatRepository: MockChatGeneralDataListRepository(),
+          userFileStore: userFileStore,
+        ),
       );
 
   FileProcessingHandler completingHandler() => _FakeHandler([
@@ -122,6 +142,7 @@ void main() {
         chatId: any(named: 'chatId'),
         inputPath: any(named: 'inputPath'),
         outputDirectoryPath: any(named: 'outputDirectoryPath'),
+        keptTag: any(named: 'keptTag'),
       ),
     ).thenAnswer((_) async => response);
   }
@@ -236,6 +257,7 @@ void main() {
           chatId: any(named: 'chatId'),
           inputPath: any(named: 'inputPath'),
           outputDirectoryPath: any(named: 'outputDirectoryPath'),
+          keptTag: any(named: 'keptTag'),
         ),
       ).thenAnswer((invocation) async {
         chosen.complete(
@@ -248,6 +270,8 @@ void main() {
           CryptoCoreReceivedFile(
             outputPath: path.join(support.path, 'handoff', 'x', 'report.pdf'),
             keptKey: Uint8List(0),
+            receipt: _receipt,
+            originalName: 'report.pdf',
             handler: FileProcessingHandler(
               progressStream: job.stream,
               pause: () {},
@@ -349,6 +373,7 @@ void main() {
             chatId: any(named: 'chatId'),
             inputPath: any(named: 'inputPath'),
             outputDirectoryPath: any(named: 'outputDirectoryPath'),
+            keptTag: any(named: 'keptTag'),
           ),
         );
       },
@@ -587,6 +612,7 @@ void main() {
           chatId: any(named: 'chatId'),
           inputPath: any(named: 'inputPath'),
           outputDirectoryPath: any(named: 'outputDirectoryPath'),
+          keptTag: any(named: 'keptTag'),
         ),
       ).thenAnswer((_) async {
         plain.writeAsStringSync('plain');
@@ -594,6 +620,8 @@ void main() {
           CryptoCoreReceivedFile(
             outputPath: plain.path,
             keptKey: keptKey,
+            receipt: _receipt,
+            originalName: 'report.pdf',
             handler: FileProcessingHandler(
               progressStream: job.stream,
               pause: () {},
@@ -619,6 +647,7 @@ void main() {
           chatId: any(named: 'chatId'),
           inputPath: any(named: 'inputPath'),
           outputDirectoryPath: any(named: 'outputDirectoryPath'),
+          keptTag: any(named: 'keptTag'),
         ),
       );
       job
@@ -636,6 +665,18 @@ void main() {
         ),
       );
       expect(state.processedFiles.single.keptFileKey, base64Encode(keptKey));
+      // The queue wrote the row itself, from the key the core kept, under
+      // the name the container was about to get, and only then
+      // acknowledged the core's copy.
+      expect(state.processedFiles.single.historyRowId, 77);
+      final row = verifyInOrder([
+        () => mockMessages.addMessage(captureAny(), notifyListeners: true),
+        () => mockService.acknowledge(chatId: _chatId, receipt: _receipt),
+      ]).captured.first.single as MessageData;
+      expect(row.type, MessageType.file);
+      expect(row.isSent, isFalse);
+      expect(row.encryptedMessage, stored('report.pdf.fuzz'));
+      expect(row.keptFileKey, base64Encode(keptKey));
       expect(
         File(path.join(chatFolder(), 'report.pdf.fuzz')).existsSync(),
         isTrue,
@@ -651,14 +692,17 @@ void main() {
       await job.close();
     });
 
-    test('a spent receive (run failed) leaves no kept container behind',
-        () async {
+    test(
+        'a spent receive whose run proves the container damaged leaves no '
+        'kept container behind, and the core drops its key', () async {
       final job = StreamController<FileProcessingProgress>();
       stubDecrypt(
         CryptoCoreSuccess(
           CryptoCoreReceivedFile(
             outputPath: await userFileStore.newHandoffPath('report.pdf'),
             keptKey: Uint8List(1),
+            receipt: _receipt,
+            originalName: 'report.pdf',
             handler: FileProcessingHandler(
               progressStream: job.stream,
               pause: () {},
@@ -684,6 +728,7 @@ void main() {
           chatId: any(named: 'chatId'),
           inputPath: any(named: 'inputPath'),
           outputDirectoryPath: any(named: 'outputDirectoryPath'),
+          keptTag: any(named: 'keptTag'),
         ),
       );
       job.add(
@@ -696,6 +741,11 @@ void main() {
       await finished;
       expect(Directory(chatFolder()).listSync(), isEmpty);
       expect(container.existsSync(), isTrue, reason: "the user's own file");
+      verify(() => mockService.acknowledge(chatId: _chatId, receipt: _receipt))
+          .called(1);
+      verifyNever(
+        () => mockMessages.addMessage(any(), notifyListeners: true),
+      );
 
       await cubit.close();
       await job.close();
@@ -739,13 +789,15 @@ void main() {
     }
 
     blocTest<FileProcessingCubit<FileDecryptionOption>, FileProcessingState>(
-      'a run failure after prepare is cannotOpenAskResend (the message is '
-      'spent) — errorMessage checked before isComplete',
+      'a run that proves the container damaged is cannotOpenAskResend — '
+      'errorMessage checked before isComplete',
       setUp: () => stubDecrypt(
         CryptoCoreSuccess(
           CryptoCoreReceivedFile(
             outputPath: path.join(support.path, 'handoff', 'x', 'report.pdf'),
             keptKey: Uint8List(0),
+            receipt: _receipt,
+            originalName: 'report.pdf',
             handler: _FakeHandler([
               FileProcessingProgress(progress: 0.5),
               FileProcessingProgress.completedWithFailure(
@@ -772,18 +824,94 @@ void main() {
       ),
     );
 
+    // From the moment its key is spent a container is never thrown away
+    // unless the run proves it damaged (security analysis round 1).
+    for (final (name, events, status) in [
+      (
+        'stopped',
+        [
+          FileProcessingProgress(progress: 0.25),
+          FileProcessingProgress.cancelled(),
+        ],
+        FileProcessingStatus.canceled,
+      ),
+      (
+        'failed for a reason that says nothing about the file (io)',
+        [
+          FileProcessingProgress(progress: 0.5),
+          FileProcessingProgress.completedWithFailure(
+            message: CryptoCoreFailureType.io.name,
+            currentProgress: 0.5,
+          ),
+        ],
+        FileProcessingStatus.failed,
+      ),
+      (
+        'failed because the store locked',
+        [
+          FileProcessingProgress.completedWithFailure(
+            message: CryptoCoreFailureType.storeLocked.name,
+            currentProgress: 0,
+          ),
+        ],
+        FileProcessingStatus.failed,
+      ),
+    ]) {
+      blocTest<FileProcessingCubit<FileDecryptionOption>, FileProcessingState>(
+        'a spent receive that is $name keeps its container and key, with its '
+        'row: it opens from history',
+        setUp: () => stubDecrypt(
+          CryptoCoreSuccess(
+            CryptoCoreReceivedFile(
+              outputPath: path.join(support.path, 'handoff', 'x', 'report.pdf'),
+              keptKey: Uint8List.fromList([9, 9]),
+              receipt: _receipt,
+              originalName: 'report.pdf',
+              handler: _FakeHandler(events).handler,
+            ),
+          ),
+        ),
+        build: buildDecrypt,
+        act: (cubit) => cubit.addFilesToProcess(
+          chatId: _chatId,
+          chatName: _chatName,
+          filePaths: [container.path],
+        ),
+        wait: settleReceive,
+        verify: (cubit) {
+          expect(
+            cubit.state,
+            processedAs(
+              status,
+              outputFilePath: stored('report.pdf.fuzz'),
+              failure: FileProcessingFailureType.keptInHistory,
+            ),
+          );
+          final done = cubit.state.processedFiles.single;
+          expect(done.keptFileKey, base64Encode([9, 9]));
+          expect(done.historyRowId, 77);
+          expect(
+            File(path.join(chatFolder(), 'report.pdf.fuzz')).existsSync(),
+            isTrue,
+          );
+          verifyInOrder([
+            () => mockMessages.addMessage(any(), notifyListeners: true),
+            () => mockService.acknowledge(chatId: _chatId, receipt: _receipt),
+          ]);
+        },
+      );
+    }
+
     blocTest<FileProcessingCubit<FileDecryptionOption>, FileProcessingState>(
-      'a cancelled receive stays canceled but carries the cancelled hint (the '
-      'message is spent)',
+      'a spent receive whose first run cannot even start is kept the same way',
       setUp: () => stubDecrypt(
         CryptoCoreSuccess(
           CryptoCoreReceivedFile(
-            outputPath: path.join(support.path, 'handoff', 'x', 'report.pdf'),
-            keptKey: Uint8List(0),
-            handler: _FakeHandler([
-              FileProcessingProgress(progress: 0.25),
-              FileProcessingProgress.cancelled(),
-            ]).handler,
+            outputPath: null,
+            handler: null,
+            keptKey: Uint8List.fromList([9, 9]),
+            receipt: _receipt,
+            originalName: 'report.pdf',
           ),
         ),
       ),
@@ -794,13 +922,66 @@ void main() {
         filePaths: [container.path],
       ),
       wait: settleReceive,
-      verify: (cubit) => expect(
-        cubit.state,
-        processedAs(
-          FileProcessingStatus.canceled,
-          failure: FileProcessingFailureType.cancelled,
-        ),
+      verify: (cubit) {
+        expect(
+          cubit.state,
+          processedAs(
+            FileProcessingStatus.failed,
+            outputFilePath: stored('report.pdf.fuzz'),
+            failure: FileProcessingFailureType.keptInHistory,
+          ),
+        );
+        verify(
+          () => mockService.acknowledge(chatId: _chatId, receipt: _receipt),
+        ).called(1);
+      },
+    );
+
+    blocTest<FileProcessingCubit<FileDecryptionOption>, FileProcessingState>(
+      'a row that cannot be written leaves the container where the core '
+      'knows it and acknowledges nothing: the next unlock writes the row',
+      setUp: () {
+        when(() => mockMessages.addMessage(any(), notifyListeners: true))
+            .thenThrow(StateError('database is full'));
+        stubDecrypt(
+          CryptoCoreSuccess(
+            CryptoCoreReceivedFile(
+              outputPath: path.join(support.path, 'handoff', 'x', 'report.pdf'),
+              keptKey: Uint8List.fromList([9, 9]),
+              receipt: _receipt,
+              originalName: 'report.pdf',
+              handler: completingHandler(),
+            ),
+          ),
+        );
+      },
+      build: buildDecrypt,
+      act: (cubit) => cubit.addFilesToProcess(
+        chatId: _chatId,
+        chatName: _chatName,
+        filePaths: [container.path],
       ),
+      wait: settleReceive,
+      verify: (cubit) {
+        expect(
+          cubit.state,
+          processedAs(
+            FileProcessingStatus.completed,
+            outputFilePath: stored('anything.fuzz'),
+          ),
+        );
+        expect(cubit.state.processedFiles.single.historyRowId, isNull);
+        expect(
+          File(path.join(chatFolder(), 'anything.fuzz')).existsSync(),
+          isTrue,
+        );
+        verifyNever(
+          () => mockService.acknowledge(
+            chatId: any(named: 'chatId'),
+            receipt: any(named: 'receipt'),
+          ),
+        );
+      },
     );
 
     blocTest<FileProcessingCubit<FileDecryptionOption>, FileProcessingState>(
@@ -826,6 +1007,7 @@ void main() {
             chatId: any(named: 'chatId'),
             inputPath: any(named: 'inputPath'),
             outputDirectoryPath: any(named: 'outputDirectoryPath'),
+            keptTag: any(named: 'keptTag'),
           ),
         );
         expect(

@@ -53,6 +53,7 @@ class GlobalBlocProviders extends StatelessWidget {
             processingOption: const FileDecryptionOption(),
             cryptoCoreService: sl.get<CryptoCoreService>(),
             userFileStore: sl.get<UserFileStore>(),
+            pendingWork: sl.get<PendingWorkRepository>(),
           ),
         ),
         BlocProvider<ChatFileInjectorCubit>(

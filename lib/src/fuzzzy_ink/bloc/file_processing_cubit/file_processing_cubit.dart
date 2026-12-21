@@ -17,10 +17,16 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
   final UserFileStore userFileStore;
   final ActualProcessingOption processingOption;
 
+  /// The receive queue's way to the core: a container's key is spent and
+  /// its sealed key kept in one step, and the row is written before the
+  /// core's copy is acknowledged. Required for [FileDecryptionOption].
+  final PendingWorkRepository? pendingWork;
+
   FileProcessingCubit({
     required this.cryptoCoreService,
     required this.userFileStore,
     required this.processingOption,
+    this.pendingWork,
   }) : super(const FileProcessingState());
 
   StreamSubscription<FileProcessingProgress>? _progressSubscription;
@@ -31,9 +37,9 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
   double? _pendingProgress;
 
   /// Two size samples this far apart must agree before a container is
-  /// received: `decryptFileForChat` consumes the container's key message, so
-  /// a file that is still being written (a download, a cloud sync) would be
-  /// spent for good.
+  /// received: receiving consumes the container's key message, so a file
+  /// that is still being written (a download, a cloud sync) would be kept
+  /// cut off, and never open.
   static const inputStabilityProbeDuration = Duration(milliseconds: 500);
 
   void markProcessedFilesAsReadAndClear({
@@ -114,14 +120,20 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
 
   /// A send streams the picked file into `<name>.fuzz` in the chat's sealed
   /// folder. A receive first copies the container into that folder — the
-  /// copy is what the app keeps — then unfuzzes it once into a hand-off
-  /// folder to prove every chunk opens, and wipes that plain copy at once:
-  /// the row keeps the container and its sealed key (`PROTOCOL.md` §9.6),
-  /// and "Open" unfuzzes it again when asked.
+  /// copy is what the app keeps — then the core spends its key message and
+  /// keeps the sealed file key in one step (`PROTOCOL.md` §10.3a), and the
+  /// container is unfuzzed once into a hand-off folder to prove every chunk
+  /// opens. That plain copy is wiped at once: the row keeps the container
+  /// and its sealed key (§9.6), and "Open" unfuzzes it again when asked.
+  ///
+  /// From the moment the key is spent the container is never thrown away
+  /// unless the run proves it damaged: stopped, failed for any other
+  /// reason, or not even started, it gets its row and opens from history.
   Future<void> _processFile({
     required FileProcessingData fileData,
   }) async {
     String? keptContainerPath;
+    _Job? spentJob;
     try {
       final chatFolderPath = await userFileStore.chatFolder(
         chatName: fileData.chatName,
@@ -148,8 +160,12 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
           return;
         }
         handler = (res as CryptoCoreSuccess<FileProcessingHandler>).data;
-        job = (keptPath: outputPath, plainPath: null, keptFileKey: null);
+        job = (keptPath: outputPath, plainPath: null, received: null);
       } else if (processingOption is FileDecryptionOption) {
+        final pendingWork = this.pendingWork;
+        if (pendingWork == null) {
+          throw StateError('The receive queue needs a PendingWorkRepository');
+        }
         if (!await _isInputStable(fileData.inputFilePath)) {
           await _failFile(
             fileData: fileData,
@@ -168,25 +184,31 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
         );
         await File(fileData.inputFilePath).copy(keptContainerPath);
 
-        final res = await cryptoCoreService.decryptFileForChat(
+        final res = await pendingWork.receiveFile(
           chatId: fileData.chatId,
-          inputPath: keptContainerPath,
+          containerPath: keptContainerPath,
           outputDirectoryPath: await userFileStore.newHandoffFolder(),
-          keptTag: userFileStore.storedPathOf(keptContainerPath),
         );
         if (res is CryptoCoreFailure<CryptoCoreReceivedFile>) {
+          // Refused: nothing was spent, so nothing is kept.
           await _deleteKeptContainer(keptContainerPath);
           await _failFile(fileData: fileData, type: _failureTypeOf(res.type));
           return;
         }
         final received =
             (res as CryptoCoreSuccess<CryptoCoreReceivedFile>).data;
-        handler = received.handler!;
         job = (
           keptPath: keptContainerPath,
           plainPath: received.outputPath,
-          keptFileKey: base64Encode(received.keptKey),
+          received: received,
         );
+        spentJob = job;
+        final receivedHandler = received.handler;
+        if (receivedHandler == null) {
+          await _keepUnopened(fileData: fileData, job: job);
+          return;
+        }
+        handler = receivedHandler;
       } else {
         throw UnimplementedError(
           'Unsupported FileProcessingOption: ${processingOption.runtimeType}',
@@ -203,6 +225,10 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
     } catch (error) {
       logger.i('FILE PROCESSING: file processing failed: $error');
 
+      if (spentJob != null) {
+        await _keepUnopened(fileData: fileData, job: spentJob);
+        return;
+      }
       if (keptContainerPath != null) {
         await _deleteKeptContainer(keptContainerPath);
       }
@@ -211,6 +237,43 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
         type: FileProcessingFailureType.unknown,
       );
     }
+  }
+
+  /// A received container whose key is spent but which did not finish
+  /// opening (stopped, a failed run that proves nothing about the file, a
+  /// run that never started): the container and its sealed key are kept and
+  /// its row is written, so it opens from the person's history. Nothing is
+  /// lost and nothing has to be sent again.
+  Future<void> _keepUnopened({
+    required FileProcessingData fileData,
+    required _Job job,
+    FileProcessingStatus status = FileProcessingStatus.failed,
+    double? progress,
+  }) async {
+    final received = job.received!;
+    final plainPath = job.plainPath;
+    if (plainPath != null) await userFileStore.wipe(plainPath);
+    final row = await pendingWork!.saveReceivedFile(
+      chatId: fileData.chatId,
+      receipt: received.receipt,
+      keptKey: received.keptKey,
+      containerPath: job.keptPath,
+      innerName: received.originalName,
+    );
+    await userFileStore.discardPickedCopy(fileData.inputFilePath);
+    _markFileAsFinished(
+      fileData: fileData,
+      status: status,
+      outputFilePath:
+          row?.encryptedMessage ?? userFileStore.storedPathOf(job.keptPath),
+      keptFileKey: base64Encode(received.keptKey),
+      historyRowId: row?.id,
+      progress: progress,
+      failure: FileProcessingFailure(
+        type: FileProcessingFailureType.keptInHistory,
+      ),
+    );
+    _goToNextFileProcessing();
   }
 
   Future<bool> _isInputStable(String inputFilePath) async {
@@ -227,14 +290,23 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
   }) async {
     if (event.isCancelled) {
       _resetThrottle();
-      await _dropJobFiles(job);
+      if (job.received != null) {
+        // Stopped after its key was spent: kept, opened from history.
+        await _keepUnopened(
+          fileData: fileData,
+          job: job,
+          status: FileProcessingStatus.canceled,
+          progress: event.progress,
+        );
+        logger.i('FILE PROCESSING: Marked as isCancelled $state');
+        return;
+      }
       await userFileStore.discardPickedCopy(fileData.inputFilePath);
       _markFileAsFinished(
         fileData: fileData,
         status: FileProcessingStatus.canceled,
         outputFilePath: null,
         progress: event.progress,
-        failure: _cancelFailure(),
       );
       _goToNextFileProcessing();
       logger.i('FILE PROCESSING: Marked as isCancelled $state');
@@ -245,10 +317,37 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
     if (event.errorMessage != null) {
       _resetThrottle();
       logger.i('FILE PROCESSING: run failed: ${event.errorMessage}');
-      await _dropJobFiles(job);
+      final received = job.received;
+      if (received == null) {
+        await _failFile(
+          fileData: fileData,
+          type: FileProcessingFailureType.unknown,
+          progress: event.progress,
+        );
+        return;
+      }
+      if (event.errorMessage != CryptoCoreFailureType.corrupt.name) {
+        // The disk filled up, the output could not be written, the store
+        // locked: nothing says the file is bad, so it is kept.
+        await _keepUnopened(
+          fileData: fileData,
+          job: job,
+          progress: event.progress,
+        );
+        return;
+      }
+      // A chunk did not open: the container is damaged and can never open,
+      // so it goes, and the core's copy of its key with it.
+      final plainPath = job.plainPath;
+      if (plainPath != null) await userFileStore.wipe(plainPath);
+      await pendingWork!.dropReceivedFile(
+        chatId: fileData.chatId,
+        receipt: received.receipt,
+        containerPath: job.keptPath,
+      );
       await _failFile(
         fileData: fileData,
-        type: _runFailureType(),
+        type: FileProcessingFailureType.cannotOpenAskResend,
         progress: event.progress,
       );
       return;
@@ -266,8 +365,10 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
     );
   }
 
-  /// The plain proof copy of a receive is wiped before the row is written;
-  /// the row keeps the sealed file only.
+  /// The plain proof copy of a receive is wiped, then its row is written
+  /// (the kept container named after the name its sender sealed inside it)
+  /// and the core's copy of its key acknowledged, all before the file is
+  /// reported finished. A sent file's row is written by the injector.
   Future<void> _finishFile({
     required FileProcessingData fileData,
     required _Job job,
@@ -278,54 +379,36 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
       newProgress: 1,
     );
 
-    final plainPath = job.plainPath;
-    var keptPath = job.keptPath;
-    if (plainPath != null) {
-      keptPath = await _nameKeptByInnerName(keptPath, plainPath);
-      await userFileStore.wipe(plainPath);
+    final received = job.received;
+    var storedPath = userFileStore.storedPathOf(job.keptPath);
+    int? historyRowId;
+    if (received != null) {
+      final plainPath = job.plainPath;
+      if (plainPath != null) await userFileStore.wipe(plainPath);
+      final row = await pendingWork!.saveReceivedFile(
+        chatId: fileData.chatId,
+        receipt: received.receipt,
+        keptKey: received.keptKey,
+        containerPath: job.keptPath,
+        innerName: received.originalName,
+      );
+      // A row that could not be written now comes with the next unlock;
+      // the file is open all the same.
+      storedPath = row?.encryptedMessage ?? storedPath;
+      historyRowId = row?.id;
     }
     await userFileStore.discardPickedCopy(fileData.inputFilePath);
 
     _markFileAsFinished(
       fileData: fileData,
       status: FileProcessingStatus.completed,
-      outputFilePath: userFileStore.storedPathOf(keptPath),
-      keptFileKey: job.keptFileKey,
+      outputFilePath: storedPath,
+      keptFileKey: received == null ? null : base64Encode(received.keptKey),
+      historyRowId: historyRowId,
       progress: 1,
     );
     _goToNextFileProcessing();
     logger.i('FILE PROCESSING: Marked as isComplete $state');
-  }
-
-  /// A kept received container is named after the name its sender sealed
-  /// inside it — checked and made safe by the core, the name the opened
-  /// copy got — not after its outside file name, which anyone on the way
-  /// could have changed (`notes.txt.fuzz` renamed `notes.bat.fuzz`).
-  /// Security review 2026-10-26. A rename that fails keeps the old name.
-  Future<String> _nameKeptByInnerName(String keptPath, String plainPath) async {
-    final desired = path.join(
-      path.dirname(keptPath),
-      '${path.basename(plainPath)}.$fuzzedFileIdentificator',
-    );
-    if (path.equals(desired, keptPath)) return keptPath;
-    try {
-      final target = await UserFileNames.uniqueOutputPath(desired);
-      return (await File(keptPath).rename(target)).path;
-    } on FileSystemException catch (error) {
-      logger.w('FILE PROCESSING: kept container keeps its name: $error');
-      return keptPath;
-    }
-  }
-
-  /// A failed or cancelled run: the core already removed its `.part`; the
-  /// hand-off folder goes, and so does a received container — its message is
-  /// spent, so it can never be opened.
-  Future<void> _dropJobFiles(_Job job) async {
-    final plainPath = job.plainPath;
-    if (plainPath != null) {
-      await userFileStore.wipe(plainPath);
-      await _deleteKeptContainer(job.keptPath);
-    }
   }
 
   Future<void> _deleteKeptContainer(String keptContainerPath) async {
@@ -335,23 +418,6 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
     } catch (error) {
       logger.w('FILE PROCESSING: could not delete $keptContainerPath: $error');
     }
-  }
-
-  /// A run that fails after `decryptFileForChat` succeeded has already spent
-  /// the container's key message: the file cannot be opened on this device
-  /// again, the sender has to send it again. A failed send spends nothing.
-  FileProcessingFailureType _runFailureType() {
-    return processingOption is FileDecryptionOption
-        ? FileProcessingFailureType.cannotOpenAskResend
-        : FileProcessingFailureType.unknown;
-  }
-
-  /// Same for a cancelled receive — the row keeps its `canceled` status and
-  /// carries the hint that the container is spent. A cancelled send has none.
-  FileProcessingFailure? _cancelFailure() {
-    return processingOption is FileDecryptionOption
-        ? FileProcessingFailure(type: FileProcessingFailureType.cancelled)
-        : null;
   }
 
   Future<void> _failFile({
@@ -425,6 +491,7 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
     required FileProcessingStatus status,
     required String? outputFilePath,
     String? keptFileKey,
+    int? historyRowId,
     double? progress,
     FileProcessingFailure? failure,
   }) {
@@ -432,6 +499,7 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
       status: status,
       outputFilePath: outputFilePath,
       keptFileKey: keptFileKey,
+      historyRowId: historyRowId,
       progress: progress ?? fileData.progress,
       isProcessed: true,
       failure: failure,
@@ -532,5 +600,10 @@ Future<String> _fuzzedOutputPath({
 
 /// What a running job leaves: the sealed file the row will keep (the sent
 /// container, or the received one), and for a receive the plain proof copy
-/// in its hand-off folder and the container's sealed key.
-typedef _Job = ({String keptPath, String? plainPath, String? keptFileKey});
+/// in its hand-off folder and what the core answered when it spent the
+/// container's key (its sealed key, its receipt, the sender's file name).
+typedef _Job = ({
+  String keptPath,
+  String? plainPath,
+  CryptoCoreReceivedFile? received,
+});

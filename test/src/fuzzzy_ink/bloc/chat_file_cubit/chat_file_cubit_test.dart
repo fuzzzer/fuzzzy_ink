@@ -61,10 +61,11 @@ Future<MessageData> _receive(_Device a, _Device b, Uint8List plaintext) async {
       chatId: _chatId,
       inputPath: kept.path,
       outputDirectoryPath: await b.files.newHandoffFolder(),
+      keptTag: 'kept/container.fuzz',
     ),
   );
-  await received.handler.progressStream.drain<void>();
-  await b.files.wipe(received.outputPath);
+  await received.handler!.progressStream.drain<void>();
+  await b.files.wipe(received.outputPath!);
 
   return MessageData(
     id: 1,

@@ -44,6 +44,17 @@ class ChatFileInjectorCubit extends Cubit<ChatFileInjectorState> {
         continue;
       }
 
+      // A received file's row is written by the receive queue itself,
+      // before the core's copy of its key is acknowledged
+      // ([PendingWorkRepository.saveReceivedFile]); only sent files get
+      // their row here.
+      if (!filesAreEncrypted) {
+        if (file.status != FileProcessingStatus.completed) {
+          failedToAddProcessedFiles.add(file);
+        }
+        continue;
+      }
+
       if (file.status == FileProcessingStatus.completed) {
         final message = MessageData(
           id: 0,

@@ -14,6 +14,10 @@ class FileProcessingData {
   /// A completed receive: the kept container's file key, sealed under the
   /// chat's history key, base64 (`PROTOCOL.md` §9.6).
   final String? keptFileKey;
+
+  /// A receive whose history row the queue already wrote (`null` when it
+  /// could not yet: the next unlock writes it).
+  final int? historyRowId;
   final FileProcessingStatus status;
   final double progress; // value between 0 and 1
   // set with FileProcessingStatus.failed, and on a canceled receive
@@ -27,6 +31,7 @@ class FileProcessingData {
     this.isProcessed = false,
     this.outputFilePath,
     this.keptFileKey,
+    this.historyRowId,
     this.status = FileProcessingStatus.pending,
     this.progress = 0.0,
     this.failure,
@@ -40,6 +45,7 @@ class FileProcessingData {
     String? inputFilePath,
     String? outputFilePath,
     String? keptFileKey,
+    int? historyRowId,
     FileProcessingStatus? status,
     double? progress,
     FileProcessingFailure? failure,
@@ -52,6 +58,7 @@ class FileProcessingData {
         inputFilePath: inputFilePath ?? this.inputFilePath,
         outputFilePath: outputFilePath ?? this.outputFilePath,
         keptFileKey: keptFileKey ?? this.keptFileKey,
+        historyRowId: historyRowId ?? this.historyRowId,
         status: status ?? this.status,
         progress: progress ?? this.progress,
         failure: failure ?? this.failure,

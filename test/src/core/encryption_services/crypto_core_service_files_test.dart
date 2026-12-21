@@ -293,16 +293,17 @@ void main() {
           chatId: _chatId,
           inputPath: sealedPath,
           outputDirectoryPath: inbox.path,
+          keptTag: 'kept/container.fuzz',
         ),
       );
       expect(received.outputPath, path.join(inbox.path, 'report.pdf'));
-      final events = await received.handler.progressStream.toList();
+      final events = await received.handler!.progressStream.toList();
       expect(events.length, greaterThanOrEqualTo(3));
       _expectWellFormed(events);
       expect(events.last.isComplete, isTrue);
       expect(events.last.errorMessage, isNull);
-      expect(File(received.outputPath).readAsBytesSync(), _plaintext());
-      expect(File('${received.outputPath}.part').existsSync(), isFalse);
+      expect(File(received.outputPath!).readAsBytesSync(), _plaintext());
+      expect(File('${received.outputPath!}.part').existsSync(), isFalse);
 
       // The key message is spent: a second receive is a replay.
       expect(
@@ -311,6 +312,7 @@ void main() {
             chatId: _chatId,
             inputPath: sealedPath,
             outputDirectoryPath: inbox.path,
+            keptTag: 'kept/container.fuzz',
           ),
         ),
         CryptoCoreFailureType.replay,
@@ -328,9 +330,10 @@ void main() {
           chatId: _chatId,
           inputPath: sealedPath,
           outputDirectoryPath: inbox.path,
+          keptTag: 'kept/container.fuzz',
         ),
       );
-      await received.handler.progressStream.toList();
+      await received.handler!.progressStream.toList();
       expect(received.keptKey.sublist(0, 6), [0x46, 0x55, 0x5A, 0x5A, 1, 0x20]);
 
       for (final name in ['again.pdf', 'once more.pdf']) {
@@ -395,14 +398,15 @@ void main() {
           chatId: _chatId,
           inputPath: sealedPath,
           outputDirectoryPath: inbox.path,
+          keptTag: 'kept/container.fuzz',
         ),
       );
       expect(received.outputPath, path.join(inbox.path, 'report (2).pdf'));
-      final events = await received.handler.progressStream.toList();
+      final events = await received.handler!.progressStream.toList();
       expect(events.last.isComplete, isTrue);
       expect(events.last.errorMessage, isNull);
 
-      expect(File(received.outputPath).readAsBytesSync(), _plaintext());
+      expect(File(received.outputPath!).readAsBytesSync(), _plaintext());
       expect(mine.readAsStringSync(), 'my own report');
       expect(stalePart.readAsStringSync(), 'stale');
     });
@@ -423,6 +427,7 @@ void main() {
             chatId: _chatId,
             inputPath: sealedPath,
             outputDirectoryPath: inbox.path,
+            keptTag: 'kept/container.fuzz',
           ),
         ),
         CryptoCoreFailureType.corrupt,
@@ -439,9 +444,10 @@ void main() {
           chatId: _chatId,
           inputPath: sealedPath,
           outputDirectoryPath: inbox.path,
+          keptTag: 'kept/container.fuzz',
         ),
       );
-      final events = await received.handler.progressStream.toList();
+      final events = await received.handler!.progressStream.toList();
       expect(events.last.errorMessage, 'corrupt');
       expect(events.last.isComplete, isTrue);
       _expectNoOutput(outputPath);
@@ -453,6 +459,7 @@ void main() {
             chatId: _chatId,
             inputPath: sealedPath,
             outputDirectoryPath: inbox.path,
+            keptTag: 'kept/container.fuzz',
           ),
         ),
         CryptoCoreFailureType.replay,
@@ -472,6 +479,7 @@ void main() {
             chatId: otherChat,
             inputPath: sealedPath,
             outputDirectoryPath: inbox.path,
+            keptTag: 'kept/container.fuzz',
           ),
         ),
         CryptoCoreFailureType.unknownChat,
@@ -485,6 +493,7 @@ void main() {
             chatId: _chatId,
             inputPath: sealedPath,
             outputDirectoryPath: inbox.path,
+            keptTag: 'kept/container.fuzz',
           ),
         ),
         CryptoCoreFailureType.storeLocked,

@@ -1,10 +1,12 @@
 import 'package:fuzzzy_ink/lib.dart';
 
 /// Why a file job ended in [FileProcessingStatus.failed]. The chat-receive
-/// prepare step consumes the container's key message, so a failure *after*
-/// it ([cannotOpenAskResend]) — or a cancel after it ([cancelled], the row
-/// stays [FileProcessingStatus.canceled]) — is terminal for that container:
-/// the sender has to send it again; the other cases leave nothing consumed.
+/// prepare step consumes the container's key message and keeps its sealed
+/// key. A run that then proves the container damaged ([cannotOpenAskResend])
+/// is terminal: the sender has to send it again. A run that is stopped or
+/// fails for any other reason ([keptInHistory]) keeps the container and its
+/// key: it opens from the person's history. The other cases leave nothing
+/// consumed.
 enum FileProcessingFailureType {
   wrongPassword,
   alreadyUnfuzzed,
@@ -14,6 +16,10 @@ enum FileProcessingFailureType {
   stillArriving,
   cannotOpenAskResend,
   cancelled,
+
+  /// A received file that did not finish opening but is kept with its
+  /// sealed key, in the person's history.
+  keptInHistory,
 
   /// Made by a newer Fuzzzy Ink.
   newerApp,
@@ -40,6 +46,8 @@ enum FileProcessingFailureType {
       FileProcessingFailureType.cannotOpenAskResend =>
         localizations.fileCannotBeOpenedAskToResend,
       FileProcessingFailureType.cancelled => localizations.fileCancelled,
+      FileProcessingFailureType.keptInHistory =>
+        localizations.fileKeptInHistory,
       FileProcessingFailureType.newerApp => localizations.openErrorNewerTitle,
       FileProcessingFailureType.unprotected => localizations.fileUnprotected,
       FileProcessingFailureType.unknown =>
