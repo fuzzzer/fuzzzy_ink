@@ -246,10 +246,12 @@ class ChatAuthRepository {
 
   /// A new recovery key, once [password] is right. [sealVault] — given when
   /// the vault has its own password — seals that vault to the new key's lock
-  /// and answers the copy; if it fails, nothing changes and the old key keeps
-  /// working. Otherwise the old recovery key (its wrap, lock and vault copy)
-  /// stops working here, before the new one is shown: the new blobs are kept
-  /// only when the user confirms saving it ([saveRecovery]).
+  /// and answers the copy; if it fails, nothing changes. Nothing is written
+  /// here: the old recovery key keeps working until the user confirms saving
+  /// the new one ([saveRecovery], which replaces it) or skips it
+  /// ([dropRecovery]). A page closed in between (a lock during the system
+  /// save dialog) leaves the old key, never none (security analysis round
+  /// 1, 2026-12-21).
   Future<CryptoCoreResponse<PendingRecoveryKey>> newRecoveryKey(
     String password, {
     Future<CryptoCoreResponse<Uint8List>> Function(Uint8List recoveryLock)?
@@ -277,10 +279,6 @@ class ChatAuthRepository {
       }
       vaultRecovery = (sealRes as CryptoCoreSuccess<Uint8List>).data;
     }
-    final dropRes = await _guard(_localDataSource.deleteRecovery);
-    if (dropRes is CryptoCoreFailure<void>) {
-      return CryptoCoreFailure(dropRes.type);
-    }
     return CryptoCoreSuccess(
       PendingRecoveryKey(
         recoveryKey: created.recoveryKey,
@@ -292,7 +290,8 @@ class ChatAuthRepository {
   }
 
   /// Keeps a recovery key the user saved: its wrap, its lock and, for a
-  /// vault with its own password, the vault's copy.
+  /// vault with its own password, the vault's copy. It replaces any key kept
+  /// so far, written beside it first, so a crash leaves one of the two.
   Future<CryptoCoreResponse<void>> saveRecovery(PendingRecoveryKey pending) =>
       _guard(
         () => _localDataSource.writeRecovery(

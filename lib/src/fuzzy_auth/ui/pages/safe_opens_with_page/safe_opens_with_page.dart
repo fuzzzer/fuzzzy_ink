@@ -137,7 +137,7 @@ class _SafeOpensWithPageState extends State<SafeOpensWithPage> {
   }
 
   void _skipRecoveryKey() {
-    unawaited(context.read<VaultAuthCubit>().refreshRecovery());
+    unawaited(context.read<VaultAuthCubit>().skipRecoveryKey());
     setState(() => _pending = null);
     leaveAccessPage(context);
   }

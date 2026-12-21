@@ -192,8 +192,9 @@ class FuzzyUserAuthPreferencesCubit
 
   /// A new recovery key, once [currentPassword] is right. A vault with its
   /// own password needs [vaultPassword] too, so the new key opens it as well
-  /// — the master password alone never reaches that vault. The old key stops
-  /// working now; the new one counts only once it is confirmed saved.
+  /// — the master password alone never reaches that vault. The old key keeps
+  /// working until the new one is confirmed saved (it then replaces it) or
+  /// skipped (security analysis round 1, 2026-12-21).
   Future<void> newRecoveryKey(
     String currentPassword, {
     String? vaultPassword,
@@ -259,7 +260,6 @@ class FuzzyUserAuthPreferencesCubit
       state.copyWith(
         activationStatus: StateStatus.success,
         lastAction: action,
-        hasRecoveryKey: false,
         pendingRecovery:
             (createRes as CryptoCoreSuccess<PendingRecoveryKey>).data,
       ),
@@ -310,8 +310,15 @@ class FuzzyUserAuthPreferencesCubit
     );
   }
 
-  /// After the warning: no recovery key is kept for this device.
-  void skipRecoveryKey() {
+  /// After the warning: no recovery key is kept for this device — the one
+  /// kept so far ends here, the new one is never saved.
+  Future<void> skipRecoveryKey() async {
+    const action = AuthPreferencesAction.skipRecoveryKey;
+    final dropRes = await _chatAuthRepository.dropRecovery();
+    if (dropRes is CryptoCoreFailure<void>) {
+      _emitFailed(action, _messageOf(dropRes.type));
+      return;
+    }
     emit(
       state.copyWith(
         activationStatus: StateStatus.success,

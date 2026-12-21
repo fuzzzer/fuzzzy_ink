@@ -613,9 +613,12 @@ void main() {
       ) as CryptoCoreSuccess<PendingRecoveryKey>)
           .data;
       expect(pending.vaultRecovery, isNotNull);
-      expect(await repository.hasRecoveryKey(), isFalse, reason: 'old is out');
-      expect(await storedCopy(), isNull);
+      // Nothing is written until the new key is confirmed saved: the old
+      // key still works (security analysis round 1).
+      expect(await repository.hasRecoveryKey(), isTrue);
+      expect(await storedCopy(), oldCopy);
       await chatAuthRepository.saveRecovery(pending);
+      expect(await storedCopy(), isNot(oldCopy), reason: 'replaced');
 
       expect(
         _failureOf(

@@ -444,9 +444,10 @@ void main() {
     });
 
     test(
-        'switching to an own password moves the vault to the new key, ends '
-        'the old recovery key, locks the vault and hands back the new one '
-        '(security review 2026-10-26)', () async {
+        'switching to an own password moves the vault to the new key, locks '
+        'the vault and hands back the new recovery key, which replaces the '
+        'old one only when kept (security review 2026-10-26, security '
+        'analysis round 1)', () async {
       final previous = MockVaultKey();
       final next = MockVaultKey();
       for (final k in [previous, next]) {
@@ -511,7 +512,9 @@ void main() {
       verify(previous.close).called(1);
       verify(next.close).called(1);
       verify(() => mockCryptoRepo.dropRecoveryCopy()).called(1);
-      verify(() => mockCryptoRepo.endRecoveryKey()).called(1);
+      // The old recovery key stays until the new one is kept or skipped
+      // (security analysis round 1): keeping replaces it.
+      verifyNever(() => mockCryptoRepo.endRecoveryKey());
       verify(() => mockBiometricRepo.disable(BiometricScope.vault)).called(1);
       verifyNever(() => mockVaultRepo.saveMetadata(any()));
 
@@ -520,6 +523,11 @@ void main() {
           .thenAnswer((_) async => const VaultSuccess(null));
       expect(await cubit.keepRecoveryKey(pending), isNull);
       expect(cubit.state.recoverable, isTrue);
+      verifyNever(() => mockCryptoRepo.endRecoveryKey());
+
+      // Skipping instead ends the old key too.
+      expect(await cubit.skipRecoveryKey(), isNull);
+      verify(() => mockCryptoRepo.endRecoveryKey()).called(1);
       await cubit.close();
     });
 

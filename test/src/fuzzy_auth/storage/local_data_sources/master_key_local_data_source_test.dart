@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -116,5 +118,90 @@ void main() {
       ),
     ).thenAnswer((_) async => true);
     expect(await dataSource.hasLegacyKey(), isTrue);
+  });
+
+  group(
+      'a new recovery key is written beside the old one first (security '
+      'analysis round 1, 2026-12-21)', () {
+    late MasterKeyLocalDataSource real;
+    const storage = FlutterSecureStorage();
+    final password = Uint8List.fromList([1]);
+    final store = Uint8List.fromList([2]);
+    final oldWrap = Uint8List.fromList([3]);
+    final oldLock = Uint8List.fromList([4]);
+    final newWrap = Uint8List.fromList([5]);
+    final newLock = Uint8List.fromList([6]);
+    final newVault = Uint8List.fromList([7]);
+
+    String b64(Uint8List bytes) => base64Encode(bytes);
+
+    setUp(() async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      FlutterSecureStorage.setMockInitialValues({
+        MasterKeyLocalDataSource.passwordWrapKey: b64(password),
+        MasterKeyLocalDataSource.storeWrapKey: b64(store),
+        MasterKeyLocalDataSource.recoveryWrapKey: b64(oldWrap),
+        MasterKeyLocalDataSource.recoveryLockKey: b64(oldLock),
+      });
+      real = MasterKeyLocalDataSource();
+    });
+
+    Future<Set<String>> keys() async => (await storage.readAll()).keys.toSet();
+
+    test('saved: the new key replaces the old, nothing staged is left',
+        () async {
+      await real.writeRecovery(
+        recoveryWrap: newWrap,
+        recoveryLock: newLock,
+        vaultRecovery: newVault,
+      );
+      final blobs = (await real.read())!;
+      expect(blobs.recoveryWrap, newWrap);
+      expect(blobs.recoveryLock, newLock);
+      expect(blobs.vaultRecovery, newVault);
+      expect(
+        await keys(),
+        isNot(contains(MasterKeyLocalDataSource.nextRecoveryReadyKey)),
+      );
+      expect(
+        await keys(),
+        isNot(contains(MasterKeyLocalDataSource.nextRecoveryWrapKey)),
+      );
+    });
+
+    test('a crash before the new key was complete: the old key still works',
+        () async {
+      await storage.write(
+        key: MasterKeyLocalDataSource.nextRecoveryWrapKey,
+        value: b64(newWrap),
+      );
+      final blobs = (await real.read())!;
+      expect(blobs.recoveryWrap, oldWrap);
+      expect(blobs.recoveryLock, oldLock);
+    });
+
+    test('a crash after the new key was complete: the next read finishes it',
+        () async {
+      await storage.write(
+        key: MasterKeyLocalDataSource.nextRecoveryWrapKey,
+        value: b64(newWrap),
+      );
+      await storage.write(
+        key: MasterKeyLocalDataSource.nextRecoveryLockKey,
+        value: b64(newLock),
+      );
+      await storage.write(
+        key: MasterKeyLocalDataSource.nextRecoveryReadyKey,
+        value: 'none',
+      );
+      final blobs = (await real.read())!;
+      expect(blobs.recoveryWrap, newWrap);
+      expect(blobs.recoveryLock, newLock);
+      expect(blobs.vaultRecovery, isNull);
+      expect(
+        await keys(),
+        isNot(contains(MasterKeyLocalDataSource.nextRecoveryReadyKey)),
+      );
+    });
   });
 }

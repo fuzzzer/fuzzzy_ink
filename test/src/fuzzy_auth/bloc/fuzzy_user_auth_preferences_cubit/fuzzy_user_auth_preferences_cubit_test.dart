@@ -174,7 +174,8 @@ void main() {
             .having((s) => s.activationStatus, 'status', StateStatus.loading),
         isA<FuzzyUserAuthPreferencesState>()
             .having((s) => s.pendingRecoveryKey, 'key', 'AAAA-BBBB')
-            .having((s) => s.hasRecoveryKey, 'hasRecoveryKey', isFalse),
+            // Unchanged: the old key still works until this one is saved.
+            .having((s) => s.hasRecoveryKey, 'hasRecoveryKey', isNull),
         isA<FuzzyUserAuthPreferencesState>()
             .having((s) => s.activationStatus, 'status', StateStatus.loading),
         isA<FuzzyUserAuthPreferencesState>()
@@ -183,20 +184,41 @@ void main() {
       ],
       verify: (_) {
         verify(() => chatAuthRepository.saveRecovery(pending)).called(1);
+        // The old key is replaced by the save, never dropped before it
+        // (security analysis round 1).
+        verifyNever(() => chatAuthRepository.dropRecovery());
       },
     );
 
     blocTest<FuzzyUserAuthPreferencesCubit, FuzzyUserAuthPreferencesState>(
-      'skipping keeps no recovery key',
+      'a new key shown but neither saved nor skipped (the page closed) '
+      'leaves the old key working (security analysis round 1)',
       setUp: () {
         when(() => chatAuthRepository.newRecoveryKey(good)).thenAnswer(
           (_) async => CryptoCoreSuccess(pending),
         );
       },
       build: buildCubit,
+      act: (cubit) => cubit.newRecoveryKey(good),
+      verify: (_) {
+        verifyNever(() => chatAuthRepository.dropRecovery());
+        verifyNever(() => chatAuthRepository.saveRecovery(any()));
+      },
+    );
+
+    blocTest<FuzzyUserAuthPreferencesCubit, FuzzyUserAuthPreferencesState>(
+      'skipping keeps no recovery key: the old one ends only now',
+      setUp: () {
+        when(() => chatAuthRepository.newRecoveryKey(good)).thenAnswer(
+          (_) async => CryptoCoreSuccess(pending),
+        );
+        when(() => chatAuthRepository.dropRecovery())
+            .thenAnswer((_) async => const CryptoCoreSuccess(null));
+      },
+      build: buildCubit,
       act: (cubit) async {
         await cubit.newRecoveryKey(good);
-        cubit.skipRecoveryKey();
+        await cubit.skipRecoveryKey();
       },
       skip: 2,
       expect: () => [
@@ -206,6 +228,7 @@ void main() {
       ],
       verify: (_) {
         verifyNever(() => chatAuthRepository.saveRecovery(any()));
+        verify(() => chatAuthRepository.dropRecovery()).called(1);
       },
     );
 

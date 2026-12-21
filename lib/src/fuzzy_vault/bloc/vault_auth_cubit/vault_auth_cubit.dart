@@ -456,17 +456,16 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
       return failed(rekeyRes.type);
     }
 
-    final endRes = await cryptoRepository.endRecoveryKey();
-    if (endRes is VaultFailure) {
-      logger.w('The old recovery key could not be removed');
-    }
+    // The recovery key kept so far stays until the new one is saved (it
+    // then replaces it) or skipped ([skipRecoveryKey]); its vault copy went
+    // in beforeCommit, so it no longer opens this vault (security analysis
+    // round 1, 2026-12-21).
     await biometricAuthRepository.disable(BiometricScope.vault);
     emit(
       state.copyWith(
         usesOwnPassword: true,
         biometricEnabled: false,
         recoverable: false,
-        recoveryKeyKept: false,
       ),
     );
     return (
@@ -480,8 +479,17 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
     );
   }
 
+  /// The user skipped the recovery key [useOwnPassword] made: the key kept
+  /// so far ends too, so one made earlier with the master password opens
+  /// nothing kept here. `null` on success.
+  Future<VaultFailureType?> skipRecoveryKey() async {
+    final endRes = await cryptoRepository.endRecoveryKey();
+    await refreshRecovery();
+    return endRes is VaultFailure ? endRes.type : null;
+  }
+
   /// Keeps the recovery key [useOwnPassword] made, once the user has saved
-  /// it. `null` on success.
+  /// it (it replaces the one kept so far). `null` on success.
   Future<VaultFailureType?> keepRecoveryKey(PendingRecoveryKey pending) async {
     final keepRes = await cryptoRepository.keepRecoveryKey(pending);
     await refreshRecovery();

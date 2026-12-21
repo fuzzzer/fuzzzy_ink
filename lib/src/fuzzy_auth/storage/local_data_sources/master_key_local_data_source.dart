@@ -33,6 +33,18 @@ class MasterKeyLocalDataSource {
   static const recoveryLockKey = 'recovery_lock_v2';
   static const vaultRecoveryKey = 'vault_key_recovery_v2';
 
+  /// A new recovery key is first written beside the one it replaces
+  /// (these three, then [nextRecoveryReadyKey]), and only then over it, so a
+  /// crash never leaves the device with neither (security analysis round 1,
+  /// 2026-12-21).
+  static const nextRecoveryWrapKey = 'master_key_recovery_next_v2';
+  static const nextRecoveryLockKey = 'recovery_lock_next_v2';
+  static const nextVaultRecoveryKey = 'vault_key_recovery_next_v2';
+
+  /// Set once the new key is complete beside the old: `vault` when it has a
+  /// vault copy, `none` when not. A read that finds it finishes the switch.
+  static const nextRecoveryReadyKey = 'recovery_next_ready_v2';
+
   /// The store key wrapped straight under the app-lock password, as builds
   /// before the master password kept it (the lock could be off then).
   static const legacyStoreKeyKey = 'crypto_store_key_v1';
@@ -58,6 +70,10 @@ class MasterKeyLocalDataSource {
     'biometric_key_version_vault',
     'biometric_legacy_cleanup_chat',
     'biometric_legacy_cleanup_vault',
+    nextRecoveryWrapKey,
+    nextRecoveryLockKey,
+    nextVaultRecoveryKey,
+    nextRecoveryReadyKey,
   ];
 
   /// The keys whose presence under the old service means an earlier build
@@ -74,6 +90,7 @@ class MasterKeyLocalDataSource {
   /// `null` until the first run has finished: the password wrap is written
   /// last, so a run that stopped half-way reads as "not set up".
   Future<MasterKeyBlobs?> read() async {
+    await _finishRecoverySwitch();
     final passwordWrap = await _readBytes(passwordWrapKey);
     final storeWrap = await _readBytes(storeWrapKey);
     if (passwordWrap == null || storeWrap == null) return null;
@@ -111,21 +128,53 @@ class MasterKeyLocalDataSource {
   Future<void> writePasswordWrap(Uint8List wrap) =>
       _writeBytes(passwordWrapKey, wrap);
 
-  /// A recovery key the user saved: the vault copy and the lock first, the
-  /// recovery wrap last — its presence is what "a recovery key is set" means.
-  /// Without [vaultRecovery] any older vault copy is removed.
+  /// A recovery key the user saved. It is written beside the key it
+  /// replaces first (wrap, lock, vault copy, then the ready mark), and only
+  /// then over it: the vault copy and the lock, the recovery wrap last — its
+  /// presence is what "a recovery key is set" means. A crash before the
+  /// mark leaves the old key working; after it, the next read finishes the
+  /// switch. Without [vaultRecovery] any older vault copy is removed.
   Future<void> writeRecovery({
     required Uint8List recoveryWrap,
     required Uint8List recoveryLock,
     Uint8List? vaultRecovery,
   }) async {
+    await _writeBytes(nextRecoveryWrapKey, recoveryWrap);
+    await _writeBytes(nextRecoveryLockKey, recoveryLock);
     if (vaultRecovery != null) {
-      await _writeBytes(vaultRecoveryKey, vaultRecovery);
+      await _writeBytes(nextVaultRecoveryKey, vaultRecovery);
     } else {
-      await _secureStorage.deleteIfPresent(vaultRecoveryKey);
+      await _secureStorage.deleteIfPresent(nextVaultRecoveryKey);
     }
-    await _writeBytes(recoveryLockKey, recoveryLock);
-    await _writeBytes(recoveryWrapKey, recoveryWrap);
+    await _secureStorage.write(
+      key: nextRecoveryReadyKey,
+      value: vaultRecovery != null ? 'vault' : 'none',
+    );
+    await _finishRecoverySwitch();
+  }
+
+  /// Moves a complete new recovery key over the old one, then removes the
+  /// staged copy, the ready mark first. Without the mark a staged copy is
+  /// unfinished and stays unused (the next save overwrites it).
+  Future<void> _finishRecoverySwitch() async {
+    final ready = await _secureStorage.read(key: nextRecoveryReadyKey);
+    if (ready == null) return;
+    final wrap = await _readBytes(nextRecoveryWrapKey);
+    final lock = await _readBytes(nextRecoveryLockKey);
+    final vault = await _readBytes(nextVaultRecoveryKey);
+    if (wrap != null && lock != null && (ready != 'vault' || vault != null)) {
+      if (ready == 'vault') {
+        await _writeBytes(vaultRecoveryKey, vault!);
+      } else {
+        await _secureStorage.deleteIfPresent(vaultRecoveryKey);
+      }
+      await _writeBytes(recoveryLockKey, lock);
+      await _writeBytes(recoveryWrapKey, wrap);
+    }
+    await _secureStorage.deleteIfPresent(nextRecoveryReadyKey);
+    await _secureStorage.deleteIfPresent(nextRecoveryWrapKey);
+    await _secureStorage.deleteIfPresent(nextRecoveryLockKey);
+    await _secureStorage.deleteIfPresent(nextVaultRecoveryKey);
   }
 
   /// Ends the recovery key: its wrap first (the master key's path), then the
