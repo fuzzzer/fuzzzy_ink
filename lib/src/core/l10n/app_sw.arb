@@ -718,5 +718,6 @@
   "openErrorUnprotectedLine": "Jumbe na {name} sasa zimelindwa kikwantamu, kwa hivyo huu haukufunguliwa. Mwombe {name} aufunge tena.",
   "fileUnprotected": "Faili hii haijalindwa kikwantamu, kwa hivyo haikufunguliwa. Waombe waitume tena.",
   "gotInviteNotProtected": "Mwaliko huu unatoka kwa Fuzzzy Ink ya zamani. Mnaanza bila ulinzi wa kikwantamu; utawaka wenyewe mara watakaposasisha.",
-  "itemNotQuantumProtected": "Haijalindwa kikwantamu"
+  "itemNotQuantumProtected": "Haijalindwa kikwantamu",
+  "accessKeysMissing": "Funguo za Fuzzzy Ink hazipo kwenye hifadhi salama ya funguo ya kifaa hiki, lakini mazungumzo yako au sefu yako bado ziko hapa. Hakuna kilichofutwa. Jaribu tena, au zima kifaa na ukiwashe tena. Funguo zikiendelea kukosekana, hakuna kitakachofunguka hapa, na unaweza kuchagua kufuta kila kitu na kuanza upya."
 }

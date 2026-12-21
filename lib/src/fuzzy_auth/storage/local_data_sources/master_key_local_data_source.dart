@@ -16,11 +16,13 @@ class MasterKeyLocalDataSource {
     FlutterSecureStorage? legacyStorage,
   })  : _secureStorage = secureStorage ??
             const FlutterSecureStorage(
+              aOptions: secureStorageAndroidOptions,
               iOptions: secureStorageIosOptions,
               mOptions: secureStorageMacOsOptions,
             ),
         _legacyStorage = legacyStorage ??
             const FlutterSecureStorage(
+              aOptions: secureStorageAndroidOptions,
               iOptions: legacySecureStorageIosOptions,
               mOptions: legacySecureStorageMacOsOptions,
             );

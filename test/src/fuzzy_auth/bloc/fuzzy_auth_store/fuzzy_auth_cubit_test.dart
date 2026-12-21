@@ -227,6 +227,27 @@ void main() {
     );
 
     blocTest<FuzzyAuthStore, FuzzyAuthState>(
+      'keys gone beside chats or a vault: keysMissing, no access, never the '
+      'first run (security analysis round 1)',
+      setUp: () {
+        when(() => mockChatAuth.status()).thenAnswer(
+          (_) async => const CryptoCoreSuccess(MasterKeyStatus.keysMissing),
+        );
+      },
+      build: buildStore,
+      act: (store) => store.checkAuthStatus(),
+      expect: () => [
+        isA<FuzzyAuthState>()
+            .having((s) => s.status, 'status', AuthStateStatus.keysMissing)
+            .having((s) => s.status.hasAccess, 'hasAccess', isFalse),
+      ],
+      verify: (_) {
+        verify(() => mockService.close()).called(1);
+        verifyNever(() => mockReset.eraseEverything());
+      },
+    );
+
+    blocTest<FuzzyAuthStore, FuzzyAuthState>(
       'an outdated biometric copy is dropped: locked, biometrics off and the '
       'one-time notice',
       setUp: () {

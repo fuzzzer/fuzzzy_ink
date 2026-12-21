@@ -57,6 +57,9 @@ void main() {
     ).thenAnswer((_) async => const CryptoCoreSuccess(null));
     when(() => chatAuth.prepareSetUp(any()))
         .thenAnswer((_) async => CryptoCoreSuccess(pending));
+    when(() => chatAuth.status()).thenAnswer(
+      (_) async => const CryptoCoreSuccess(MasterKeyStatus.notSetUp),
+    );
     when(
       () => chatAuth.completeSetUp(
         any(),
@@ -124,6 +127,32 @@ void main() {
     await cubit.create(strong);
     verify(() => reset.eraseEverything(keepFirstRunChoices: true)).called(1);
     await cubit.close();
+  });
+
+  group('the erase runs on a true first run only (security analysis round 1)',
+      () {
+    for (final (label, answer) in [
+      ('keys missing', const CryptoCoreSuccess(MasterKeyStatus.keysMissing)),
+      ('already set up', const CryptoCoreSuccess(MasterKeyStatus.ready)),
+      (
+        'storage unreadable',
+        const CryptoCoreFailure<MasterKeyStatus>(CryptoCoreFailureType.io),
+      ),
+    ]) {
+      test('$label: nothing erased, no keys drawn', () async {
+        when(() => chatAuth.status()).thenAnswer((_) async => answer);
+        final cubit = build();
+        await cubit.create(strong);
+        expect(cubit.state.status, StateStatus.failed);
+        verifyNever(
+          () => reset.eraseEverything(
+            keepFirstRunChoices: any(named: 'keepFirstRunChoices'),
+          ),
+        );
+        verifyNever(() => chatAuth.prepareSetUp(any()));
+        await cubit.close();
+      });
+    }
   });
 
   test('no strong biometrics: the key step leads straight to ready', () async {

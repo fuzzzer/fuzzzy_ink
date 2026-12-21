@@ -10,6 +10,7 @@ class AppLockThrottleLocalDataSource {
     this.key = storageKey,
   }) : _secureStorage = secureStorage ??
             const FlutterSecureStorage(
+              aOptions: secureStorageAndroidOptions,
               iOptions: secureStorageIosOptions,
               mOptions: secureStorageMacOsOptions,
             );

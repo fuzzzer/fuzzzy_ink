@@ -2571,4 +2571,8 @@ class FuzzzyInkLocalizationsFil extends FuzzzyInkLocalizations {
 
   @override
   String get itemNotQuantumProtected => 'Hindi quantum-protected';
+
+  @override
+  String get accessKeysMissing =>
+      'Nawawala ang mga susi ng Fuzzzy Ink sa secure key storage ng device na ito, pero nandito pa ang mga chat o safe mo. Walang binura. Subukan ulit, o i-restart ang device. Kung wala pa rin ang mga susi, walang mabubuksan dito, at puwede mong piliing burahin ang lahat at magsimula ulit.';
 }

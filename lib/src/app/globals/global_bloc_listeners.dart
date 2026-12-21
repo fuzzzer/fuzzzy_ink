@@ -145,6 +145,7 @@ class GlobalBlocListeners extends StatelessWidget {
               previous.status != current.status &&
               (current.status.isLocked ||
                   current.status.isStorageUnavailable ||
+                  current.status.isKeysMissing ||
                   current.status.isSetupRequired),
           listener: (context, state) {
             final router = AppRouter.routerInstance;

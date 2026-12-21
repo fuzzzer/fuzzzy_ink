@@ -2531,4 +2531,8 @@ class FuzzzyInkLocalizationsAz extends FuzzzyInkLocalizations {
 
   @override
   String get itemNotQuantumProtected => 'Kvant qorumalı deyil';
+
+  @override
+  String get accessKeysMissing =>
+      'Fuzzzy Ink-in açarları bu cihazın qorunan açar yaddaşında yoxdur, amma söhbətləriniz və ya seyfiniz hələ buradadır. Heç nə silinməyib. Yenidən cəhd edin və ya cihazı yenidən başladın. Açarlar yenə tapılmasa, buradakı heç nə açılmayacaq və hər şeyi silib yenidən başlamağı özünüz seçə bilərsiniz.';
 }

@@ -69,6 +69,23 @@ class MasterPasswordSetupCubit extends Cubit<MasterPasswordSetupState> {
     }
     emit(state.copyWith(status: StateStatus.loading));
 
+    // The erase below runs only on a true first run: keys that went missing
+    // beside chats or a vault, or a storage that cannot be read, are never
+    // a reason to erase (security analysis round 1, 2026-12-21).
+    final statusRes = await _chatAuthRepository.status();
+    if (statusRes is! CryptoCoreSuccess<MasterKeyStatus> ||
+        statusRes.data != MasterKeyStatus.notSetUp) {
+      emit(
+        state.copyWith(
+          status: StateStatus.failed,
+          failureType: statusRes is CryptoCoreFailure<MasterKeyStatus>
+              ? statusRes.type
+              : CryptoCoreFailureType.internal,
+        ),
+      );
+      return;
+    }
+
     final eraseRes =
         await _appResetRepository.eraseEverything(keepFirstRunChoices: true);
     if (eraseRes is CryptoCoreFailure<void>) {

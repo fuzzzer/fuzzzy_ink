@@ -2540,4 +2540,8 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String get itemNotQuantumProtected => 'კვანტურად დაცული არ არის';
+
+  @override
+  String get accessKeysMissing =>
+      'Fuzzzy Ink-ის გასაღებები მოწყობილობის დაცულ მეხსიერებაში აღარ ჩანს, თქვენი ჩატები ან სეიფი კი ისევ აქაა. არაფერი წაშლილა. სცადეთ ხელახლა ან გადატვირთეთ მოწყობილობა. თუ გასაღებები ისევ არ გამოჩნდა, აქ არაფერი გაიხსნება და შეგიძლიათ, თავად აირჩიოთ ყველაფრის წაშლა და თავიდან დაწყება.';
 }

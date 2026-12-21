@@ -4429,6 +4429,12 @@ abstract class FuzzzyInkLocalizations {
   /// In en, this message translates to:
   /// **'Not quantum-protected'**
   String get itemNotQuantumProtected;
+
+  /// Lock screen, security analysis round 1 (2026-12-21): the key blobs are gone from the secure storage while chats or the safe are still on the device. Nothing was erased; erasing is only by the person's choice.
+  ///
+  /// In en, this message translates to:
+  /// **'Fuzzzy Ink\'s keys are missing from this device\'s secure key storage, but your chats or your safe are still here. Nothing was erased. Try again, or restart the device. If the keys stay missing, nothing here can be opened, and you can choose to erase everything and start over.'**
+  String get accessKeysMissing;
 }
 
 class _FuzzzyInkLocalizationsDelegate

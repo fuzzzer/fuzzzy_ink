@@ -11,9 +11,11 @@ class ChatAuthRepository {
     required MasterKeyLocalDataSource localDataSource,
     required CryptoCoreService cryptoCoreService,
     Future<bool> Function()? storeExists,
+    Future<bool> Function()? storeHasData,
   })  : _localDataSource = localDataSource,
         _cryptoCoreService = cryptoCoreService,
-        _storeExists = storeExists;
+        _storeExists = storeExists,
+        _storeHasData = storeHasData;
 
   final MasterKeyLocalDataSource _localDataSource;
   final CryptoCoreService _cryptoCoreService;
@@ -26,21 +28,52 @@ class ChatAuthRepository {
   /// of a lock screen for an empty app. Null: not checked (tests).
   final Future<bool> Function()? _storeExists;
 
+  /// Whether this device holds what a master key guards: a chat's state
+  /// file or a vault. Null: not checked (tests).
+  final Future<bool> Function()? _storeHasData;
+
   /// `notSetUp` until the first run has written its blobs; an unreadable
-  /// secure storage is `io`, never "not set up".
+  /// secure storage is `io`, never "not set up". Missing blobs beside chats
+  /// or a vault are `keysMissing`, never "not set up" either: the first run
+  /// erases, so it starts only on a device with nothing to lose (security
+  /// analysis round 1, 2026-12-21), or where an earlier build's own key
+  /// explains the leftovers.
   Future<CryptoCoreResponse<MasterKeyStatus>> status() async {
     final readRes = await _read();
     if (readRes is CryptoCoreFailure<MasterKeyBlobs?>) {
       return CryptoCoreFailure(readRes.type);
     }
     final blobs = (readRes as CryptoCoreSuccess<MasterKeyBlobs?>).data;
-    if (blobs == null) return const CryptoCoreSuccess(MasterKeyStatus.notSetUp);
+    if (blobs == null) {
+      final storeHasData = _storeHasData;
+      if (storeHasData != null && await _holdsData(storeHasData)) {
+        final legacyRes = await hasLegacyData();
+        if (legacyRes is CryptoCoreFailure<bool>) {
+          return CryptoCoreFailure(legacyRes.type);
+        }
+        if (!(legacyRes as CryptoCoreSuccess<bool>).data) {
+          logger.e('Key blobs missing beside chats or a vault: no first run.');
+          return const CryptoCoreSuccess(MasterKeyStatus.keysMissing);
+        }
+      }
+      return const CryptoCoreSuccess(MasterKeyStatus.notSetUp);
+    }
     final storeExists = _storeExists;
     if (storeExists != null && !await _isThere(storeExists)) {
       logger.w('Master key found without its store: a reinstall; first run.');
       return const CryptoCoreSuccess(MasterKeyStatus.notSetUp);
     }
     return const CryptoCoreSuccess(MasterKeyStatus.ready);
+  }
+
+  /// Data that cannot be checked counts as there: never a first run (which
+  /// erases) on a doubt.
+  static Future<bool> _holdsData(Future<bool> Function() storeHasData) async {
+    try {
+      return await storeHasData();
+    } catch (_) {
+      return true;
+    }
   }
 
   /// A folder that cannot be checked counts as there: never a first run

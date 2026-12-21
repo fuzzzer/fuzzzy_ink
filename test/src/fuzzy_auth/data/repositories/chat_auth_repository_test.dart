@@ -1,5 +1,4 @@
-import 'dart:typed_data';
-
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fuzzzy_ink/src/src.dart';
 import 'package:mocktail/mocktail.dart';
@@ -24,11 +23,15 @@ void main() {
     localDataSource = MockMasterKeyLocalDataSource();
   });
 
-  ChatAuthRepository repository({Future<bool> Function()? storeExists}) =>
+  ChatAuthRepository repository({
+    Future<bool> Function()? storeExists,
+    Future<bool> Function()? storeHasData,
+  }) =>
       ChatAuthRepository(
         localDataSource: localDataSource,
         cryptoCoreService: MockCryptoCoreService(),
         storeExists: storeExists,
+        storeHasData: storeHasData,
       );
 
   MasterKeyStatus? statusOf(CryptoCoreResponse<MasterKeyStatus> res) =>
@@ -63,5 +66,49 @@ void main() {
   test('no check given (tests): blobs are ready', () async {
     when(() => localDataSource.read()).thenAnswer((_) async => blobs);
     expect(statusOf(await repository().status()), MasterKeyStatus.ready);
+  });
+
+  group('blobs gone beside chats or a vault (security analysis round 1)', () {
+    test('keys missing, never a first run', () async {
+      when(() => localDataSource.read()).thenAnswer((_) async => null);
+      when(() => localDataSource.hasLegacyKey()).thenAnswer((_) async => false);
+      final res = await repository(storeHasData: () async => true).status();
+      expect(statusOf(res), MasterKeyStatus.keysMissing);
+    });
+
+    test('data that cannot be checked counts as there', () async {
+      when(() => localDataSource.read()).thenAnswer((_) async => null);
+      when(() => localDataSource.hasLegacyKey()).thenAnswer((_) async => false);
+      final res = await repository(
+        storeHasData: () async => throw Exception('no access'),
+      ).status();
+      expect(statusOf(res), MasterKeyStatus.keysMissing);
+    });
+
+    test("an earlier build's own key explains the leftovers: first run",
+        () async {
+      when(() => localDataSource.read()).thenAnswer((_) async => null);
+      when(() => localDataSource.hasLegacyKey()).thenAnswer((_) async => true);
+      final res = await repository(storeHasData: () async => true).status();
+      expect(statusOf(res), MasterKeyStatus.notSetUp);
+    });
+
+    test('nothing here: a true first run', () async {
+      when(() => localDataSource.read()).thenAnswer((_) async => null);
+      final res = await repository(storeHasData: () async => false).status();
+      expect(statusOf(res), MasterKeyStatus.notSetUp);
+      verifyNever(() => localDataSource.hasLegacyKey());
+    });
+
+    test('a storage read error is io, never "no data"', () async {
+      when(() => localDataSource.read())
+          .thenThrow(PlatformException(code: 'Exception'));
+      final res = await repository(storeHasData: () async => true).status();
+      expect(res, isA<CryptoCoreFailure<MasterKeyStatus>>());
+      expect(
+        (res as CryptoCoreFailure<MasterKeyStatus>).type,
+        CryptoCoreFailureType.io,
+      );
+    });
   });
 }

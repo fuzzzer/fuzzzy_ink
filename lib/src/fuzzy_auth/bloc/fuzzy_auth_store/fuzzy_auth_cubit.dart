@@ -63,6 +63,14 @@ class FuzzyAuthStore extends Cubit<FuzzyAuthState> {
                 legacyRes is CryptoCoreSuccess<bool> && legacyRes.data,
           ),
         );
+      case MasterKeyStatus.keysMissing:
+        await cryptoCoreService.close();
+        emit(
+          state.copyWith(
+            status: AuthStateStatus.keysMissing,
+            biometricKind: biometricKind,
+          ),
+        );
       case MasterKeyStatus.ready:
         final biometricReset = await biometricAuthRepository
             .discardOutdatedCopy(BiometricScope.chat);

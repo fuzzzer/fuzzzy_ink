@@ -13,7 +13,12 @@ enum AuthStateStatus {
 
   /// The secure storage could not be read. The app fails closed: no access
   /// until a retry reads it.
-  storageUnavailable;
+  storageUnavailable,
+
+  /// The keys are gone while chats or a vault are still here
+  /// (`MasterKeyStatus.keysMissing`). No access, and never a first run on
+  /// its own: the person reads why and erases only by choice.
+  keysMissing;
 
   bool get isInitial => this == initial;
   bool get isSetupRequired => this == setupRequired;
@@ -21,6 +26,7 @@ enum AuthStateStatus {
   bool get isUnlocking => this == unlocking;
   bool get isAuthenticated => this == authenticated;
   bool get isStorageUnavailable => this == storageUnavailable;
+  bool get isKeysMissing => this == keysMissing;
 
   /// Only an unlocked store gives access; there is no "lock off" state.
   bool get hasAccess => this == authenticated;

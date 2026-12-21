@@ -2560,4 +2560,8 @@ class FuzzzyInkLocalizationsZu extends FuzzzyInkLocalizations {
 
   @override
   String get itemNotQuantumProtected => 'Akuvikelwe nge-quantum';
+
+  @override
+  String get accessKeysMissing =>
+      'Okhiye be-Fuzzzy Ink abekho esitoreji sokhiye esivikelekile sale divayisi, kodwa izingxoxo zakho noma isisefo sakho kusekhona. Akukho okusuliwe. Zama futhi, noma uqale kabusha idivayisi. Uma okhiye beqhubeka bengekho, akukho okungavulwa lapha, futhi ungakhetha ukusula konke uqale phansi.';
 }

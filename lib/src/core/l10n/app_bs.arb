@@ -718,5 +718,6 @@
   "openErrorUnprotectedLine": "Poruke s osobom {name} sada su kvantno zaštićene, pa ova nije otvorena. Zamolite osobu {name} da je ponovo zaključa.",
   "fileUnprotected": "Ovaj fajl nije kvantno zaštićen, pa nije otvoren. Zamolite da ga ponovo pošalju.",
   "gotInviteNotProtected": "Ova pozivnica je iz starije verzije aplikacije Fuzzzy Ink. Počinjete bez kvantne zaštite; ona se uključuje sama čim druga osoba ažurira aplikaciju.",
-  "itemNotQuantumProtected": "Nije kvantno zaštićeno"
+  "itemNotQuantumProtected": "Nije kvantno zaštićeno",
+  "accessKeysMissing": "Ključevi aplikacije Fuzzzy Ink nedostaju u sigurnoj pohrani ključeva ovog uređaja, ali vaši razgovori ili sef su još ovdje. Ništa nije obrisano. Pokušajte ponovo ili ponovo pokrenite uređaj. Ako ključevi i dalje nedostaju, ništa se ovdje ne može otvoriti, pa možete odabrati da sve obrišete i počnete ispočetka."
 }

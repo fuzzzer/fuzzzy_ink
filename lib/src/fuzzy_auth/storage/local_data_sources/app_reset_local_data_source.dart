@@ -67,6 +67,26 @@ class AppResetLocalDataSource {
     }
   }
 
+  /// Whether a master key guards anything here: a chat's state file in the
+  /// core's store folder, or a vault (`vault.meta`). Errors are the
+  /// caller's: a folder that cannot be listed is not "empty".
+  Future<bool> holdsChatsOrVault() async {
+    final store = Directory(path.join(supportDirectoryPath, storeFolderName));
+    if (await store.exists()) {
+      await for (final entry in store.list(followLinks: false)) {
+        if (entry is File && path.extension(entry.path) == '.state') {
+          return true;
+        }
+      }
+    }
+    return File(
+      path.join(
+        VaultFileDataSource.directoryIn(supportDirectoryPath),
+        VaultFileDataSource.metaFileName,
+      ),
+    ).exists();
+  }
+
   Future<void> deleteChatStates() async {
     final store = Directory(path.join(supportDirectoryPath, storeFolderName));
     if (await store.exists()) await store.delete(recursive: true);

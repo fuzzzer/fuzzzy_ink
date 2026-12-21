@@ -10,6 +10,15 @@ void main() {
       );
     });
 
+    test(
+        'Android: a storage error is never "no data" — no reset on error '
+        '(security analysis round 1, 2026-12-21)', () {
+      final options = secureStorageAndroidOptions.toMap();
+      expect(options['resetOnError'], 'false');
+      expect(options['migrateOnAlgorithmChange'], 'true');
+      expect(options['migrateWithBackup'], 'true');
+    });
+
     test('macOS keychain items are ThisDeviceOnly', () {
       expect(
         secureStorageMacOsOptions.toMap()['accessibility'],

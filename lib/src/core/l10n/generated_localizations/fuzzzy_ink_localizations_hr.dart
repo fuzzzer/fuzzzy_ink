@@ -2548,4 +2548,8 @@ class FuzzzyInkLocalizationsHr extends FuzzzyInkLocalizations {
 
   @override
   String get itemNotQuantumProtected => 'Nije kvantno zaštićeno';
+
+  @override
+  String get accessKeysMissing =>
+      'Ključevi aplikacije Fuzzzy Ink nedostaju u sigurnoj pohrani ključeva ovog uređaja, ali tvoji razgovori ili sef još su ovdje. Ništa nije obrisano. Pokušaj ponovno ili ponovno pokreni uređaj. Ako ključevi i dalje nedostaju, ovdje se ništa ne može otvoriti, pa možeš odabrati da sve obrišeš i kreneš ispočetka.';
 }

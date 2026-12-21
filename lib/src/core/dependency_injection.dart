@@ -94,6 +94,9 @@ class DependencyInjection {
           '${sl.get<AppSupportDirectory>().directory.path}'
           '${Platform.pathSeparator}${AppResetLocalDataSource.storeFolderName}',
         ).exists(),
+        storeHasData: () => AppResetLocalDataSource(
+          supportDirectoryPath: sl.get<AppSupportDirectory>().directory.path,
+        ).holdsChatsOrVault(),
       ),
     );
 

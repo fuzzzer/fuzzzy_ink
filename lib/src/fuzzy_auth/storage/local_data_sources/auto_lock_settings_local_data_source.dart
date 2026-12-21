@@ -10,6 +10,7 @@ class AutoLockSettingsLocalDataSource {
   AutoLockSettingsLocalDataSource({FlutterSecureStorage? secureStorage})
       : _secureStorage = secureStorage ??
             const FlutterSecureStorage(
+              aOptions: secureStorageAndroidOptions,
               iOptions: secureStorageIosOptions,
               mOptions: secureStorageMacOsOptions,
             );

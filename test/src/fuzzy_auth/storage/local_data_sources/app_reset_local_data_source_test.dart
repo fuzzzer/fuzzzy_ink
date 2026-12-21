@@ -37,6 +37,36 @@ void main() {
     expect(other.existsSync(), isTrue);
   });
 
+  group('holdsChatsOrVault: what keys missing would leave behind', () {
+    Future<bool> holds() =>
+        AppResetLocalDataSource(supportDirectoryPath: support.path)
+            .holdsChatsOrVault();
+
+    test('a fresh install holds nothing', () async {
+      expect(await holds(), isFalse);
+    });
+
+    test('an empty store folder or a temp file holds nothing', () async {
+      write('${AppResetLocalDataSource.storeFolderName}/x.state.tmp');
+      expect(await holds(), isFalse);
+    });
+
+    test("a chat's state file", () async {
+      write('${AppResetLocalDataSource.storeFolderName}/6f1e9b2c.state');
+      expect(await holds(), isTrue);
+    });
+
+    test('a vault', () async {
+      write(
+        path.join(
+          VaultFileDataSource.directoryIn(''),
+          VaultFileDataSource.metaFileName,
+        ),
+      );
+      expect(await holds(), isTrue);
+    });
+  });
+
   test('deleteSealedFiles on a fresh install is a no-op', () async {
     await AppResetLocalDataSource(supportDirectoryPath: support.path)
         .deleteSealedFiles();

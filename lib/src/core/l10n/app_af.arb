@@ -718,5 +718,6 @@
   "openErrorUnprotectedLine": "Boodskappe met {name} is nou kwantumbeskerm, so hierdie een is nie oopgemaak nie. Vra {name} om dit weer te sluit.",
   "fileUnprotected": "Hierdie lêer is nie kwantumbeskerm nie, so dit is nie oopgemaak nie. Vra hulle om dit weer te stuur.",
   "gotInviteNotProtected": "Hierdie uitnodiging is van 'n ouer Fuzzzy Ink. Julle begin sonder kwantumbeskerming; dit skakel vanself aan sodra hulle bywerk.",
-  "itemNotQuantumProtected": "Nie kwantumbeskerm nie"
+  "itemNotQuantumProtected": "Nie kwantumbeskerm nie",
+  "accessKeysMissing": "Fuzzzy Ink se sleutels ontbreek in hierdie toestel se veilige sleutelberging, maar jou kletse of jou kluis is nog hier. Niks is uitgevee nie. Probeer weer, of herbegin die toestel. As die sleutels steeds ontbreek, kan niks hier oopgemaak word nie, en jy kan kies om alles uit te vee en oor te begin."
 }

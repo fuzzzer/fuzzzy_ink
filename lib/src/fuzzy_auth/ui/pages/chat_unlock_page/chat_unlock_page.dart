@@ -156,13 +156,16 @@ class _ChatUnlockPageState extends State<ChatUnlockPage> {
         return AccessPage(
           qaId: 'unlock',
           centerContent: true,
+          // Without the keys the recovery key opens nothing either.
           bottom: [
-            FuzzzyButton(
-              label: localizations.accessForgotPassword,
-              variant: FuzzzyButtonVariant.ghost,
-              qaId: 'unlock.recover',
-              onPressed: isLoading ? null : () => context.go(AppRouter.recover),
-            ),
+            if (!state.status.isKeysMissing)
+              FuzzzyButton(
+                label: localizations.accessForgotPassword,
+                variant: FuzzzyButtonVariant.ghost,
+                qaId: 'unlock.recover',
+                onPressed:
+                    isLoading ? null : () => context.go(AppRouter.recover),
+              ),
           ],
           children: [
             const Align(
@@ -211,12 +214,20 @@ class _ChatUnlockPageState extends State<ChatUnlockPage> {
               ),
             ],
             SizedBox(height: space.l),
-            if (state.status.isStorageUnavailable) ...[
-              AccessNote(
-                tone: AccessNoteTone.danger,
-                text: localizations.storageUnavailable,
-                qaId: 'unlock.storageUnavailable',
-              ),
+            if (state.status.isStorageUnavailable ||
+                state.status.isKeysMissing) ...[
+              if (state.status.isKeysMissing)
+                AccessNote(
+                  tone: AccessNoteTone.danger,
+                  text: localizations.accessKeysMissing,
+                  qaId: 'unlock.keysMissing',
+                )
+              else
+                AccessNote(
+                  tone: AccessNoteTone.danger,
+                  text: localizations.storageUnavailable,
+                  qaId: 'unlock.storageUnavailable',
+                ),
               SizedBox(height: space.l),
               FuzzzyButton(
                 label: localizations.tryAgain,

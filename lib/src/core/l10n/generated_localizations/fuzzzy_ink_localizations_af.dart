@@ -2553,4 +2553,8 @@ class FuzzzyInkLocalizationsAf extends FuzzzyInkLocalizations {
 
   @override
   String get itemNotQuantumProtected => 'Nie kwantumbeskerm nie';
+
+  @override
+  String get accessKeysMissing =>
+      'Fuzzzy Ink se sleutels ontbreek in hierdie toestel se veilige sleutelberging, maar jou kletse of jou kluis is nog hier. Niks is uitgevee nie. Probeer weer, of herbegin die toestel. As die sleutels steeds ontbreek, kan niks hier oopgemaak word nie, en jy kan kies om alles uit te vee en oor te begin.';
 }

@@ -261,6 +261,26 @@ void main() {
     verify(() => harness.authStore.eraseEverything()).called(1);
   });
 
+  testWidgets(
+      'keys missing beside chats: says nothing was erased, Try again, erase '
+      'only by choice, no recovery (security analysis round 1)',
+      (tester) async {
+    await pumpPage(
+      tester,
+      const FuzzyAuthState.initial()
+          .copyWith(status: AuthStateStatus.keysMissing),
+    );
+    when(() => harness.authStore.checkAuthStatus()).thenAnswer((_) async {});
+    expect(find.byKey(const Key('note.unlock.keysMissing')), findsOne);
+    expect(find.text(l10n.accessKeysMissing), findsOne);
+    expect(passwordField(), findsNothing);
+    expect(find.text(l10n.accessForgotPassword), findsNothing);
+    await tester.tap(find.text(l10n.tryAgain));
+    verify(() => harness.authStore.checkAuthStatus()).called(1);
+    verifyNever(() => harness.authStore.eraseEverything());
+    expect(find.text(l10n.chatUnlockErase), findsOne);
+  });
+
   testWidgets('"Forgot your password?" leads to the recovery key',
       (tester) async {
     await pumpPage(tester, locked);

@@ -5,4 +5,10 @@ enum MasterKeyStatus {
 
   /// A master password exists; the app opens with it.
   ready,
+
+  /// The key blobs are gone from the secure storage while chats or a vault
+  /// are still on the device (an Android Keystore reset, a keychain wiped by
+  /// the system). Never a first run: the first run erases. The person is
+  /// told, and erases only by choice.
+  keysMissing,
 }

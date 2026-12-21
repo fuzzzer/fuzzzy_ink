@@ -718,5 +718,6 @@
   "openErrorUnprotectedLine": "{name} ilə mesajlar artıq kvant qorumalıdır, ona görə bu mesaj açılmadı. {name} adlı şəxsdən onu yenidən kilidləməsini xahiş edin.",
   "fileUnprotected": "Bu fayl kvant qorumalı deyil, ona görə açılmadı. Onu yenidən göndərmələrini xahiş edin.",
   "gotInviteNotProtected": "Bu dəvət Fuzzzy Ink-in köhnə versiyasındandır. Kvant qoruması olmadan başlayırsınız; qarşı tərəf tətbiqi yeniləyən kimi qoruma özü işə düşəcək.",
-  "itemNotQuantumProtected": "Kvant qorumalı deyil"
+  "itemNotQuantumProtected": "Kvant qorumalı deyil",
+  "accessKeysMissing": "Fuzzzy Ink-in açarları bu cihazın qorunan açar yaddaşında yoxdur, amma söhbətləriniz və ya seyfiniz hələ buradadır. Heç nə silinməyib. Yenidən cəhd edin və ya cihazı yenidən başladın. Açarlar yenə tapılmasa, buradakı heç nə açılmayacaq və hər şeyi silib yenidən başlamağı özünüz seçə bilərsiniz."
 }

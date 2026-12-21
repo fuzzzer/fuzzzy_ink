@@ -23,6 +23,20 @@ const secureStorageIosOptions = IOSOptions(
   accessibility: KeychainAccessibility.unlocked_this_device,
 );
 
+/// Android: a Keystore or cipher error is an error, never "no data". The
+/// plugin's default (`resetOnError: true`) deletes the entry, or every
+/// entry, on any read failure and answers "nothing stored"; the app then
+/// read a device with chats as a first run and the first run erased them
+/// (security analysis round 1, 2026-12-21). With it off a failure reaches
+/// the app as a `PlatformException` (`storageUnavailable`, Try again). A
+/// cipher change still migrates the entries, with a backup copy kept until
+/// the migration finished.
+const secureStorageAndroidOptions = AndroidOptions(
+  resetOnError: false,
+  migrateOnAlgorithmChange: true,
+  migrateWithBackup: true,
+);
+
 /// Development builds are unsigned on macOS, so they use the login keychain
 /// instead of the data-protection keychain (DECISIONS 2026-09-12 / D-3);
 /// revert to `usesDataProtectionKeychain: true` once an Apple Development cert lands.
