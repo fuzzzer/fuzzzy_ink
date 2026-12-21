@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:fuzzzy_ink/src/src.dart';
 
 /// Never throws, and never answers "no wait" when it cannot tell: a count
@@ -20,14 +21,20 @@ class AppLockThrottleRepository {
   AppLockThrottleRepository({
     required AppLockThrottleLocalDataSource localDataSource,
     DateTime Function()? now,
+    @visibleForTesting Duration Function()? monotonic,
   })  : _localDataSource = localDataSource,
-        _now = now ?? DateTime.now;
+        _now = now ?? DateTime.now {
+    final watch = Stopwatch()..start();
+    _elapsed = monotonic ?? () => watch.elapsed;
+  }
 
   final AppLockThrottleLocalDataSource _localDataSource;
   final DateTime Function() _now;
-  final Stopwatch _monotonic = Stopwatch()..start();
 
-  /// The end of the current wait on [_monotonic], or `null`.
+  /// Time on this process's monotonic clock.
+  late final Duration Function() _elapsed;
+
+  /// The end of the current wait on [_elapsed], or `null`.
   Duration? _monotonicEnd;
 
   Future<AppLockThrottleData> read() async {
@@ -49,9 +56,9 @@ class AppLockThrottleRepository {
       // A new process: what no running app measured yet is waited out now.
       final unserved = wait - data.served;
       if (unserved <= Duration.zero) return data;
-      end = _monotonicEnd = _monotonic.elapsed + unserved;
+      end = _monotonicEnd = _elapsed() + unserved;
     }
-    final left = end - _monotonic.elapsed;
+    final left = end - _elapsed();
     if (left <= Duration.zero) return data;
     await _keepServed(data, wait - left);
     final monotonicUntil = _now().add(left);
@@ -81,7 +88,7 @@ class AppLockThrottleRepository {
       var left = until.difference(_now());
       final cap = AppLockThrottleData.waitAfter(data.failedAttempts);
       if (left > cap) left = cap;
-      _monotonicEnd = left > Duration.zero ? _monotonic.elapsed + left : null;
+      _monotonicEnd = left > Duration.zero ? _elapsed() + left : null;
     }
     try {
       await _localDataSource.write(data);
@@ -106,5 +113,6 @@ class VaultPasswordThrottleRepository extends AppLockThrottleRepository {
   VaultPasswordThrottleRepository({
     required super.localDataSource,
     super.now,
+    super.monotonic,
   });
 }

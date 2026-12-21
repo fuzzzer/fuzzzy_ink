@@ -379,12 +379,11 @@ void main() {
   group('wrong-password waits', () {
     final start = DateTime(2026, 10, 22, 12);
     late AppLockThrottleRepository throttleRepo;
+    var throttleBuilt = false;
 
     setUp(() {
+      throttleBuilt = false;
       FlutterSecureStorage.setMockInitialValues({});
-      throttleRepo = AppLockThrottleRepository(
-        localDataSource: AppLockThrottleLocalDataSource(),
-      );
       when(() => mockChatAuth.unlock('bad')).thenAnswer(
         (_) async =>
             const CryptoCoreFailure(CryptoCoreFailureType.wrongPassword),
@@ -393,14 +392,32 @@ void main() {
           .thenAnswer((_) async => const CryptoCoreSuccess(null));
     });
 
-    FuzzyAuthStore buildTimedStore(FakeAsync async) => FuzzyAuthStore(
-          chatAuthRepository: mockChatAuth,
-          biometricAuthRepository: mockBiometricRepo,
-          cryptoCoreService: mockService,
-          appLockThrottleRepository: throttleRepo,
-          appResetRepository: mockReset,
+    /// One process's count: its wall and monotonic clocks follow the fake
+    /// time.
+    AppLockThrottleRepository throttleOf(FakeAsync async) =>
+        AppLockThrottleRepository(
+          localDataSource: AppLockThrottleLocalDataSource(),
           now: () => start.add(async.elapsed),
+          monotonic: () => async.elapsed,
         );
+
+    FuzzyAuthStore buildTimedStore(
+      FakeAsync async, {
+      bool newProcess = false,
+    }) {
+      if (newProcess || !throttleBuilt) {
+        throttleRepo = throttleOf(async);
+        throttleBuilt = true;
+      }
+      return FuzzyAuthStore(
+        chatAuthRepository: mockChatAuth,
+        biometricAuthRepository: mockBiometricRepo,
+        cryptoCoreService: mockService,
+        appLockThrottleRepository: throttleRepo,
+        appResetRepository: mockReset,
+        now: () => start.add(async.elapsed),
+      );
+    }
 
     void failTimes(FuzzyAuthStore store, FakeAsync async, int times) {
       for (var i = 0; i < times; i++) {
@@ -505,6 +522,38 @@ void main() {
         async.flushMicrotasks();
         expect(second.state.status, AuthStateStatus.locked);
         verifyNever(() => mockChatAuth.unlock('pw'));
+
+        second.close();
+        async.flushMicrotasks();
+      });
+    });
+
+    test(
+        'a new process waits out what no running app measured, whatever the '
+        'wall clock says (security analysis round 1)', () {
+      fakeAsync((async) {
+        final first = buildTimedStore(async);
+        failTimes(first, async, 5);
+        first.close();
+        async.flushMicrotasks();
+        // App closed, the clock moved a day forward, a new process.
+        async.elapse(const Duration(days: 1));
+        when(() => mockChatAuth.status()).thenAnswer(
+          (_) async => const CryptoCoreSuccess(MasterKeyStatus.ready),
+        );
+        final second = buildTimedStore(async, newProcess: true);
+        second.checkAuthStatus();
+        async.flushMicrotasks();
+        expect(second.state.lockoutRemaining, const Duration(seconds: 30));
+
+        second.unlock('pw');
+        async.flushMicrotasks();
+        verifyNever(() => mockChatAuth.unlock('pw'));
+
+        async.elapse(const Duration(seconds: 31));
+        second.unlock('pw');
+        async.flushMicrotasks();
+        expect(second.state.status, AuthStateStatus.authenticated);
 
         second.close();
         async.flushMicrotasks();
