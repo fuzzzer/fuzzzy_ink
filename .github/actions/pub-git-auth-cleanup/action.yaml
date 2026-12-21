@@ -1,0 +1,17 @@
+name: pub git auth cleanup
+description: >-
+  Removes what pub-git-auth set up, right after `flutter pub get` fetched the
+  private `fuzzzy_ui_kit`: the deploy key file and the two --global git
+  settings. The build that follows runs third-party build code (build.rs,
+  Gradle plugins, Dart build hooks), which then finds no key on disk
+  (security analysis round 1, 2026-12-21). The kit stays in the pub cache, so
+  later pub steps resolve offline from the lock file.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -euo pipefail
+        rm -f "$HOME/.ssh/fuzzy_design_deploy_key"
+        git config --global --unset-all core.sshCommand || true
+        git config --global --remove-section url."git@github.com:fuzzzy-bot/fuzzy_design.git" || true

@@ -69,6 +69,8 @@ jobs:
       - run: cargo build --release --locked --manifest-path $CRATE/Cargo.toml   # for the Dart tests' ExternalLibrary
       # The lock file, exactly: a changed or missing entry fails instead of resolving anew.
       - run: flutter pub get --enforce-lockfile
+      # The deploy key leaves the disk once the private kit is fetched, before any build code runs.
+      - uses: ./.github/actions/pub-git-auth-cleanup
       - run: dart format --set-exit-if-changed --output=none lib test
       - run: flutter analyze --fatal-infos --fatal-warnings
       - run: flutter test
@@ -95,43 +97,18 @@ jobs:
         with: { deploy-key: "${{ secrets.FUZZY_DESIGN_DEPLOY_KEY }}" }
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with: { flutter-version: "${{ env.FLUTTER_VERSION }}", channel: stable, cache: true }
-      - name: Release signing (release tags only)
-        # A release tag is the downloadable build: it is signed with the real release key from the repository
-        # secrets, and stops here, naming them, if any is missing. Every other run is a compile proof and builds
-        # an unsigned release APK that no device installs — never one signed with a throwaway key.
-        env:
-          ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEYSTORE_PRIVATE_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PRIVATE_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          if [[ "$GITHUB_REF" != refs/tags/v* ]]; then
-            echo "FUZZZY_UNSIGNED_RELEASE_PROOF=true" >> "$GITHUB_ENV"
-            echo "Not a release tag: building an unsigned release APK as a compile proof."
-            exit 0
-          fi
-          missing=()
-          for name in ANDROID_RELEASE_KEYSTORE_BASE64 ANDROID_KEYSTORE_ALIAS ANDROID_KEYSTORE_PASSWORD ANDROID_KEYSTORE_PRIVATE_KEY_PASSWORD; do
-            [ -n "${!name:-}" ] || missing+=("$name")
-          done
-          if [ ${#missing[@]} -gt 0 ]; then
-            echo "::error::Release tag without the Android release key: repository secrets ${missing[*]} are not set (documents/security/RELEASE.md §2)."
-            exit 1
-          fi
-          umask 077
-          printf '%s' "$ANDROID_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
-          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
       - run: flutter pub get --enforce-lockfile
+      # The deploy key leaves the disk once the private kit is fetched, before any build code runs.
+      - uses: ./.github/actions/pub-git-auth-cleanup
       - run: flutter build apk --release --flavor production -t lib/main_production.dart --split-debug-info=build/symbols
         # cargokit sets CARGO_ENCODED_RUSTFLAGS for Android (NDK linker workarounds), which makes cargo ignore
         # .cargo/config.toml's rustflags; it appends to an existing value, so the path remap is seeded here.
-        # The three key values reach Gradle on release tags only (the keystore path was set above).
+        # Always unsigned here: this job runs every build.rs, proc macro, Gradle plugin and Dart build hook, so
+        # the release key never enters it (security analysis round 1, 2026-12-21). A release tag's APK is
+        # signed afterwards in android-sign, which runs no project or dependency code.
         env:
           CARGO_ENCODED_RUSTFLAGS: "--remap-path-prefix=/home/runner/.cargo/registry/src=/cargo/registry/src"
-          ANDROID_KEYSTORE_ALIAS: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.ANDROID_KEYSTORE_ALIAS || '' }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
-          ANDROID_KEYSTORE_PRIVATE_KEY_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.ANDROID_KEYSTORE_PRIVATE_KEY_PASSWORD || '' }}
+          FUZZZY_UNSIGNED_RELEASE_PROOF: "true"
       - name: 16 KB page-size check
         # Every LOAD segment of every bundled .so (the crypto core, the database library and any
         # other plugin's native code) must be aligned >= 0x4000 on the 64-bit ABIs (Android's 16 KB
@@ -163,6 +140,51 @@ jobs:
           [ "$checked" -ge 8 ] && [ "$bad" -eq 0 ]
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: android-apk, path: build/app/outputs/flutter-apk/*.apk }
+  android-sign:
+    # Release tags only: signs the APK the android job built, with the real release key from the repository
+    # secrets, and stops, naming them, if any is missing. No checkout and no dependency code: the key is
+    # present for the one signing step only and its file is deleted when that step ends, whatever happens
+    # (security analysis round 1, 2026-12-21). apksigner and zipalign come from the runner's Android SDK.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: android
+    permissions: {}   # only reads and writes this run's artifacts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with: { name: android-apk, path: unsigned }
+      - name: Sign the release APK
+        env:
+          ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEYSTORE_PRIVATE_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in ANDROID_RELEASE_KEYSTORE_BASE64 ANDROID_KEYSTORE_ALIAS ANDROID_KEYSTORE_PASSWORD ANDROID_KEYSTORE_PRIVATE_KEY_PASSWORD; do
+            [ -n "${!name:-}" ] || missing+=("$name")
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Release tag without the Android release key: repository secrets ${missing[*]} are not set (documents/security/RELEASE.md §2)."
+            exit 1
+          fi
+          tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          umask 077
+          keystore="$RUNNER_TEMP/release.keystore"
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$ANDROID_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          mkdir -p signed
+          # The passwords reach apksigner through its env: form, never its command line.
+          "$tools/apksigner" sign --alignment-preserved \
+            --ks "$keystore" --ks-key-alias "$ANDROID_KEYSTORE_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEYSTORE_PRIVATE_KEY_PASSWORD \
+            --out signed/app-production-release.apk unsigned/app-production-release.apk
+          rm -f "$keystore"
+          "$tools/apksigner" verify signed/app-production-release.apk
+          # Uncompressed native libraries stay 16 KB aligned after signing.
+          "$tools/zipalign" -c -P 16 4 signed/app-production-release.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: android-apk-signed, path: signed/app-production-release.apk }
   linux:
     permissions: { contents: read }
     runs-on: ubuntu-latest
@@ -178,6 +200,8 @@ jobs:
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with: { flutter-version: "${{ env.FLUTTER_VERSION }}", channel: stable, cache: true }
       - run: flutter pub get --enforce-lockfile
+      # The deploy key leaves the disk once the private kit is fetched, before any build code runs.
+      - uses: ./.github/actions/pub-git-auth-cleanup
       - run: flutter build linux --release -t lib/main_production.dart
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: linux-bundle, path: build/linux/x64/release/bundle }
@@ -200,6 +224,8 @@ jobs:
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with: { flutter-version: "${{ env.FLUTTER_VERSION }}", channel: stable, cache: true }
       - run: flutter pub get --enforce-lockfile
+      # The deploy key leaves the disk once the private kit is fetched, before any build code runs.
+      - uses: ./.github/actions/pub-git-auth-cleanup
       - run: flutter build windows --release -t lib/main_production.dart
       - name: Sign the Windows build (release tags only; placeholder until the certificate exists)
         # Placeholder: signs with a code-signing certificate given as a PFX in repository secrets. If the owner
@@ -222,6 +248,12 @@ jobs:
         with: { toolchain: 1.98.1, targets: "aarch64-apple-darwin,x86_64-apple-darwin" }
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with: { workspaces: "${{ env.CRATE }}" }
+      - name: ML-KEM known answers on aarch64 (Apple silicon, NEON)
+        # PQ_LAYER.md §2 and §18.1, on the architecture the iPhone, Mac and most Android phones ship
+        # (security analysis round 1, 2026-12-21). Before the private kit's key reaches this runner.
+        run: |
+          test "$(uname -m)" = arm64
+          cargo test --manifest-path $CRATE/Cargo.toml --locked -- vectors:: pq::
       - uses: ./.github/actions/pub-git-auth
         with: { deploy-key: "${{ secrets.FUZZY_DESIGN_DEPLOY_KEY }}" }
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
@@ -230,6 +262,8 @@ jobs:
       # release tag the next step signs the finished app (Developer ID, hardened runtime, sandbox checked) and
       # notarizes it. Any other run ships nothing and stays an unsigned compile+link proof.
       - run: flutter pub get --enforce-lockfile
+      # The deploy key leaves the disk once the private kit is fetched, before any build code runs.
+      - uses: ./.github/actions/pub-git-auth-cleanup
       - run: flutter build macos --release --flavor production -t lib/main_production.dart
         env:
           FLUTTER_XCODE_CODE_SIGNING_ALLOWED: "NO"
@@ -252,6 +286,37 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: macos-app, path: build/macos/fuzzzy_ink-macos.zip }
   # ios: optional, `flutter build ios --release --no-codesign` on macos-latest; allowed to be added in Phase 5.
+  rust-linux-arm64:
+    # The ML-KEM known answers on aarch64 Linux (the Android arm64 code path, NEON), on GitHub's arm runner.
+    permissions: { contents: read }
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@18f0487477426dce244608110aa2660c2893deb7 # branch 1.98.1
+        with: { toolchain: 1.98.1 }
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with: { workspaces: "${{ env.CRATE }}" }
+      - name: ML-KEM known answers on aarch64
+        run: |
+          test "$(uname -m)" = aarch64
+          cargo test --manifest-path $CRATE/Cargo.toml --locked -- vectors:: pq::
+  rust-armv7:
+    # The ML-KEM known answers on 32-bit ARM (the armeabi-v7a APK ships them; libcrux takes its portable
+    # path there): built for armv7-unknown-linux-gnueabihf, the closest target CI can run, under qemu.
+    permissions: { contents: read }
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sudo apt-get update && sudo apt-get install -y gcc-arm-linux-gnueabihf libc6-dev-armhf-cross qemu-user
+      - uses: dtolnay/rust-toolchain@18f0487477426dce244608110aa2660c2893deb7 # branch 1.98.1
+        with: { toolchain: 1.98.1, targets: armv7-unknown-linux-gnueabihf }
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with: { workspaces: "${{ env.CRATE }}" }
+      - name: ML-KEM known answers on armv7 (qemu)
+        env:
+          CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
+          CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_RUNNER: "qemu-arm -L /usr/arm-linux-gnueabihf"
+        run: 'cargo test --manifest-path $CRATE/Cargo.toml --locked --target armv7-unknown-linux-gnueabihf -- vectors:: pq::'
   rust-repro:
     # Reproducibility proof for the Rust core (documents/security/RELEASE.md): the same commit is built twice on
     # two separate runners — deliberately without Swatinem/rust-cache, so nothing compiled is shared between the
@@ -317,14 +382,14 @@ jobs:
     # bundles, published as an artifact and used as the subject list of the provenance attestation
     # (verify: `gh attestation verify <file> -R fuzzzer/fuzzzy_ink`). Release procedure: documents/security/RELEASE.md.
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [rust, flutter-test, android, linux, windows, macos, rust-repro-compare]
+    needs: [rust, rust-linux-arm64, rust-armv7, flutter-test, android, android-sign, linux, windows, macos, rust-repro-compare]
     runs-on: ubuntu-latest
     permissions: { id-token: write, attestations: write, contents: read }
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
       - run: |
           set -euo pipefail
-          sha256sum android-apk/app-production-release.apk windows-bundle/fuzzzy_ink.exe linux-bundle/fuzzzy_ink \
+          sha256sum android-apk-signed/app-production-release.apk windows-bundle/fuzzzy_ink.exe linux-bundle/fuzzzy_ink \
             macos-app/fuzzzy_ink-macos.zip linux-bundle/lib/libfuzzy_crypto_core.so windows-bundle/fuzzy_crypto_core.dll \
             | tee SHA256SUMS
           # No build-machine path may survive in a shipped core (.cargo/config.toml remap).
@@ -333,7 +398,7 @@ jobs:
         # The Rust core inside the Linux bundle and the APK must hash exactly as the independent rust-repro rebuild.
         run: |
           set -euo pipefail
-          unzip -o -q android-apk/app-production-release.apk lib/arm64-v8a/libfuzzy_crypto_core.so -d apk
+          unzip -o -q android-apk-signed/app-production-release.apk lib/arm64-v8a/libfuzzy_crypto_core.so -d apk
           cat rust-repro-1/SHA256SUMS
           grep -q "$(sha256sum linux-bundle/lib/libfuzzy_crypto_core.so | cut -d' ' -f1)  host/libfuzzy_crypto_core.so" rust-repro-1/SHA256SUMS
           grep -q "$(sha256sum apk/lib/arm64-v8a/libfuzzy_crypto_core.so | cut -d' ' -f1)  android/libfuzzy_crypto_core.so" rust-repro-1/SHA256SUMS

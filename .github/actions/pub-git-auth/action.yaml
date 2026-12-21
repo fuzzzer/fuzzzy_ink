@@ -3,9 +3,9 @@ description: >-
   Lets `flutter pub get` clone the private `fuzzzy_ui_kit` git dependency
   (github.com/fuzzzy-bot/fuzzy_design) through a read-only deploy key. Only that
   one URL is rewritten to SSH; everything else keeps using HTTPS.
-  GitHub-hosted runners only: the key file and the two --global git settings are
-  never removed (composite actions have no `post:` step) — a fresh VM per job
-  discards them; a self-hosted runner would need an explicit cleanup step.
+  Every job runs `pub-git-auth-cleanup` right after `flutter pub get`, which
+  removes the key file and the two --global git settings before any build
+  code runs (composite actions have no `post:` step).
 inputs:
   deploy-key:
     description: Private half of the read-only deploy key registered on fuzzzy-bot/fuzzy_design.
