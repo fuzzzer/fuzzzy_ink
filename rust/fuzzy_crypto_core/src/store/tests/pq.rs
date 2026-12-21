@@ -133,12 +133,7 @@ fn load_invariants_refuse_an_inconsistent_state() {
                 pq.epoch = 6;
                 pq.send.as_mut().unwrap().epoch = 6;
                 pq.recv = (1..=6)
-                    .map(|epoch| crate::pq::PqRecvChain {
-                        epoch,
-                        ck: [0; 32],
-                        next: 0,
-                        skipped: Vec::new(),
-                    })
+                    .map(|epoch| crate::pq::PqRecvChain::new(epoch, &[0; 32], &[0; 32]))
                     .collect();
             }),
         ),

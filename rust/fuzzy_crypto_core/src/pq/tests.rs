@@ -829,8 +829,13 @@ mod tamper {
             ),
             ("index + 1", with(&|v| v[14] ^= 1), CoreError::Corrupt),
             (
-                "index far",
+                "index within the sub-chain jump",
                 with(&|v| v[11..15].copy_from_slice(&5000u32.to_be_bytes())),
+                CoreError::Corrupt,
+            ),
+            (
+                "index beyond the sub-chain jump",
+                with(&|v| v[11..15].copy_from_slice(&u32::MAX.to_be_bytes())),
                 CoreError::TooOld,
             ),
             ("reserved flag", with(&|v| v[6] |= 0x02), CoreError::Corrupt),
@@ -1208,7 +1213,9 @@ mod replay {
 
 mod order {
     use super::*;
-    use crate::pq::{recv_slot, PqRecvChain, PQ_MAX_GAP};
+    use crate::pq::{
+        recv_slot, PqRecvChain, PqSendChain, PQ_MAX_SUBCHAIN_JUMP, PQ_SUBCHAIN_LEN, PQ_WINDOW,
+    };
 
     #[test]
     fn sixty_three_behind_opens_sixty_four_does_not() {
@@ -1233,28 +1240,25 @@ mod order {
     }
 
     #[test]
-    fn gap_over_two_thousand_is_too_old() {
-        let chain = || PqRecvChain {
-            epoch: 1,
-            ck: [7; 32],
-            next: 0,
-            skipped: Vec::new(),
-        };
+    fn a_jump_over_more_sub_chains_than_the_limit_is_too_old() {
+        let chain = || PqRecvChain::new(1, &[7; 32], &[9; 32]);
+        let len = PQ_SUBCHAIN_LEN;
+        let limit = (PQ_MAX_SUBCHAIN_JUMP + 1) * len + PQ_WINDOW - 1;
         let mut far = chain();
         assert_eq!(
-            recv_slot(&mut far, PQ_MAX_GAP + 1).map(|_| ()),
+            recv_slot(&mut far, limit).map(|_| ()),
             Err(CoreError::TooOld)
         );
         assert_eq!(far.next, 0, "nothing advanced");
         let mut edge = chain();
-        recv_slot(&mut edge, PQ_MAX_GAP).unwrap();
-        assert_eq!(edge.next, PQ_MAX_GAP + 1);
+        recv_slot(&mut edge, limit - 1).unwrap();
+        assert_eq!(edge.next, limit);
         assert_eq!(
             edge.skipped.len(),
             63,
             "only the last 63 skipped keys are kept"
         );
-        assert!(edge.skipped.iter().all(|(i, _)| PQ_MAX_GAP - i < 64));
+        assert!(edge.skipped.iter().all(|(i, _)| limit - 1 - i < 64));
         // The same key comes out of the window whichever path derived it.
         let mut direct = chain();
         let mut stepwise = chain();
@@ -1272,6 +1276,50 @@ mod order {
             recv_slot(&mut direct, 2).map(|_| ()),
             Err(CoreError::Replay)
         );
+    }
+
+    /// Across sub-chain boundaries the sender's keys, a receiver stepping
+    /// through every index and a receiver jumping far ahead all agree.
+    #[test]
+    fn sub_chains_agree_between_sender_stepper_and_jumper() {
+        let (ck, seed) = ([7u8; 32], [9u8; 32]);
+        let mut sender = PqSendChain::new(1, &ck, &seed);
+        let sent: Vec<[u8; 32]> = (0..3 * PQ_SUBCHAIN_LEN + 20)
+            .map(|i| {
+                let (n, mk) = sender.next_key().unwrap();
+                assert_eq!(n, i);
+                *mk
+            })
+            .collect();
+        let mut stepper = PqRecvChain::new(1, &ck, &seed);
+        for (i, key) in sent.iter().enumerate() {
+            assert_eq!(*recv_slot(&mut stepper, i as u32).unwrap(), *key, "{i}");
+        }
+        for target in [
+            PQ_SUBCHAIN_LEN - 1,
+            PQ_SUBCHAIN_LEN,
+            PQ_SUBCHAIN_LEN + 30,
+            2 * PQ_SUBCHAIN_LEN + 5,
+            3 * PQ_SUBCHAIN_LEN + 9,
+        ] {
+            let mut jumper = PqRecvChain::new(1, &ck, &seed);
+            assert_eq!(
+                *recv_slot(&mut jumper, target).unwrap(),
+                sent[target as usize]
+            );
+            // The window behind it holds the right keys, across a boundary too.
+            for back in 1..PQ_WINDOW.min(target + 1) {
+                let i = target - back;
+                assert_eq!(
+                    *recv_slot(&mut jumper, i).unwrap(),
+                    sent[i as usize],
+                    "{target} {i}"
+                );
+            }
+            // The chain goes on from there.
+            let next = target + 1;
+            assert_eq!(*recv_slot(&mut jumper, next).unwrap(), sent[next as usize]);
+        }
     }
 
     #[test]
@@ -1346,11 +1394,10 @@ mod overlap {
 
     #[test]
     fn at_most_five_receiving_epochs() {
-        let chain = |epoch, next| PqRecvChain {
-            epoch,
-            ck: [epoch as u8; 32],
-            next,
-            skipped: Vec::new(),
+        let chain = |epoch, next| {
+            let mut chain = PqRecvChain::new(epoch, &[epoch as u8; 32], &[0; 32]);
+            chain.next = next;
+            chain
         };
         let mut pq = PqState::default();
         pq.epoch = 7;
@@ -1864,5 +1911,68 @@ mod rollback {
         assert_eq!(pq(&b).th, th);
         exchange(&mut b, &mut a, "answer");
         assert_eq!(pq(&a).th, th);
+    }
+}
+
+/// Security analysis round 1: more than 2000 of one side's messages lost in
+/// an epoch while an offer or an answer was out stopped that direction for
+/// good (the outer index could not jump that far, so the stuck side never
+/// read the offer or answer that would have moved both on). Olm alone heals
+/// after one reply; the outer layer now does too.
+mod gap {
+    use super::*;
+    use crate::state::ChatState;
+
+    /// `rounds` of `from`→`to`, each followed by a reply; how many opened.
+    fn opened(from: &mut ChatState, to: &mut ChatState, rounds: usize) -> usize {
+        let mut count = 0;
+        for _ in 0..rounds {
+            let blob = send(from, "after the gap");
+            count += usize::from(recv(to, &blob).is_ok());
+            let reply = send(to, "reply");
+            let _ = recv(from, &reply);
+        }
+        count
+    }
+
+    #[test]
+    fn an_inviter_with_its_offer_out_recovers_from_a_long_gap() {
+        let (mut a, mut b) = born_pair(CHAT_X);
+        exchange(&mut a, &mut b, "hi");
+        exchange(&mut b, &mut a, "hi");
+        exchange(&mut a, &mut b, "x");
+        for _ in 0..2100 {
+            let _ = send(&mut a, "lost");
+        }
+        assert!(pq(&a).offer.is_some(), "A's offer is out");
+        let count = opened(&mut a, &mut b, 40);
+        assert!(count >= 38, "{count} of 40 opened");
+        assert!(epoch(&a) >= 2 && epoch(&a) == epoch(&b));
+    }
+
+    /// Olm itself only gets past more than 2000 lost messages of one of its
+    /// chains once the sender has a new Olm chain, which needs the partner to
+    /// have read something newer from it first: here a delayed epoch 1
+    /// message. The outer index of epoch 2 runs on across Olm chains, and was
+    /// then the only thing still refusing.
+    #[test]
+    fn an_answerer_with_its_answer_pending_recovers_from_a_long_gap() {
+        let (mut a, mut b) = born_pair(CHAT_X);
+        exchange(&mut a, &mut b, "warm up");
+        exchange(&mut b, &mut a, "warm up");
+        exchange(&mut a, &mut b, "warm up");
+        let held = send(&mut b, "epoch 1, delayed");
+        a.pq_mut().unwrap().since_epoch = crate::pq::PQ_REKEY_AFTER_INVITER;
+        exchange(&mut a, &mut b, "offer");
+        assert_eq!((epoch(&a), epoch(&b)), (1, 2));
+        for _ in 0..2100 {
+            let _ = send(&mut b, "lost");
+        }
+        assert!(pq(&b).answer.is_some(), "B's answer is pending");
+        assert_eq!(recv(&mut a, &held).as_deref(), Ok("epoch 1, delayed"));
+        exchange(&mut a, &mut b, "A's new Olm chain");
+        let count = opened(&mut b, &mut a, 40);
+        assert!(count >= 38, "{count} of 40 opened");
+        assert!(epoch(&a) >= 2 && epoch(&a) == epoch(&b));
     }
 }

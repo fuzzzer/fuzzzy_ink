@@ -956,7 +956,8 @@ messages behind the newest one you already read (per direction) can no longer be
 ### 8.2a The outer index window (post-quantum, `PQ§10`)
 
 A protected message carries its outer index `n` in the clear. Per receiving chain the state holds the chain
-key at `next` and the skipped message keys of the last 63 indexes; an index more than 2000 ahead is `TooOld`,
+key at `next`, the seed of its next sub-chain of 1024 indexes and the skipped message keys of the last 63
+indexes; an index more than 1024 whole sub-chains ahead (about a million) is `TooOld` (`PQ§4.5`, `PQ§10`),
 one 64 or more behind the newest is `TooOld`, one already used is `Replay`. It is the counter window applied to
 the outer index, so the outer layer never refuses what §8.2 would accept. At most five receiving epochs are
 kept; an older epoch's chain is dropped once the newer chains together advanced 64 indexes (`PQ§8.5`).
@@ -1977,7 +1978,7 @@ a file job's terminal event carries.
 | post-quantum type bytes | protected message `0x07`, invitation `0x08`, acceptance `0x09`, protected file `0x0A` | [`formats.rs#L43`](../../rust/fuzzy_crypto_core/src/formats.rs#L43) |
 | inner version 3 flags | `REVEAL 0x01`, `SLOT 0x02`, `OFFER 0x04`, `ANSWER 0x08` | [`formats.rs#L848`](../../rust/fuzzy_crypto_core/src/formats.rs#L848) |
 | capability flag / `seq` mask | `1 << 62` / `(1 << 62) − 1` | [`formats.rs#L850`](../../rust/fuzzy_crypto_core/src/formats.rs#L850) |
-| outer window / gap / receiving epochs | 64 / 2000 / 5 | [`pq.rs#L28`](../../rust/fuzzy_crypto_core/src/pq.rs#L28) |
+| outer window / sub-chain length / sub-chain jump / receiving epochs | 64 / 1024 / 1024 / 5 | [`pq.rs#L28`](../../rust/fuzzy_crypto_core/src/pq.rs#L28) |
 | re-key thresholds inviter / accepter, offer resend | 50 / 60, every 4th message | [`pq.rs#L34`](../../rust/fuzzy_crypto_core/src/pq.rs#L34) |
 | outer nonce | 24 random bytes per message | [`formats.rs#L59`](../../rust/fuzzy_crypto_core/src/formats.rs#L59) |
 | post-quantum domains | `FUZZZYINK_PQ_PAIRING_V1`, `FUZZZYINK_PQ_REKEY_V1`, `FUZZZYINK_PQ_EPOCH_V1`, `FUZZZYINK_PQ_STEP_V1` | [`pq.rs#L40`](../../rust/fuzzy_crypto_core/src/pq.rs#L40) |

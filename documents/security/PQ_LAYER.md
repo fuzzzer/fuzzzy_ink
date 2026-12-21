@@ -141,12 +141,13 @@ Dart.
 | `COUNTER_SEQ_MASK` | `(1 << 62) − 1` | the real per-direction counter, called `seq` |
 | `STATE_FORMAT_VERSION` | `2` | state body written by a post-quantum build (§12) |
 | `PQ_WINDOW` | 64 | outer indexes kept behind the newest one, equal to the counter window of P§8.2 |
-| `PQ_MAX_GAP` | 2000 | largest forward jump of an outer index, equal to Olm's `MAX_MESSAGE_GAP` |
+| `PQ_SUBCHAIN_LEN` | 1024 | outer indexes per sub-chain (§4.5) |
+| `PQ_MAX_SUBCHAIN_JUMP` | 1024 | whole sub-chains one received message may jump (§10): about a million indexes |
 | `PQ_MAX_RECV_EPOCHS` | 5 | receiving epochs kept per chat, equal to Olm's `MAX_RECEIVING_CHAINS` |
 | `PQ_REKEY_AFTER_INVITER` / `PQ_REKEY_AFTER_ACCEPTER` | 50 / 60 | messages in an epoch before this device offers a re-key (§8.1; coordinator default, owner may change) |
 | `PQ_NONCE_LEN` | 24 | the random outer nonce carried in every slot header (§4.6) |
 | `PQ_OFFER_RESEND` | 4 | a re-key offer rides on every 4th message until answered (§8.2) |
-| domain strings | `FUZZZYINK_PQ_PAIRING_V1`, `FUZZZYINK_PQ_REKEY_V1`, `FUZZZYINK_PQ_EPOCH_V1`, `FUZZZYINK_PQ_STEP_V1`, `FUZZZYINK_SAFETY_NUMBER_V3`, `FUZZZYINK_SAFETY_PICTURES_V4`, `FUZZZYINK_PICTURES_COMMIT_V4` | ASCII, no terminator; a `0x00` byte follows where the formulas show one |
+| domain strings | `FUZZZYINK_PQ_PAIRING_V1`, `FUZZZYINK_PQ_REKEY_V1`, `FUZZZYINK_PQ_EPOCH_V1`, `FUZZZYINK_PQ_STEP_V1`, `FUZZZYINK_PQ_SUBSEED_V1`, `FUZZZYINK_PQ_SUBCHAIN_V1`, `FUZZZYINK_SAFETY_NUMBER_V3`, `FUZZZYINK_SAFETY_PICTURES_V4`, `FUZZZYINK_PICTURES_COMMIT_V4` | ASCII, no terminator; a `0x00` byte follows where the formulas show one |
 
 - **A** is the inviter, **B** the accepter, as in P§2. Direction byte `0x00` = A→B, `0x01` = B→A.
 - An **epoch** is one set of outer keys, numbered from 1. Epoch 0 means "no outer layer" (a classical chat).
@@ -259,6 +260,28 @@ mk_n     = out[32..64]      AEAD key of message n
 `ck_n` is overwritten by `ck_{n+1}`; `mk_n` is used for exactly one AEAD call and wiped. The
 index `n` is a `u32` starting at 0 in every epoch and direction; a sender whose `n` would pass `u32::MAX` is
 `Internal`.
+
+**Sub-chains** (security analysis round 1). The indexes of one direction of one epoch are cut into sub-chains
+of `PQ_SUBCHAIN_LEN` (1024). Sub-chain 0 starts at `ck_0` as above; every later one starts at a head drawn
+from a second, forward-only chain of seeds:
+
+```
+seed_1            = KDF( salt = none, ikm = ck_0,   info = "FUZZZYINK_PQ_SUBSEED_V1",  L = 32 )   // when the chain is made
+out               = KDF( salt = none, ikm = seed_s, info = "FUZZZYINK_PQ_SUBCHAIN_V1", L = 64 )
+ck_{s·1024}       = out[ 0..32]      head of sub-chain s (replaces the step result at that index)
+seed_{s+1}        = out[32..64]
+```
+
+Within a sub-chain, keys step exactly as above, so the keys of indexes 0 to 1023 are unchanged. A chain stores
+`ck` at its position and the seed of the **next** sub-chain (`seed` in `PqSendChain` and `PqRecvChain`); on
+reaching an index that starts a sub-chain it moves to the head and the following seed at once, so the old seed
+is gone. Why: before, the only way to the key of index `n` was `n − next` steps from the receiver's position,
+so a receiver more than 2000 behind (`PQ_MAX_GAP`, a work bound on input that is not yet authenticated) could
+never catch up in that epoch, while the sender's index only grew; with an offer or an answer out, the epoch
+then never changed and that direction stopped for good, even where Olm itself had recovered. Now a receiver
+jumps a whole sub-chain in one step (§10). Forward secrecy is kept: a copy of the state holds `ck` and the
+next seed, from which only later keys follow; `seed_1` is drawn from `ck_0`, which is overwritten at the first
+step. Vector `pq_subchains`.
 
 ### 4.6 The outer AEAD
 
@@ -868,14 +891,17 @@ indexes below `next` that were derived and not yet used. The nonce comes from th
 ```
 recv_slot(chain, n):
   if n >= chain.next:
-      if n − chain.next > PQ_MAX_GAP                      -> TooOld
-      for i in chain.next ..= n:
-          (ck, mk_i) = step(ck)
-          if i == n: use mk_i
-          else if n − i < PQ_WINDOW: skipped[i] = mk_i                // keep only the last 63 before n
-          else: wipe
+      low   = max(chain.next, n + 1 − PQ_WINDOW)                     // the first index whose key is kept
+      jumps = low / PQ_SUBCHAIN_LEN − chain.next / PQ_SUBCHAIN_LEN
+      if jumps > PQ_MAX_SUBCHAIN_JUMP                     -> TooOld
+      drop (wipe) every skipped[i] with n − i >= PQ_WINDOW
+      repeat jumps times: (ck, seed) = (head, next seed) of seed  // whole sub-chains, one step each
+      position = jumps > 0 ? low − low mod PQ_SUBCHAIN_LEN : chain.next
+      while position < low: step ck, wipe the key              // at most 1023 steps
+      for i in position ..= n:
+          (ck, mk_i) = step(ck);  at a sub-chain start move to its head
+          if i == n: use mk_i  else: skipped[i] = mk_i             // only the last 63 before n
       chain.next = n + 1
-      drop every skipped[i] with n − i >= PQ_WINDOW
   else:
       if chain.next − 1 − n >= PQ_WINDOW                  -> TooOld
       if skipped has n: use and remove it
@@ -884,7 +910,11 @@ recv_slot(chain, n):
 
 The window is the counter window of P§8.2 applied to the outer index, so the outer layer never refuses a
 message the inner rules would accept, and holds a key no longer than they would. At most 63 skipped keys per
-chain, 5 chains.
+chain, 5 chains. The work for one received header, before anything is authenticated, is at most
+`PQ_MAX_SUBCHAIN_JUMP + PQ_SUBCHAIN_LEN + PQ_WINDOW` (about 2 100) KDF steps, as before about 2 000. A run of
+more than about a million lost messages in one epoch (more than 1024 sub-chains) still stops that direction;
+the chat is then paired again. Olm keeps its own gap of 2000 per Olm chain, which it gets past once the
+sender's Olm ratchet moves on (after a reply). Tests: `pq::tests::gap::*`, `pq::tests::order::*`.
 
 ---
 
@@ -1021,8 +1051,8 @@ pub struct PqState {                       // ZeroizeOnDrop; neither Debug nor C
     pub rk: Option<[u8; 32]>,              // root key of `epoch`
     pub th: Option<Vec<u8>>,               // 64: transcript hash of `epoch`
     pub bind: Option<Vec<u8>>,             // 64: th_1, for safety versions 3 and 4
-    pub send: Option<PqSendChain>,         // { epoch: u32, ck: [u8; 32], n: u32 }
-    pub recv: Vec<PqRecvChain>,            // ascending epoch; { epoch, ck, next: u32, skipped: Vec<(u32, [u8; 32])> }
+    pub send: Option<PqSendChain>,         // { epoch: u32, ck: [u8; 32], n: u32, seed: [u8; 32] }
+    pub recv: Vec<PqRecvChain>,            // ascending epoch; { epoch, ck, next: u32, skipped: Vec<(u32, [u8; 32])>, seed: [u8; 32] }
     pub since_epoch: u32,                  // §8.1
     pub my_since: Option<u64>,             // §7.4
     pub peer_since: Option<u64>,           // §7.4
@@ -1520,6 +1550,7 @@ encapsulation randomness `b2×32`; `r = 77×32`; re-key seed `c3×64`, re-key ra
 | `pq_transcript_pairing`, `pq_transcript_rekey` | §4.3, inputs and the 64-byte results |
 | `pq_epoch_secrets` | §4.4: `rk`, both chain keys, from fixed `rk_prev`, `ss`, `th` |
 | `pq_chain_steps` | §4.5: `ck`, `mk` for `n = 0, 1, 2` |
+| `pq_subchains` | §4.5: `seed_1`, `head_1`, `seed_2`, `head_2`, `seed_3`, and `mk` at 1023, 1024, 2047, 2048 (checked independently in Python) |
 | `inner_header_pq_text`, `_pq_reveal`, `_pq_offer`, `_pq_answer`, `inner_header_classical_offer` | §5.5 |
 | `message_protected`, `message_protected_answer` | §5.3 with a placeholder Olm body (as the `message` vector), real AEAD |
 | `file_header_protected` | §5.4 |

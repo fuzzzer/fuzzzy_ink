@@ -27,8 +27,13 @@ pub const KEM_SS_LEN: usize = 32;
 pub const TH_LEN: usize = 64;
 /// Outer indexes kept behind the newest one (= the counter window, P§8.2).
 pub const PQ_WINDOW: u32 = 64;
-/// Largest forward jump of an outer index (= Olm's `MAX_MESSAGE_GAP`).
-pub const PQ_MAX_GAP: u32 = 2000;
+/// Outer indexes per sub-chain (§4.5): a receiver can jump over whole
+/// sub-chains in one step each, so a long run of lost messages never leaves
+/// it behind for good.
+pub const PQ_SUBCHAIN_LEN: u32 = 1024;
+/// Largest number of whole sub-chains one received message may jump (§10):
+/// about a million indexes, at most about 2 100 KDF steps per message.
+pub const PQ_MAX_SUBCHAIN_JUMP: u32 = 1024;
 /// Receiving epochs kept per chat (= Olm's `MAX_RECEIVING_CHAINS`).
 pub const PQ_MAX_RECV_EPOCHS: usize = 5;
 /// Messages in an epoch before the inviter offers a re-key (§8.1).
@@ -42,6 +47,8 @@ const DOMAIN_PAIRING: &[u8] = b"FUZZZYINK_PQ_PAIRING_V1";
 const DOMAIN_REKEY: &[u8] = b"FUZZZYINK_PQ_REKEY_V1";
 const DOMAIN_EPOCH: &[u8] = b"FUZZZYINK_PQ_EPOCH_V1";
 const DOMAIN_STEP: &[u8] = b"FUZZZYINK_PQ_STEP_V1";
+const DOMAIN_SUBSEED: &[u8] = b"FUZZZYINK_PQ_SUBSEED_V1";
+const DOMAIN_SUBCHAIN: &[u8] = b"FUZZZYINK_PQ_SUBCHAIN_V1";
 
 pub(crate) type Secret32 = Zeroizing<[u8; 32]>;
 
@@ -143,6 +150,24 @@ pub(crate) fn step(ck: &[u8; 32]) -> Result<(Secret32, Secret32), CoreError> {
     Ok((next, mk))
 }
 
+/// `seed_1 = KDF(none, ck_0, "FUZZZYINK_PQ_SUBSEED_V1", 32)`: the seed of a
+/// chain's sub-chain 1, drawn from its first chain key when the chain is
+/// made (§4.5).
+pub(crate) fn first_subchain_seed(ck_0: &[u8; 32]) -> Result<Secret32, CoreError> {
+    kdf::<32>(None, ck_0, DOMAIN_SUBSEED)
+}
+
+/// `(head_s, seed_{s+1}) = KDF(none, seed_s, "FUZZZYINK_PQ_SUBCHAIN_V1", 64)`:
+/// the chain key at index `s · PQ_SUBCHAIN_LEN` and the next seed (§4.5).
+pub(crate) fn next_subchain(seed: &[u8; 32]) -> Result<(Secret32, Secret32), CoreError> {
+    let out = kdf::<64>(None, seed, DOMAIN_SUBCHAIN)?;
+    let mut head = Zeroizing::new([0u8; 32]);
+    let mut next = Zeroizing::new([0u8; 32]);
+    head.copy_from_slice(&out[..32]);
+    next.copy_from_slice(&out[32..]);
+    Ok((head, next))
+}
+
 /// `th_1` of a chat born protected (§4.3): `I` and `R` are the signed parts
 /// (everything before the 64-byte signature) of the `0x08` invitation and the
 /// `0x09` acceptance.
@@ -214,6 +239,8 @@ pub(crate) struct Epoch {
     pub th: [u8; TH_LEN],
     pub send_ck: Secret32,
     pub recv_ck: Secret32,
+    pub send_seed: Secret32,
+    pub recv_seed: Secret32,
 }
 
 /// The raw output of §4.4: `rk`, `ck^AB`, `ck^BA`.
@@ -252,12 +279,16 @@ pub(crate) fn derive_epoch(
         Role::Inviter => (ck_ab, ck_ba),
         Role::Accepter => (ck_ba, ck_ab),
     };
+    let send_seed = first_subchain_seed(&send_ck)?;
+    let recv_seed = first_subchain_seed(&recv_ck)?;
     Ok(Epoch {
         epoch,
         rk,
         th,
         send_ck,
         recv_ck,
+        send_seed,
+        recv_seed,
     })
 }
 
@@ -299,16 +330,48 @@ pub(crate) fn ct_hash(ct: &[u8]) -> [u8; 32] {
 // State (§12.1)
 // ---------------------------------------------------------------------------
 
-/// The sending chain of the newest epoch.
+/// The sending chain of the newest epoch: `ck` stands at index `n`, `seed`
+/// is the seed of the sub-chain after `n`'s (§4.5).
 #[derive(Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
 pub struct PqSendChain {
     pub epoch: u32,
     pub ck: [u8; 32],
     pub n: u32,
+    pub seed: [u8; 32],
 }
 
-/// One receiving chain: `ck` stands at index `next`; `skipped` holds the
-/// message keys of indexes below `next` that were derived and not used yet.
+impl PqSendChain {
+    /// The chain of an installed epoch, at index 0.
+    pub(crate) fn new(epoch: u32, ck: &[u8; 32], seed: &[u8; 32]) -> Self {
+        Self {
+            epoch,
+            ck: *ck,
+            n: 0,
+            seed: *seed,
+        }
+    }
+
+    /// `(n, mk_n)` for the next message, and the chain moved to `n + 1`
+    /// (into the next sub-chain when `n + 1` starts one). `Internal` at the
+    /// end of the index space.
+    pub(crate) fn next_key(&mut self) -> Result<(u32, Secret32), CoreError> {
+        let n = self.n;
+        let after = n.checked_add(1).ok_or(CoreError::Internal)?;
+        let (next_ck, mk) = step(&self.ck)?;
+        self.ck = *next_ck;
+        self.n = after;
+        if after.is_multiple_of(PQ_SUBCHAIN_LEN) {
+            let (head, seed) = next_subchain(&self.seed)?;
+            self.ck = *head;
+            self.seed = *seed;
+        }
+        Ok((n, mk))
+    }
+}
+
+/// One receiving chain: `ck` stands at index `next`, `seed` is the seed of
+/// the sub-chain after `next`'s (§4.5); `skipped` holds the message keys of
+/// indexes below `next` that were derived and not used yet.
 #[derive(Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
 pub struct PqRecvChain {
     pub epoch: u32,
@@ -316,6 +379,7 @@ pub struct PqRecvChain {
     pub next: u32,
     #[serde(deserialize_with = "secret_serde::skipped")]
     pub skipped: Vec<(u32, [u8; 32])>,
+    pub seed: [u8; 32],
 }
 
 /// An own offer: the seed of the key sent to the partner for `epoch`.
@@ -550,7 +614,37 @@ impl PqRecvChain {
             ck: self.ck,
             next: self.next,
             skipped,
+            seed: self.seed,
         }
+    }
+
+    /// The chain of an installed epoch, at index 0.
+    pub(crate) fn new(epoch: u32, ck: &[u8; 32], seed: &[u8; 32]) -> Self {
+        Self {
+            epoch,
+            ck: *ck,
+            next: 0,
+            skipped: Vec::with_capacity(SKIPPED_CAPACITY),
+            seed: *seed,
+        }
+    }
+
+    /// Moves `ck` (standing at `position`) one index on, into the next
+    /// sub-chain when the new position starts one; returns `mk_position`.
+    fn advance(&mut self, position: u32) -> Result<Secret32, CoreError> {
+        let (next_ck, mk) = step(&self.ck)?;
+        self.ck = *next_ck;
+        if position.wrapping_add(1).is_multiple_of(PQ_SUBCHAIN_LEN) {
+            self.switch_subchain()?;
+        }
+        Ok(mk)
+    }
+
+    fn switch_subchain(&mut self) -> Result<(), CoreError> {
+        let (head, seed) = next_subchain(&self.seed)?;
+        self.ck = *head;
+        self.seed = *seed;
+        Ok(())
     }
 }
 
@@ -574,6 +668,7 @@ impl PqState {
                 epoch: send.epoch,
                 ck: send.ck,
                 n: send.n,
+                seed: send.seed,
             }),
             recv,
             since_epoch: self.since_epoch,
@@ -686,17 +781,13 @@ impl PqState {
             self.bind = Some(epoch.th.to_vec());
         }
         // Replacing the option drops (and wipes) the old sending chain.
-        self.send = Some(PqSendChain {
-            epoch: epoch.epoch,
-            ck: *epoch.send_ck,
-            n: 0,
-        });
-        let chain = recv_chain.unwrap_or_else(|| PqRecvChain {
-            epoch: epoch.epoch,
-            ck: *epoch.recv_ck,
-            next: 0,
-            skipped: Vec::with_capacity(SKIPPED_CAPACITY),
-        });
+        self.send = Some(PqSendChain::new(
+            epoch.epoch,
+            &epoch.send_ck,
+            &epoch.send_seed,
+        ));
+        let chain = recv_chain
+            .unwrap_or_else(|| PqRecvChain::new(epoch.epoch, &epoch.recv_ck, &epoch.recv_seed));
         // Keep `recv` ascending; an installed epoch is always the newest.
         self.recv.retain(|existing| existing.epoch != chain.epoch);
         // Never grow `recv` in place (its chain keys would stay in the freed
@@ -917,11 +1008,21 @@ pub(crate) fn peer_direction_byte(role: Role) -> u8 {
 // ---------------------------------------------------------------------------
 
 /// `recv_slot(chain, n)`: the message key of index `n`, advancing the chain
-/// (on the caller's working copy). `TooOld` past the gap or below the window,
-/// `Replay` for an index already used.
+/// (on the caller's working copy). `TooOld` when `n` is more than
+/// [`PQ_MAX_SUBCHAIN_JUMP`] sub-chains ahead or below the window, `Replay`
+/// for an index already used (§10).
+///
+/// Going forward it keeps the keys of the last [`PQ_WINDOW`] indexes before
+/// `n` and derives nothing older: whole sub-chains in between are jumped
+/// with one KDF step each, so even a very long run of lost messages costs at
+/// most about `PQ_MAX_SUBCHAIN_JUMP + PQ_SUBCHAIN_LEN + PQ_WINDOW` steps.
 pub(crate) fn recv_slot(chain: &mut PqRecvChain, n: u32) -> Result<Secret32, CoreError> {
     if n >= chain.next {
-        if n - chain.next > PQ_MAX_GAP {
+        let after = n.checked_add(1).ok_or(CoreError::TooOld)?;
+        // The first index whose key is kept (or used).
+        let low = chain.next.max(after.saturating_sub(PQ_WINDOW));
+        let jumps = low / PQ_SUBCHAIN_LEN - chain.next / PQ_SUBCHAIN_LEN;
+        if jumps > PQ_MAX_SUBCHAIN_JUMP {
             return Err(CoreError::TooOld);
         }
         // Drop the keys that leave the window first, so the ones kept and the
@@ -936,17 +1037,29 @@ pub(crate) fn recv_slot(chain: &mut PqRecvChain, n: u32) -> Result<Secret32, Cor
         }
         chain.skipped.retain(|(i, _)| n - *i < PQ_WINDOW);
         reserve_wiped(&mut chain.skipped, SKIPPED_CAPACITY, |entry| *entry)?;
-        let mut used = None;
-        for i in chain.next..=n {
-            let (next_ck, mk) = step(&chain.ck)?;
-            chain.ck = *next_ck;
-            if i == n {
-                used = Some(mk);
-            } else if n - i < PQ_WINDOW {
-                chain.skipped.push((i, *mk));
+        let mut position = chain.next;
+        if jumps > 0 {
+            for _ in 0..jumps {
+                chain.switch_subchain()?;
             }
+            position = low - low % PQ_SUBCHAIN_LEN;
         }
-        chain.next = n.checked_add(1).ok_or(CoreError::TooOld)?;
+        // Indexes before the window: stepped over, keys dropped at once.
+        while position < low {
+            chain.advance(position)?;
+            position += 1;
+        }
+        let mut used = None;
+        while position <= n {
+            let mk = chain.advance(position)?;
+            if position == n {
+                used = Some(mk);
+            } else {
+                chain.skipped.push((position, *mk));
+            }
+            position += 1;
+        }
+        chain.next = after;
         used.ok_or(CoreError::Internal)
     } else {
         if chain.next - 1 - n >= PQ_WINDOW {

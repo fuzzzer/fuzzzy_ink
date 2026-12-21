@@ -201,13 +201,7 @@ pub(crate) fn encrypt_payload_tweaked(
     } else {
         let offer = pq.offer_to_send(state.role)?;
         let send = pq.send.as_mut().ok_or(CoreError::Internal)?;
-        let n = send.n;
-        if n == u32::MAX {
-            return Err(CoreError::Internal);
-        }
-        let (next_ck, mk) = pq::step(&send.ck)?;
-        send.ck = *next_ck;
-        send.n = n + 1;
+        let (n, mk) = send.next_key()?;
         let kem_ct = pq.answer.as_ref().map(|answer| answer.ct.clone());
         header.pq = Some(InnerPq {
             slot: Some(InnerSlot {
@@ -426,12 +420,7 @@ fn locate_chain(
     )?;
     let epoch = pq::derive_epoch(state.role, pq.rk.as_ref(), &ss, th, slot.epoch)?;
     drop(ss);
-    let chain = PqRecvChain {
-        epoch: slot.epoch,
-        ck: *epoch.recv_ck,
-        next: 0,
-        skipped: Vec::with_capacity(pq::PQ_WINDOW as usize),
-    };
+    let chain = PqRecvChain::new(slot.epoch, &epoch.recv_ck, &epoch.recv_seed);
     Ok((ChainRef::Installing(Box::new(chain)), Some(epoch)))
 }
 

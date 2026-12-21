@@ -970,6 +970,37 @@ fn pq_vectors(a: &Account, a_one_time_key: Curve25519PublicKey, b: &Account) -> 
         }),
     ));
 
+    // Sub-chains (§4.5): seed_1 from ck_0, then (head_s, seed_s+1) per sub-chain,
+    // and the message keys either side of the first two boundaries, through the
+    // production sending chain.
+    let seed_1 = pq::first_subchain_seed(&ab_1).expect("seed");
+    let (head_1, seed_2) = pq::next_subchain(&seed_1).expect("sub-chain");
+    let (head_2, seed_3) = pq::next_subchain(&seed_2).expect("sub-chain");
+    let mut sender = pq::PqSendChain::new(1, &ab_1, &seed_1);
+    let mut boundary_keys = Vec::new();
+    for _ in 0..=2 * pq::PQ_SUBCHAIN_LEN {
+        let (n, mk) = sender.next_key().expect("next key");
+        if [1023, 1024, 2047, 2048].contains(&n) {
+            boundary_keys.extend_from_slice(&*mk);
+        }
+    }
+    let mut subchain_bytes = Vec::new();
+    for part in [&*seed_1, &*head_1, &*seed_2, &*head_2, &*seed_3] {
+        subchain_bytes.extend_from_slice(part);
+    }
+    subchain_bytes.extend_from_slice(&boundary_keys);
+    vectors.push(Vector::bytes(
+        "pq_subchains",
+        subchain_bytes,
+        json!({
+            "rule": "seed_1 = HKDF-SHA-512(salt = none, ikm = ck_0, info = \"FUZZZYINK_PQ_SUBSEED_V1\", L = 32); \
+                     out = HKDF-SHA-512(salt = none, ikm = seed_s, info = \"FUZZZYINK_PQ_SUBCHAIN_V1\", L = 64); \
+                     head_s = out[0..32] (the chain key at index s * 1024), seed_s+1 = out[32..64]",
+            "ck_0": "ck_AB of epoch 1 (pq_epoch_secrets.hex bytes 32..64)",
+            "layout": "seed_1 | head_1 | seed_2 | head_2 | seed_3 | mk_1023 | mk_1024 | mk_2047 | mk_2048",
+        }),
+    ));
+
     // --- inner headers version 3 ----------------------------------------------
     let header = |direction, sender, recipient, secret, pq| InnerHeader {
         chat_id: CHAT_ID.to_string(),

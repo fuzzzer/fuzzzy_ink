@@ -1,0 +1,5 @@
+{
+  "ck_0": "ck_AB of epoch 1 (pq_epoch_secrets.hex bytes 32..64)",
+  "layout": "seed_1 | head_1 | seed_2 | head_2 | seed_3 | mk_1023 | mk_1024 | mk_2047 | mk_2048",
+  "rule": "seed_1 = HKDF-SHA-512(salt = none, ikm = ck_0, info = \"FUZZZYINK_PQ_SUBSEED_V1\", L = 32); out = HKDF-SHA-512(salt = none, ikm = seed_s, info = \"FUZZZYINK_PQ_SUBCHAIN_V1\", L = 64); head_s = out[0..32] (the chain key at index s * 1024), seed_s+1 = out[32..64]"
+}
