@@ -103,4 +103,21 @@ void main() {
       }
     });
   });
+
+  group('Linux (security analysis round 1, 2026-12-21)', () {
+    final main = File('linux/runner/main.cc').readAsStringSync();
+
+    test('the app creates every file and folder for its owner only', () {
+      expect(main, contains('umask(077);'));
+    });
+
+    test('its data folder is closed to other users before Flutter starts', () {
+      expect(main, contains('g_chmod(folder, 0700)'));
+      expect(main, contains('APPLICATION_ID'));
+      expect(
+        main.indexOf('keep_data_private();'),
+        lessThan(main.indexOf('my_application_new()')),
+      );
+    });
+  });
 }
