@@ -84,8 +84,10 @@ recovery key (20 B) ──Argon2id───────────────�
 ### 2.1 Platform secure storage (`flutter_secure_storage`)
 
 Options (`L/core/constants/default_constants.dart:17-46`): iOS `accountName com.fuzzzycore.ink.keys`,
-`unlocked_this_device`; macOS the same plus `usesDataProtectionKeychain: appFlavor != 'development'`; **Android: no
-`AndroidOptions` passed — plugin defaults**.
+`unlocked_this_device`; macOS the same plus `usesDataProtectionKeychain: appFlavor != 'development'`; Android
+`secureStorageAndroidOptions` = `resetOnError: false`, `migrateOnAlgorithmChange: true`, `migrateWithBackup: true` in
+every construction (security analysis round 1, 2026-12-21: the plugin default deleted entries on a Keystore error and
+answered "nothing stored"; now the error reaches the app as a `PlatformException` → `io` → `storageUnavailable`).
 
 | Key | Content | Written by |
 |---|---|---|
@@ -96,7 +98,7 @@ Options (`L/core/constants/default_constants.dart:17-46`): iOS `accountName com.
 | `vault_key_recovery_v2` | `0x11` vault key sealed to the lock (own-password vault only) | `:32` |
 | `crypto_store_key_v1` | legacy (pre-master-password) store key — only detected, never used | `:36` |
 | `auto_lock_settings_v1` | `0x20` `app-setting`‖`auto-lock` under store key | `L/.../auto_lock_settings_local_data_source.dart:17` |
-| `app_lock_throttle_v1`, `vault_password_throttle_v1` | `"<failures>;<untilMs or empty>"` plaintext | `L/.../app_lock_throttle_local_data_source.dart:19-22,44-50` |
+| `app_lock_throttle_v1`, `vault_password_throttle_v1` | `"<failures>;<untilMs or empty>;<servedMs>"` plaintext (older builds: no third part) | `L/.../app_lock_throttle_local_data_source.dart:19-22,44-50` |
 | `biometric_enabled_{chat,vault}`, `biometric_key_version_{chat,vault}`, `biometric_legacy_cleanup_{chat,vault}` | flags | `L/fuzzy_auth/data/repositories/biometric_auth_repository.dart:12-29` |
 
 `biometric_storage` items `fuzzy_biometric_password_{chat,vault}` (Android `…_v2_…`) hold the **plaintext**
@@ -153,6 +155,9 @@ Opened in `L/core/dependency_injection.dart:51-62` with 5 collections; `compactO
   every folder `UserFileStore._ensureFolder` and `VaultFileDataSource.initDirectories` create
   (`L/core/services/backup_exclusion/backup_exclusion.dart:28-41`, `UFS:191-198`).
 - Keychain items `…ThisDeviceOnly`. No `NSFileProtectionComplete` entitlement (default data protection class).
+- Linux: `linux/runner/main.cc` sets `umask(077)` before Flutter starts and `chmod 0700` on
+  `$XDG_DATA_HOME/com.fuzzzycore.ink` (and the legacy `fuzzzy_ink`) when present (security analysis round 1). No backup
+  exclusion on Linux or Windows; Windows support data stays under Roaming AppData (not changed: moving data).
 
 ---
 
@@ -169,23 +174,27 @@ Opened in `L/core/dependency_injection.dart:51-62` with 5 collections; `compactO
        deletes handoff/, incoming/, chat_archive_*.jsonl, picker caches, Android cache/user_files, cache/share_plus,
        phone Documents/Working Folder
    2.4 CryptoCoreService(storeDir=<support>)  — _core = null (no handle yet)          DI:79-83
-   2.5 ChatAuthRepository(storeExists: Directory(<support>/fuzzy_crypto_store).exists) DI:85-98
+   2.5 ChatAuthRepository(storeExists: Directory(<support>/fuzzy_crypto_store).exists,
+                          storeHasData: any <store>/*.state or <support>/vault/vault.meta) DI:85-101
    2.6 VaultLocationMigration(legacy=<documents>) then VaultFileDataSource(moveFailed) DI:191-204
 3  App: GlobalBlocProviders → FuzzyAuthStore.checkAuthStatus(); FuzzyLinkHandler.initialize()
 4  Router (L/app/app_router.dart ~150-190): link paths → "/"; onboarding gate; setupRequired → /setup;
    any route outside {onboarding, chatUnlock, setup, recover, aboutEncryption} without authenticated → /chat-unlock.
-   initial and storageUnavailable fail closed.
+   initial, storageUnavailable and keysMissing fail closed.
 ```
 
 `checkAuthStatus` (`L/fuzzy_auth/bloc/fuzzy_auth_store/fuzzy_auth_cubit.dart:40-82`):
 
 ```
 1 status = ChatAuthRepository.status()                                     chat_auth_repository.dart:31-54
-    read blobs (secure-storage exception -> io)
+    read blobs (secure-storage exception -> io; a staged recovery key with its ready mark is finished first, 3.6)
+    blobs == null, chats or a vault on disk, no legacy key -> keysMissing (check throwing counts as data)
     blobs == null                         -> notSetUp
     blobs present but store folder absent -> notSetUp   (reinstall; folder check throwing counts as present)
     else                                  -> ready
 2 io       -> cryptoCoreService.close(); emit storageUnavailable  (fail closed, retry offered)
+2b keysMissing -> close(); emit keysMissing: lock screen says nothing was erased, Try again, Erase only after the
+              confirm dialog; no recovery link (the recovery wrap lived in the same storage)
 3 notSetUp -> hasLegacyData() (crypto_store_key_v1 or legacy markers) ; emit setupRequired(previousDataFound)
 4 ready    -> biometric.discardOutdatedCopy(chat); isEnabled(chat); throttle.read(); emit locked(lockoutRemaining);
               start 1 s ticker
@@ -196,8 +205,9 @@ Opened in `L/core/dependency_injection.dart:51-62` with 5 collections; `compactO
 ```
 create(password):                                                           :64-107
   1 if loading: return
-  2 if !PasswordStrengthService.isStrongEnough(password) -> tooWeak        (score >= 55, see 3.3)
+  2 if !PasswordStrengthService.isStrongEnough(password) -> tooWeak        (>= 12 characters and "good", see 3.3)
   3 emit loading
+  3b ChatAuthRepository.status() must answer notSetUp again, else failed, STOP (never erase keysMissing/ready/io)
   4 AppResetRepository.eraseEverything(keepFirstRunChoices: true)  (3.9)    failure -> failed, STOP
   5 ChatAuthRepository.prepareSetUp(password)
       -> CCS.createMasterKey (Argon2 queue)                                 CCS:73-91
@@ -230,10 +240,14 @@ half-made store. `ChatAuthRepository.setUp` (`chat_auth_repository.dart:76-91`, 
 
 ### 3.3 Password strength (`L/core/services/password_strength_service/password_strength_service.dart`)
 
-`score = min(len·5, 40) + 15 per class (upper, lower, digit, special) − 15 sequence ("abc") − 15 triple repeat − 20 if
-len < 6`; a 36-entry common list, or such a word padded at the edges, scores 0 (`:68-127`). `isStrongEnough` ⇔
-score ≥ 55. Applies to the master password, the vault's own password, Basics, Lock-with-password and archive
-export. Not cryptography; the core accepts any non-empty password for wraps and **any password, even empty, for
+`score = min(len·5, 40) + 15 per class (upper, lower, digit, special) − 15 sequence ("abc", "qwe", "321") − 15 triple
+repeat − 20 if len < 6`; a 36-entry common list, or such a word padded at the edges, one repeated piece
+("summersummer") or fewer than 5 different characters is weak. Level is capped by length: under 8 characters weak,
+under 12 (`minNewPasswordLength`) at most fair. `isStrongEnough` ⇔ good or strong, so ≥ 12 characters (security
+analysis round 1, 2026-12-21; was: 4 characters of four kinds, or a capitalised 6-letter word, passed). Applies to
+every NEW password: master, the vault's own password, Basics, Lock-with-password and archive export. Existing
+passwords are never re-checked (unlock and open paths do not call it), so an older short one keeps working until it
+is next changed. The meter says "Use at least 12 characters" while shorter. Not cryptography; the core accepts any non-empty password for wraps and **any password, even empty, for
 `0x05` blobs and password-mode files** (§15 OBS-R1).
 
 ### 3.4 Unlock (`fuzzy_auth_cubit.dart:123-179`)
@@ -242,8 +256,9 @@ export. Not cryptography; the core accepts any non-empty password for wraps and 
 UI guard: ignore empty field, running wait, unlocking, initial            L/fuzzy_auth/ui/pages/chat_unlock_page/chat_unlock_page.dart:105-112
 unlock(password):
   1 if _attemptRunning: return; set it
-  2 t = throttle.read()                     read error -> "none" (fail open)   app_lock_throttle_repository.dart:28-47
-    remaining = max(stored wall-clock end, in-process monotonic end) - now, capped at waitAfter(n)
+  2 t = throttle.read()      read error -> a 30 s wait, again at every read while unreadable (fail closed)
+    remaining = max(stored wall-clock end, monotonic end) - now, capped at waitAfter(n); a new process takes the
+    monotonic end as now + (waitAfter(n) - served), served = what a running app measured and stored
     if remaining > 0: emit locked(wait); return  (no Argon2 run)
   3 emit unlocking
   4 ChatAuthRepository.unlock(password)                                    chat_auth_repository.dart:134-145
@@ -263,8 +278,9 @@ unlock(password):
 Waits (`L/.../app_lock_throttle_data.dart:12-51`): 5 free attempts; failure #5 → 30 s, #6 → 1 min, #7 → 2 min,
 #8 → 5 min, #9 → 10 min, ≥ #10 → 15 min. Reset only by success or recovery. The count is shared by every form that
 takes the master password (unlock, change password, enable biometrics, new recovery key, vault create / unlock with
-master / own-password switch). A monotonic end is kept in process; a restart after moving the clock forward ends a
-wait.
+master / own-password switch). A monotonic end is kept in process, and the part of the wait measured on it is stored
+(`served`, rewritten at each read when it moved ≥ 1 s), so a restart after moving the clock forward does not end a
+wait; time with the app closed does not count either (security analysis round 1).
 
 Biometric unlock (`fuzzy_auth_cubit.dart:86-106`): `readPassword(chat)` → `null` ⇒ copy gone: disable, emit
 `biometricInvalidated`; exception ⇒ stay locked; else `_verify(password)` — **no wait check on this path**.
@@ -305,8 +321,12 @@ new recovery key  (preferences cubit :197-267)
       recovery_lock = 0x20 under the open store's key
   4 if own-password vault: Rust vault_seal_for_recovery(core, lock, wrapped, vault_pw)   R/api/vault.rs:201-211
       opens the lock under the store key; vault key = unwrap own-password wrap [Argon2]; 0x11 to the lock
-  5 deleteRecovery(): delete OLD recovery wrap, vault copy, lock — BEFORE the new key is shown   chat_auth_repository.dart:247-250
-  6 pending key in cubit state; confirm -> writeRecovery (vault copy or delete, lock, wrap last); skip -> none kept
+  5 nothing written: the OLD key keeps working (security analysis round 1; was: deleted before the new key was shown)
+  6 pending key in cubit state; confirm -> writeRecovery; skip -> dropRecovery (old key ends); page closed -> old stays
+writeRecovery (master_key_local_data_source.dart), crash-safe:
+  stage master_key_recovery_next_v2, recovery_lock_next_v2, vault_key_recovery_next_v2 (or delete it), then
+  recovery_next_ready_v2 = vault|none; then apply: vault copy (or delete), lock, wrap last; then delete the mark and the
+  staged entries. read() finishes a staged key that has its mark; without the mark the staged entries stay unused.
 export (L/fuzzy_auth/ui/widgets/recovery_key_export.dart): Save -> handoff/<id>/fuzzzy-ink-recovery-key.txt -> iOS
   exportFile / system save dialog -> wipe; Print -> PNG in handoff -> print / share -> wipe(WhenBack)
 ```
@@ -320,9 +340,11 @@ settings: before unlock AutoLockSettings.standard (idle 5 min, background 1 min)
           write: seal_setting then secure-storage write; state emitted only on success
 idle timer: restarted on pointer down/move/signal and hardware keys (:68-77,149-155) — NOT on soft-keyboard typing
             fires -> authStore.lock()
-lifecycle: hidden/paused while unlocked -> _leftAt = wall clock, start Stopwatch; background 0 -> lock now,
-           else timer(background)
-           resumed -> cancel; if wall<0 || wall>=bg || mono>=bg -> lock, else restart idle       :86-121
+lifecycle: hidden/paused (whatever the lock state) -> _leftAt = wall clock, start Stopwatch; if unlocked:
+           background 0 or used up -> lock now, else timer(background - away)
+           access gained while _leftAt is set (an unlock that ended away) -> the same rule at once
+           resumed -> cancel; if wall<0 || wall>=bg || mono>=bg -> lock, else restart idle
+           (security analysis round 1: before, an unlock still running when the app left skipped the rule)
 vault: own fixed 5-minute timer from unlock, never extended                  vault_auth_cubit.dart:22,574-577
 ```
 
@@ -381,7 +403,9 @@ createVault(master_pw)                                                        :1
 unlock(pw)                                                                    :271-335
   wait per mode (own: vault count; master: app count); Rust vault_unlock(pw, wrapped) [0x10 "vault-key"] or
   vault_unlock_with_master(password_wrap, pw, wrapped); WrongPassword -> incorrectMasterPassword; count / clear;
-  save lastUnlockedAt (plain); emit unlocked(VaultKey). No in-flight guard; previous handle not closed (OBS-D10)
+  save lastUnlockedAt (plain); then _open: if a lock() came since the unlock started (_lockEpoch moved) or the app is
+  not unlocked -> close the new key, stay locked; else close any previous key, emit unlocked(VaultKey), 5-min timer.
+  Same for createVault and recover. checkVaultStatus closes and drops a held key (security analysis round 1)
 items (vault_crypto_repository.dart:489-624, vault_repository.dart:287-492):
   content JSON (file item = {"fileName","fileBytes":[int...]}, no size cap)
   seal: 0x20(bytes, vault key, "vault-item"‖u32 BE version‖item_id); optional extra 0x05 under a per-item password
@@ -396,8 +420,9 @@ own password (useOwnPassword)                                                 :3
   app: lock vault; rekey(): refuse if any custom-password item; beginRekey (vault.meta.rekey);
        per item vault_reseal(old->new) -> items/<id>.vault.rekey; restage label; deleteUnmovedLabels;
        beforeCommit: delete vault_key_recovery_v2; committed=true; commitRekey (rename meta.rekey -> meta, roll
-       staged files); close both handles; endRecoveryKey() deletes master recovery wrap, vault copy and lock
-       BEFORE the new key is saved; disable vault biometrics; show new key, keepRecoveryKey saves it
+       staged files); close both handles; disable vault biometrics; show new key: keepRecoveryKey saves it over
+       the old one (3.6), skipRecoveryKey -> endRecoveryKey() ends the old one; a closed page keeps the old key,
+       which no longer opens the vault (its copy went in beforeCommit) (security analysis round 1)
   crash: readMeta -> finishInterruptedRekey: staged meta present -> abandon (old vault), absent -> roll forward
 back to master (useMasterPassword): Rust vault_use_master_password(wrapped, vault_pw, password_wrap, master_pw);
   save meta; drop recovery copy; disable vault biometrics; wrong master pw counted on the vault count only
@@ -609,6 +634,8 @@ HandshakeCubit.completeHandshake(acceptance, chatId)                        FI/b
         commit: account (otk gone), session, peer keys, send 0, recv_highest 0, bitmap 1
       -> written before return; any failure: file byte-identical, otk survives
      failure map: invitationAlreadyUsed, wrongChat, newerVersion -> newerApp,
+                  unprotected (0x02 reply to a pending 0x08) -> downgradedReply ("not the protected kind your
+                  invite asked for; someone may be in between"),
                   unsupportedFormat/invalidSignature/corrupt -> invalidAcceptance, else unknown
   2 THEN prefs paired_acceptance_<id> = acceptance (whitespace removed)
   3 THEN Isar updateChat(status connected) if the record exists; missing record still emits success
@@ -624,7 +651,7 @@ the acceptance's `b_curve25519` (ct_eq) — else `WrongChat`. Nothing decrypted 
 |---|---|---|
 | same acceptance again, chat connected | (not called) | prefs match → "already connected" |
 | different acceptance that answers this invitation | `check_acceptance` Ok | "Someone else may have answered" (AnsweredTwicePage) |
-| different acceptance that does not | `check_acceptance` err | "damaged" / toast |
+| different acceptance that does not | `check_acceptance` err | "damaged" / toast; `Unprotected` → downgradedReply problem |
 | acceptance for an unknown chat | — | notFromYourPeople / toast |
 | second completion while Isar still says invited (core done) | `InvitationAlreadyUsed` | toast; no recovery except Remove (OBS-D3) |
 | acceptance built on a regenerated (replaced) invitation | `InvitationAlreadyUsed` (MissingOneTimeKey) | toast |
@@ -701,12 +728,20 @@ Ready    -> 4 pictures (index 0..255 into a 256-entry set; Georgian names when p
 OldInvite / pictures read failed -> full number page with a notice
 Waiting  -> full number; "{name} already sent a message?" -> warning, full number main button
 CommitMismatch -> danger screen, "Compare full number" + Remove; existing verified flag neither shown nor reset
-Number page: "Same" -> toggleVerified -> mark_verified(!isVerified) ; "Different" -> Remove ; shows "Version 1"
+Number page: "Same" -> setVerified(true, shown version) ; "Different" -> if verified: mark_verified(false) first
+            (both checks), then the red sheet with Remove ; version line from pq_status
+quantum re-check (needsQuantumCheck): verified, version 3, upgraded (not fromStart), not checked, AND state ==
+            protected -> warning + Same/Different. Same but state != protected -> "compare after {name} opens one
+            of your new messages", only "Mark as not checked" (the partner still shows version 1)
+pq_status unreadable on version 3 -> strict from-start wording, warning "couldn't read how this chat is
+            protected", no "checked before", no Same (Different / unmark only)        (security analysis round 1)
 Unmark available whenever verified.  After every mark: list cubit refreshVerification()
 ```
 
 "Checked" = `is_verified(chat)` true in the core state. Home list trust (`FI/ui/pages/home_page/home_page.dart:123-131`):
-invited → waiting; id in `unverifiedChatIds` → not checked; **otherwise checked** (fail-open, OBS-D6).
+invited → waiting; id in `verifiedChatIds` (filled only from `is_verified == true`) → checked; otherwise not checked
+(fail closed). A trust read started on an older list is dropped when a newer one started (security analysis round 1;
+was fail-open, OBS-D6).
 
 ---
 
@@ -740,6 +775,10 @@ open(request): busy -> ignore; drop previous plain/arrived copies; emit reading 
 pasted text: full link -> its blob; CCS.peekPasted(text, connected chat ids) (6.5); route:   :136-265
   Message with chat -> pasted/chosen: _openMessage now ; arrived/link: confirm screen ("Open the message from X?")
   Message without chat -> damaged    (link path says notFromYourPeople — OBS-D10a)
+  ChatFile without chat -> compared with this phone's kept received containers (length, first and last 64 KiB);
+      a match -> alreadyOpened with its person, else damaged (security analysis round 1)
+  Acceptance for a connected chat, different reply: check_acceptance ok -> second reply; Unprotected ->
+      downgradedReply problem; else damaged
 _openMessage(chat, blob)                                                                     :270-326
   1 Isar record must be connected (check-then-act, no per-chat lock)
   2 CCS.decryptText(chatId, blob) -> Rust CryptoCore::decrypt_text                          R/api/messages.rs:25-30
@@ -1137,7 +1176,8 @@ Never: master, store, KEK, history, vault, file keys, Olm state, recovery-lock s
   then silently exports such rows as `"unreadable": true` (`message_data_repository.dart:101-119`,
   `chat_archive_repository.dart:38-60`).
 - **OBS-D6 "Checked" is fail-open in the home list** (`home_page.dart:123-131`): a connected chat absent from
-  `unverifiedChatIds` (initially empty; not recomputed on `updateChat`/`deleteChat`) shows as checked.
+  `unverifiedChatIds` (initially empty; not recomputed on `updateChat`/`deleteChat`) shows as checked. **Fixed**
+  (security analysis round 1): `verifiedChatIds`, fail closed, stale reads dropped (§7).
 - **OBS-D7 Remove person can leave a chat folder** (name read after the list refetch) and a crash mid-delete leaves
   invisible rows and files (`chat_general_data_list_cubit.dart:135-174`).
 - **OBS-D8 Re-opening the store while it is open.** Enabling biometrics verifies the password with a full
@@ -1158,14 +1198,17 @@ Never: master, store, KEK, history, vault, file keys, Olm state, recovery-lock s
 - **OBS-D13 Throttle fails open and has gaps:** read errors → no wait, write errors swallowed
   (`app_lock_throttle_repository.dart:28-61`); biometric path unchecked; recovery paths unthrottled (fine at 152
   bits); `useMasterPassword` counts a wrong master password only on the vault count; corrupt/internal unlock
-  failures count as wrong passwords.
+  failures count as wrong passwords. **Read errors and the restart-after-clock-change gap fixed** (security analysis
+  round 1, §3.4); the rest stands.
 - **OBS-D14 Old recovery key deleted before the new one is saved** (`chat_auth_repository.dart:247-250`,
   `vault_auth_cubit.dart:403`): abandoning the screen or a kill leaves the device with no recovery key at all.
+  **Fixed** (security analysis round 1, §3.6): nothing is written until saved or skipped; the save is crash-safe.
 - **OBS-D15 Vault rekey commit flag.** `committed = true` is set before `commitRekey()`
   (`vault_repository.dart:129-130`); with no mutex around rekey, a concurrent `getMetadata()` →
   `finishInterruptedRekey()` could abandon or roll the staging mid-run. Needs a reviewer to confirm reachability.
 - **OBS-D16 `VaultAuthCubit.unlock`/`createVault` have no in-flight guard** and do not close a previous `VaultKey`
-  before replacing it: a double unlock leaves an open key handle until GC.
+  before replacing it: a double unlock leaves an open key handle until GC. **Fixed** (security analysis round 1, §4):
+  a key arriving after a lock is closed, a replaced key is closed, checkVaultStatus drops a held key.
 - **OBS-D17 `utf8.decode` without `allowMalformed`** on an opened seal throws and aborts the whole history load or
   export instead of marking one row (`message_data_repository.dart:174`).
 - **OBS-D18 Biometric storage holds the plaintext master password** (and vault password); anyone passing the
