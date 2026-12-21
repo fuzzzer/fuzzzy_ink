@@ -2,6 +2,11 @@
 // `Ed25519PublicKey::verify` becomes a no-op under it (`types/ed25519.rs`), so
 // every invitation/acceptance signature would silently pass (F2-3 review nit 5).
 
+#[cfg(test)]
+mod alloc_spy;
+#[cfg(test)]
+#[global_allocator]
+static ALLOCATOR: alloc_spy::Spy = alloc_spy::Spy;
 pub mod api;
 mod counters;
 pub mod error;

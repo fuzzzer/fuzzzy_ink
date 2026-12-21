@@ -313,6 +313,7 @@ pub struct PqRecvChain {
     pub epoch: u32,
     pub ck: [u8; 32],
     pub next: u32,
+    #[serde(deserialize_with = "secret_serde::skipped")]
     pub skipped: Vec<(u32, [u8; 32])>,
 }
 
@@ -320,6 +321,7 @@ pub struct PqRecvChain {
 #[derive(Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
 pub struct PqOffer {
     pub epoch: u32,
+    #[serde(deserialize_with = "secret_serde::seed")]
     pub seed: Vec<u8>,
     pub skip: u8,
 }
@@ -334,7 +336,7 @@ pub struct PqAnswer {
 
 /// The post-quantum state of one chat. Neither `Debug` nor `Clone`: copies
 /// are made only by [`PqState::try_clone_zeroizing`] (§4.8).
-#[derive(Serialize, Deserialize, Zeroize, ZeroizeOnDrop, Default)]
+#[derive(Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
 pub struct PqState {
     pub born: bool,
     pub peer_capable: bool,
@@ -343,15 +345,170 @@ pub struct PqState {
     pub th: Option<Vec<u8>>,
     pub bind: Option<Vec<u8>>,
     pub send: Option<PqSendChain>,
+    #[serde(deserialize_with = "secret_serde::recv_chains")]
     pub recv: Vec<PqRecvChain>,
     pub since_epoch: u32,
     pub my_since: Option<u64>,
     pub peer_since: Option<u64>,
+    #[serde(deserialize_with = "secret_serde::optional_seed")]
     pub pairing_seed: Option<Vec<u8>>,
     pub commit_ctx: Option<[u8; 32]>,
     pub offer: Option<PqOffer>,
     pub answer: Option<PqAnswer>,
     pub verified_pq: bool,
+}
+
+impl Default for PqState {
+    /// The empty state. `recv` is reserved for every chain it can ever hold
+    /// at once (an install pushes before it prunes), so adding a chain never
+    /// moves the others and leaves their keys in a freed buffer.
+    fn default() -> Self {
+        Self {
+            born: false,
+            peer_capable: false,
+            epoch: 0,
+            rk: None,
+            th: None,
+            bind: None,
+            send: None,
+            recv: Vec::with_capacity(RECV_CAPACITY),
+            since_epoch: 0,
+            my_since: None,
+            peer_since: None,
+            pairing_seed: None,
+            commit_ctx: None,
+            offer: None,
+            answer: None,
+            verified_pq: false,
+        }
+    }
+}
+
+/// Receiving chains held at once, at most: five kept and one being installed.
+const RECV_CAPACITY: usize = PQ_MAX_RECV_EPOCHS + 1;
+/// Skipped keys held by one chain, at most (the window less the newest).
+const SKIPPED_CAPACITY: usize = PQ_WINDOW as usize;
+
+/// Makes room for `capacity` entries in `vec` without leaving its contents in
+/// a freed buffer: a growing `Vec` frees the old buffer unwiped, so the
+/// entries are copied into a new buffer and the old one is wiped first.
+fn reserve_wiped<T: Zeroize>(
+    vec: &mut Vec<T>,
+    capacity: usize,
+    copy: impl Fn(&T) -> T,
+) -> Result<(), CoreError> {
+    if vec.capacity() >= capacity {
+        return Ok(());
+    }
+    let mut fresh = Vec::new();
+    fresh
+        .try_reserve_exact(capacity.max(vec.len()))
+        .map_err(|_| CoreError::Internal)?;
+    fresh.extend(vec.iter().map(copy));
+    let mut old = std::mem::replace(vec, fresh);
+    old.zeroize();
+    Ok(())
+}
+
+/// Deserialisers for the secret parts of [`PqState`]: each fills a buffer
+/// reserved at its final size up front, so parsing a state file never grows
+/// one and leaves a piece of a seed or key behind in freed heap memory (serde
+/// starts a sequence at capacity 0 and doubles). Longer input than a buffer
+/// may hold is an error (the state is then `Corrupt`), never a growth.
+mod secret_serde {
+    use std::fmt;
+    use std::marker::PhantomData;
+
+    use serde::de::{Deserialize, Deserializer, Error, SeqAccess, Visitor};
+    use zeroize::{Zeroize, Zeroizing};
+
+    use super::{PqRecvChain, KEM_SEED_LEN, RECV_CAPACITY, SKIPPED_CAPACITY};
+
+    struct Bounded<T> {
+        capacity: usize,
+        item: PhantomData<T>,
+    }
+
+    impl<'de, T: Deserialize<'de> + Zeroize> Visitor<'de> for Bounded<T> {
+        type Value = Vec<T>;
+
+        fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+            write!(formatter, "a sequence of at most {} items", self.capacity)
+        }
+
+        fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Vec<T>, A::Error> {
+            let mut out = Zeroizing::new(Vec::new());
+            out.try_reserve_exact(self.capacity)
+                .map_err(|_| A::Error::custom("out of memory"))?;
+            while let Some(item) = seq.next_element::<T>()? {
+                if out.len() == self.capacity {
+                    let mut item = item;
+                    item.zeroize();
+                    return Err(A::Error::invalid_length(out.len() + 1, &self));
+                }
+                out.push(item);
+            }
+            Ok(std::mem::take(&mut *out))
+        }
+    }
+
+    fn bounded<'de, D, T>(deserializer: D, capacity: usize) -> Result<Vec<T>, D::Error>
+    where
+        D: Deserializer<'de>,
+        T: Deserialize<'de> + Zeroize,
+    {
+        deserializer.deserialize_seq(Bounded {
+            capacity,
+            item: PhantomData,
+        })
+    }
+
+    pub fn seed<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>, D::Error> {
+        bounded(deserializer, KEM_SEED_LEN)
+    }
+
+    pub fn skipped<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Vec<(u32, [u8; 32])>, D::Error> {
+        bounded(deserializer, SKIPPED_CAPACITY)
+    }
+
+    pub fn recv_chains<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Vec<PqRecvChain>, D::Error> {
+        bounded(deserializer, RECV_CAPACITY)
+    }
+
+    struct OptionalSeed;
+
+    impl<'de> Visitor<'de> for OptionalSeed {
+        type Value = Option<Vec<u8>>;
+
+        fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+            formatter.write_str("null or a seed")
+        }
+
+        fn visit_none<E: Error>(self) -> Result<Self::Value, E> {
+            Ok(None)
+        }
+
+        fn visit_unit<E: Error>(self) -> Result<Self::Value, E> {
+            Ok(None)
+        }
+
+        fn visit_some<D: Deserializer<'de>>(
+            self,
+            deserializer: D,
+        ) -> Result<Self::Value, D::Error> {
+            seed(deserializer).map(Some)
+        }
+    }
+
+    pub fn optional_seed<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Option<Vec<u8>>, D::Error> {
+        deserializer.deserialize_option(OptionalSeed)
+    }
 }
 
 /// A copy of a byte string into an exactly sized buffer (no spare capacity
@@ -364,7 +521,7 @@ fn exact(bytes: &[u8]) -> Vec<u8> {
 
 impl PqRecvChain {
     fn try_clone_zeroizing(&self) -> Self {
-        let mut skipped = Vec::with_capacity(self.skipped.len());
+        let mut skipped = Vec::with_capacity(SKIPPED_CAPACITY.max(self.skipped.len()));
         skipped.extend(self.skipped.iter().copied());
         Self {
             epoch: self.epoch,
@@ -381,7 +538,7 @@ impl PqState {
     /// original, so every exit of a failed receive wipes it.
     pub fn try_clone_zeroizing(&self) -> Result<PqState, CoreError> {
         let mut recv = Vec::new();
-        recv.try_reserve_exact(self.recv.len())
+        recv.try_reserve_exact(RECV_CAPACITY.max(self.recv.len()))
             .map_err(|_| CoreError::Internal)?;
         recv.extend(self.recv.iter().map(PqRecvChain::try_clone_zeroizing));
         Ok(PqState {
@@ -500,10 +657,19 @@ impl PqState {
             epoch: epoch.epoch,
             ck: *epoch.recv_ck,
             next: 0,
-            skipped: Vec::new(),
+            skipped: Vec::with_capacity(SKIPPED_CAPACITY),
         });
         // Keep `recv` ascending; an installed epoch is always the newest.
         self.recv.retain(|existing| existing.epoch != chain.epoch);
+        // Never grow `recv` in place (its chain keys would stay in the freed
+        // buffer); the state is built with room for this push.
+        if self.recv.len() == self.recv.capacity() {
+            let _ = reserve_wiped(
+                &mut self.recv,
+                RECV_CAPACITY,
+                PqRecvChain::try_clone_zeroizing,
+            );
+        }
         self.recv.push(chain);
         self.offer = None;
         self.pairing_seed = None;
@@ -652,6 +818,18 @@ pub(crate) fn recv_slot(chain: &mut PqRecvChain, n: u32) -> Result<Secret32, Cor
         if n - chain.next > PQ_MAX_GAP {
             return Err(CoreError::TooOld);
         }
+        // Drop the keys that leave the window first, so the ones kept and the
+        // ones added fit the reserved buffer and it never grows (a grown
+        // buffer is freed unwiped, with the keys in it).
+        for entry in chain
+            .skipped
+            .iter_mut()
+            .filter(|(i, _)| n - *i >= PQ_WINDOW)
+        {
+            entry.1.zeroize();
+        }
+        chain.skipped.retain(|(i, _)| n - *i < PQ_WINDOW);
+        reserve_wiped(&mut chain.skipped, SKIPPED_CAPACITY, |entry| *entry)?;
         let mut used = None;
         for i in chain.next..=n {
             let (next_ck, mk) = step(&chain.ck)?;
@@ -663,14 +841,6 @@ pub(crate) fn recv_slot(chain: &mut PqRecvChain, n: u32) -> Result<Secret32, Cor
             }
         }
         chain.next = n.checked_add(1).ok_or(CoreError::TooOld)?;
-        for entry in chain
-            .skipped
-            .iter_mut()
-            .filter(|(i, _)| n - *i >= PQ_WINDOW)
-        {
-            entry.1.zeroize();
-        }
-        chain.skipped.retain(|(i, _)| n - *i < PQ_WINDOW);
         used.ok_or(CoreError::Internal)
     } else {
         if chain.next - 1 - n >= PQ_WINDOW {

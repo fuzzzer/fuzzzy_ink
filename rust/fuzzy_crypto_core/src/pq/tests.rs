@@ -1465,8 +1465,11 @@ mod copy {
             if let Some(answer) = &copy.answer {
                 assert_eq!(answer.ct.capacity(), answer.ct.len());
             }
+            // Key lists are reserved at their largest size, so they never
+            // grow (and free a buffer holding keys) later.
+            assert_eq!(copy.recv.capacity(), crate::pq::PQ_MAX_RECV_EPOCHS + 1);
             for chain in &copy.recv {
-                assert_eq!(chain.skipped.capacity(), chain.skipped.len());
+                assert_eq!(chain.skipped.capacity(), crate::pq::PQ_WINDOW as usize);
             }
         }
         assert!(!pq(&a).recv.last().unwrap().skipped.is_empty());
@@ -1673,5 +1676,107 @@ mod measure {
         );
         let state_len = body(&a).len();
         println!("state body, A after one re-key: {state_len} bytes");
+    }
+}
+
+/// Security analysis round 1: keys left in freed heap memory. Every block
+/// freed during the step is copied before the allocator gets it back
+/// ([`crate::alloc_spy`]) and searched for the secrets.
+mod memory {
+    use super::*;
+    use crate::alloc_spy::{found_in, freed_during};
+    use crate::state::ChatState;
+    use crate::store::test_support::temp_dir;
+    use crate::store::OpenStore;
+    use zeroize::Zeroizing;
+
+    #[test]
+    fn loading_a_state_leaves_no_seed_or_chain_key_in_freed_memory() {
+        let (mut a, mut b) = born_pair(CHAT_X);
+        exchange(&mut a, &mut b, "warm up");
+        // A pending invitation (its pairing seed) and an outstanding offer.
+        let (pending, _) = crate::pairing::create_invitation(CHAT_Y).unwrap();
+        a.pq_mut().unwrap().since_epoch = crate::pq::PQ_REKEY_AFTER_INVITER;
+        let _ = send(&mut a, "offer");
+        for _ in 0..40 {
+            let _ = send(&mut b, "skipped by a");
+        }
+        let last = send(&mut b, "opened");
+        recv(&mut a, &last).unwrap();
+        let mut secrets: Vec<Vec<u8>> = Vec::new();
+        secrets.push(pq(&pending).pairing_seed.clone().unwrap());
+        secrets.push(pq(&a).offer.as_ref().unwrap().seed.clone());
+        for chain in &pq(&a).recv {
+            secrets.push(chain.ck.to_vec());
+            secrets.extend(chain.skipped.iter().map(|(_, mk)| mk.to_vec()));
+        }
+        assert!(secrets.len() > 30);
+        let bodies = [body(&pending), body(&a)];
+        let (_, freed) = freed_during(|| {
+            for json in &bodies {
+                let state: ChatState = serde_json::from_slice(json).unwrap();
+                drop(state);
+            }
+        });
+        let secrets: Vec<&[u8]> = secrets.iter().map(Vec::as_slice).collect();
+        assert_eq!(found_in(&freed, &secrets), 0, "of {}", secrets.len());
+    }
+
+    #[test]
+    fn receiving_leaves_no_used_outer_key_in_freed_memory() {
+        let (mut a, mut b) = born_pair(CHAT_X);
+        exchange(&mut a, &mut b, "warm up");
+        exchange(&mut b, &mut a, "warm up");
+        let mut kept: Vec<Vec<u8>> = Vec::new();
+        let mut freed = Vec::new();
+        // Gaps, out-of-order opens and two re-keys, recording every receive.
+        for round in 0..6 {
+            let held: Vec<Vec<u8>> = (0..40).map(|_| send(&mut b, "held")).collect();
+            let newest = send(&mut b, "newest");
+            let (result, bytes) = freed_during(|| recv(&mut a, &newest));
+            result.unwrap();
+            freed.extend(bytes);
+            for chain in &pq(&a).recv {
+                kept.push(chain.ck.to_vec());
+                kept.extend(chain.skipped.iter().map(|(_, mk)| mk.to_vec()));
+            }
+            for blob in held.iter().step_by(3) {
+                let (_, bytes) = freed_during(|| recv(&mut a, blob));
+                freed.extend(bytes);
+            }
+            if round % 2 == 1 {
+                rekey(&mut a, &mut b);
+            }
+        }
+        let secrets: Vec<&[u8]> = kept.iter().map(Vec::as_slice).collect();
+        assert_eq!(found_in(&freed, &secrets), 0, "of {}", secrets.len());
+    }
+
+    #[test]
+    fn a_growing_and_closing_cache_leaves_no_history_key_in_freed_memory() {
+        let dir = temp_dir();
+        let key = [0x31; 32];
+        let ids: Vec<String> = (0..40)
+            .map(|i| format!("00000000-0000-4000-8000-{i:012x}"))
+            .collect();
+        let mut history_keys = Vec::new();
+        {
+            let mut store = OpenStore::open(&dir, Zeroizing::new(key)).unwrap();
+            for id in &ids {
+                let state = crate::store::test_support::fresh_state(id);
+                history_keys.push(state.history_key.to_vec());
+                store.put_state(state).unwrap();
+            }
+        }
+        let (_, freed) = freed_during(|| {
+            let mut store = OpenStore::open(&dir, Zeroizing::new(key)).unwrap();
+            for id in &ids {
+                store.with_state(id, |_| ()).unwrap();
+            }
+            drop(store);
+        });
+        let secrets: Vec<&[u8]> = history_keys.iter().map(Vec::as_slice).collect();
+        assert_eq!(found_in(&freed, &secrets), 0);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

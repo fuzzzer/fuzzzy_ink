@@ -346,6 +346,18 @@ of the struct (which grows buffers and leaves unwiped pieces of keys on the heap
 error paths included. On success the copy **replaces** `state.pq` (the old value is dropped and wiped); on
 any failure `state.pq` was never touched.
 
+**No growing buffers holding keys** (security analysis round 1). A `Vec` that grows frees its old buffer
+without wiping it, and `Zeroize` on a `Vec` reaches only its current buffer. So every list that holds key
+material is created at its largest size and never grows: `recv` with room for 6 chains (5 kept, one being
+installed before the prune), each `skipped` with room for 64 keys (the window; keys leaving the window are
+dropped before new ones are added), in new states, in working copies and when a state file is parsed. Parsing
+uses bounded deserialisers (`pq::secret_serde`) for `recv`, `skipped`, `pairing_seed` and `offer.seed` that
+fill a buffer reserved at its final size and refuse longer input (`Corrupt`), instead of serde's default,
+which starts at capacity 0 and doubles. The store's state cache holds boxed states, so a resize of the map
+moves pointers only. Tests: `pq::tests::memory::*` record every heap block freed during a load, a receive
+and a cache fill and close (a test allocator copies each block before the system allocator gets it back) and
+search them for the seeds, chain keys, skipped keys and history keys.
+
 ---
 
 ## 5. Wire formats

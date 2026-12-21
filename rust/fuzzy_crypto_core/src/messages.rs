@@ -430,7 +430,7 @@ fn locate_chain(
         epoch: slot.epoch,
         ck: *epoch.recv_ck,
         next: 0,
-        skipped: Vec::new(),
+        skipped: Vec::with_capacity(pq::PQ_WINDOW as usize),
     };
     Ok((ChainRef::Installing(Box::new(chain)), Some(epoch)))
 }
