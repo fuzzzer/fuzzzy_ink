@@ -1112,6 +1112,7 @@ Never: master, store, KEK, history, vault, file keys, Olm state, recovery-lock s
 - **OBS-R10 Two handles in one process share the OS lock** (`R/store.rs:422-431`) but have separate caches. If both
   handle the same chat concurrently, each writes its own view: a counter or message key could be reused. The app
   opens a second handle on unlock / biometric enable while the old one may still serve a call (OBS-D8).
+  *Fixed 2026-12-21:* handles of one directory and store key share one cache under a mutex (`store::StoreLock`).
 - **OBS-R11 `new_recovery_key` does not check that `password_wrap` belongs to the open store's master key**
   (`R/api/core.rs:165-182`); the app always passes its own blob, so this is a consistency assumption.
 - **OBS-R12 `decrypt_text` uses `decode_pasted`**, so an invitation pasted as a message passes the first decode and

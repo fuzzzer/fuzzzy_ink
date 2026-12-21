@@ -1761,7 +1761,10 @@ Stated so a reviewer does not have to discover them.
     the process ends ([`store.rs#L422`](../../rust/fuzzy_crypto_core/src/store.rs#L422)). A second copy of the app
     gets `Io` from `open_store` (after about a second of retries) instead of racing the first one's atomic
     writes — so it can neither corrupt a chat's state nor reuse a counter or a message key. Handles in one
-    process share the lock (since 2026-10-26).
+    process share the lock (since 2026-10-26), and handles opened with the same store key also share one
+    state cache, with every load, mutation and write of a chat under its mutex (since 2026-12-21, security
+    analysis round 1): two handles can never each advance their own copy of a chat, whatever order the app opens,
+    uses and closes them in. A handle with another key cannot open those states and keeps its own cache.
 11. **`.part` after a process kill** (§9.3) stays on disk until the next job over the same output.
 12. **Post-quantum protection covers protected messages only** (§18, `PQ_LAYER.md` §19): messages sent before a
     chat was protected — and the first message in each direction after both apps were updated — stay

@@ -12,13 +12,14 @@ use std::collections::HashMap;
 use std::fs::{self, File, TryLockError};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::thread;
 use std::time::Duration;
 
 use argon2::{Algorithm, Argon2, Params, Version};
 use chacha20poly1305::aead::{Aead, Payload};
 use chacha20poly1305::{KeyInit, XChaCha20Poly1305};
+use subtle::ConstantTimeEq;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::error::CoreError;
@@ -491,8 +492,76 @@ const LOCK_RETRY: Duration = Duration::from_millis(50);
 /// each cache a chat's state and write it back over the other's — a counter or
 /// a message key could be used twice (PROTOCOL.md §17). The OS releases the lock
 /// when the file closes: on the last handle's drop, or when the process dies.
+///
+/// Within the process the same danger exists between two handles on one
+/// directory (the app opens the new handle before it closes the old one, and
+/// nothing in the core may rely on the order the app does that in). So the
+/// lock also owns the one state cache of every handle opened with the same
+/// store key: two handles share it, and every load, mutation and write of a
+/// chat runs under its mutex. A handle with another store key cannot open
+/// these states at all and gets a cache of its own.
 struct StoreLock {
     _file: File,
+    caches: Mutex<Vec<([u8; 32], Weak<SharedCache>)>>,
+}
+
+/// The decrypted states of one store under one store key. Boxed, so a
+/// resize of the map moves pointers and never leaves a copy of a state (its
+/// keys) behind in a freed table.
+type StateCache = HashMap<String, Box<ChatState>>;
+
+/// One [`StateCache`] behind its mutex, shared by every handle of a store
+/// directory and key in this process. Dropped (every state wiped) with the
+/// last handle.
+struct SharedCache {
+    states: Mutex<StateCache>,
+}
+
+impl SharedCache {
+    /// The cache, locked. A thread that panicked while holding it may have
+    /// left a half-changed state behind: the cache is emptied then, so every
+    /// chat is read again from disk, which only ever holds complete writes.
+    fn lock(&self) -> MutexGuard<'_, StateCache> {
+        match self.states.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => {
+                let mut guard = poisoned.into_inner();
+                guard.clear();
+                self.states.clear_poison();
+                guard
+            }
+        }
+    }
+}
+
+/// Which cache a store key uses, without keeping a second copy of the key.
+fn cache_id(store_key: &[u8; 32]) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    hasher.update(b"fuzzy-store-cache");
+    hasher.update(store_key);
+    hasher.finalize().into()
+}
+
+impl StoreLock {
+    /// The cache of the handles opened with `store_key`, shared or new.
+    fn cache_for(&self, store_key: &[u8; 32]) -> Result<Arc<SharedCache>, CoreError> {
+        let id = cache_id(store_key);
+        let mut caches = self.caches.lock().map_err(|_| CoreError::Internal)?;
+        caches.retain(|(_, cache)| cache.strong_count() > 0);
+        if let Some(cache) = caches
+            .iter()
+            .find(|(other, _)| bool::from(other.ct_eq(&id)))
+            .and_then(|(_, cache)| cache.upgrade())
+        {
+            return Ok(cache);
+        }
+        let cache = Arc::new(SharedCache {
+            states: Mutex::new(HashMap::new()),
+        });
+        caches.push((id, Arc::downgrade(&cache)));
+        Ok(cache)
+    }
 }
 
 /// The store directories this process has locked. A second handle on the same
@@ -531,7 +600,10 @@ fn lock_store(root: &Path) -> Result<Arc<StoreLock>, CoreError> {
             Err(_) => return Err(CoreError::Io),
         }
     }
-    let lock = Arc::new(StoreLock { _file: file });
+    let lock = Arc::new(StoreLock {
+        _file: file,
+        caches: Mutex::new(Vec::new()),
+    });
     held.push((root.to_path_buf(), Arc::downgrade(&lock)));
     Ok(lock)
 }
@@ -567,15 +639,18 @@ fn overwrite_in_place(path: &Path) {
 }
 
 /// An unlocked store: the store key, its directory and the lazily loaded states.
-/// The cache only ever holds states that are on disk — any failure evicts.
-/// While it exists, no other process can open the same store.
+/// The cache only ever holds states that are on disk — any failure evicts —
+/// and is shared with every other handle of this process on the same
+/// directory and key ([`StoreLock`]), so two handles can never each advance
+/// their own copy of a chat. While it exists, no other process can open the
+/// same store.
 #[derive(ZeroizeOnDrop)]
 pub struct OpenStore {
     store_key: Key32,
     #[zeroize(skip)]
     root: PathBuf,
     #[zeroize(skip)]
-    cache: HashMap<String, ChatState>,
+    cache: Arc<SharedCache>,
     #[zeroize(skip)]
     _lock: Arc<StoreLock>,
 }
@@ -589,10 +664,11 @@ impl OpenStore {
         fs::create_dir_all(&root).map_err(|_| CoreError::Io)?;
         let root = fs::canonicalize(root).map_err(|_| CoreError::Io)?;
         let lock = lock_store(&root)?;
+        let cache = lock.cache_for(&store_key)?;
         Ok(Self {
             store_key,
             root,
-            cache: HashMap::new(),
+            cache,
             _lock: lock,
         })
     }
@@ -608,8 +684,15 @@ impl OpenStore {
         }
     }
 
-    /// Seals and writes `state` atomically; does not touch the cache.
+    /// Seals and writes `state` atomically, and forgets a cached copy so the
+    /// next call reads what was written.
     pub fn save_state(&self, state: &ChatState) -> Result<(), CoreError> {
+        let mut cache = self.cache.lock();
+        cache.remove(&state.chat_id);
+        self.write_state(state)
+    }
+
+    fn write_state(&self, state: &ChatState) -> Result<(), CoreError> {
         let path = self.state_path(&state.chat_id)?;
         let file = seal_state(&self.store_key, state)?;
         write_atomically(&path, &file)
@@ -634,32 +717,36 @@ impl OpenStore {
 
     /// Persists a new or replaced state and caches it.
     pub fn put_state(&mut self, state: ChatState) -> Result<(), CoreError> {
-        self.save_state(&state)?;
-        self.cache.insert(state.chat_id.clone(), state);
+        let mut cache = self.cache.lock();
+        cache.remove(&state.chat_id);
+        self.write_state(&state)?;
+        cache.insert(state.chat_id.clone(), Box::new(state));
         Ok(())
     }
 
     /// Loads (lazily), mutates and **saves before returning**. If the mutation
     /// or the save fails the cached copy is evicted, so the next call re-reads
-    /// whatever is on disk.
+    /// whatever is on disk. The whole call holds the shared cache, so no other
+    /// handle reads or writes this store in between.
     pub fn with_state_mut<T>(
         &mut self,
         chat_id: &str,
         mutate: impl FnOnce(&mut ChatState) -> Result<T, CoreError>,
     ) -> Result<T, CoreError> {
-        if !self.cache.contains_key(chat_id) {
-            let state = self.load_state(chat_id)?;
-            self.cache.insert(chat_id.to_string(), state);
-        }
         let path = self.state_path(chat_id)?;
-        let result = match self.cache.get_mut(chat_id) {
+        let mut cache = self.cache.lock();
+        if !cache.contains_key(chat_id) {
+            let state = self.load_state(chat_id)?;
+            cache.insert(chat_id.to_string(), Box::new(state));
+        }
+        let result = match cache.get_mut(chat_id) {
             Some(state) => mutate(state)
                 .and_then(|value| seal_state(&self.store_key, state).map(|file| (value, file))),
             None => Err(CoreError::Internal),
         };
         let saved = result.and_then(|(value, file)| write_atomically(&path, &file).map(|()| value));
         if saved.is_err() {
-            self.cache.remove(chat_id);
+            cache.remove(chat_id);
         }
         saved
     }
@@ -672,18 +759,23 @@ impl OpenStore {
         chat_id: &str,
         read: impl FnOnce(&ChatState) -> T,
     ) -> Result<T, CoreError> {
-        if !self.cache.contains_key(chat_id) {
+        let mut cache = self.cache.lock();
+        if !cache.contains_key(chat_id) {
             let state = self.load_state(chat_id)?;
-            self.cache.insert(chat_id.to_string(), state);
+            cache.insert(chat_id.to_string(), Box::new(state));
         }
-        self.cache.get(chat_id).map(read).ok_or(CoreError::Internal)
+        cache
+            .get(chat_id)
+            .map(|state| read(state))
+            .ok_or(CoreError::Internal)
     }
 
     /// Overwrites the state file with zeros in place (best effort), unlinks it
     /// and evicts the cache. A chat with no state file is already deleted.
     pub fn delete_chat(&mut self, chat_id: &str) -> Result<(), CoreError> {
         let path = self.state_path(chat_id)?;
-        self.cache.remove(chat_id);
+        let mut cache = self.cache.lock();
+        cache.remove(chat_id);
         // Sweep a `.state.tmp` left by a crash between write and rename (F2-2
         // review nit) — ciphertext, but "delete" should leave nothing.
         let tmp = path.with_extension(STATE_TMP_EXTENSION);
@@ -702,7 +794,7 @@ impl OpenStore {
     /// read from disk (`UnknownChat` when the chat does not exist). The state's
     /// copy is wiped with the state; this one with the returned `Key32`.
     fn history_key(&self, chat_id: &str) -> Result<Key32, CoreError> {
-        if let Some(state) = self.cache.get(chat_id) {
+        if let Some(state) = self.cache.lock().get(chat_id) {
             return Ok(Zeroizing::new(state.history_key));
         }
         let file = self.read_state_file(chat_id)?;
@@ -776,7 +868,7 @@ impl OpenStore {
 
     #[cfg(test)]
     fn is_cached(&self, chat_id: &str) -> bool {
-        self.cache.contains_key(chat_id)
+        self.cache.lock().contains_key(chat_id)
     }
 }
 

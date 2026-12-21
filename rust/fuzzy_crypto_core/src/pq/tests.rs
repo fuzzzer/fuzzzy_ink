@@ -296,6 +296,12 @@ pub(crate) mod support {
             }
         }
 
+        /// A second handle on this device's store, opened while the first
+        /// stays open (as the app does when it verifies the password).
+        pub fn second_handle(&self) -> CryptoCore {
+            CryptoCore::open_for_tests(&self.dir, self.store_key)
+        }
+
         /// Closes and opens the store again: every read comes from disk.
         pub fn reopen(&mut self) {
             self.core.close();

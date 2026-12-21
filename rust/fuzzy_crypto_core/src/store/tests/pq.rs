@@ -484,3 +484,40 @@ fn a_freshly_accepted_protected_chat_saves_reloads_and_keeps_working() {
     assert!(on_a >= 2, "re-keys ran across reloads");
     assert_eq!(on_a, on_b);
 }
+
+/// Security analysis round 1: two handles on one store directory each kept
+/// their own cache, so a handle with a stale copy would send with a counter
+/// and an outer index the other had already used. The handles now share one
+/// cache, whatever order they are used in.
+#[test]
+fn two_handles_on_one_store_share_one_copy_of_each_chat() {
+    let mut a = Device::new();
+    let mut b = Device::new();
+    pair_devices(&mut a, &mut b, CHAT_X);
+    let first = a.send(CHAT_X, "first handle");
+    let mut second = a.second_handle();
+    let from_second = second
+        .encrypt_text(CHAT_X.into(), "second handle".into())
+        .unwrap();
+    let again = a.send(CHAT_X, "first handle again");
+    assert_eq!(b.recv(CHAT_X, &first).as_deref(), Ok("first handle"));
+    assert_eq!(b.recv(CHAT_X, &from_second).as_deref(), Ok("second handle"));
+    assert_eq!(b.recv(CHAT_X, &again).as_deref(), Ok("first handle again"));
+    let reply = b.send(CHAT_X, "reply");
+    assert_eq!(
+        second.decrypt_text(CHAT_X.into(), reply.clone()).as_deref(),
+        Ok("reply")
+    );
+    assert_eq!(
+        a.recv(CHAT_X, &reply),
+        Err(CoreError::Replay),
+        "opened once"
+    );
+    // A chat deleted through one handle is gone for the other too.
+    second.delete_chat(CHAT_X.into()).unwrap();
+    assert_eq!(
+        a.core.encrypt_text(CHAT_X.into(), "x".into()).map(|_| ()),
+        Err(CoreError::UnknownChat)
+    );
+    assert!(!a.state_file(CHAT_X).exists());
+}
