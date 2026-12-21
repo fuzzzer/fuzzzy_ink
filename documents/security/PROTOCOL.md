@@ -1238,7 +1238,8 @@ the lock's public half only, which seals but does not open.
   unwrap the master key under the old password, wrap it under the new one with a fresh salt and nonce. One blob
   replaces the other in secure storage in a single write, so the change is atomic: nothing else is keyed by the
   password — the store wrap, the recovery wrap, a vault wrap under the master key and every state file stay as
-  they are. There is no "lock off": the password cannot become empty.
+  they are. There is no "lock off": the password cannot become empty. It rotates no key, on purpose
+  (`THREAT_MODEL.md` §4.3 "Why a password change still rotates nothing", R33).
 - **Recovery** (`recover_master_password`, [`api/core.rs#L125`](../../rust/fuzzy_crypto_core/src/api/core.rs#L125)):
   read the typed key, unwrap the master key from the recovery wrap, wrap it under the new master password, open
   the store. The recovery key, its lock and a vault box sealed to it stay valid. Two Argon2id runs.

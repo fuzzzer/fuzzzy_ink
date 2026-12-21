@@ -528,6 +528,19 @@ locked — by the Lock button, the idle time or the time in the background; no b
   Linux/Windows user-profile backup (§2.8) — stays openable with that old password forever. The same holds for the vault's `0x10` blob
   (`vault.meta`, §2.5), which travels with any copy of the vault folder, plus the vault password. The only remedy is to delete every
   chat and the vault (or wipe the app) — R33.
+- **Why a password change still rotates nothing** (decision after security analysis round 1, 2026-12-21). A
+  new master key on a password change would not help by itself: the store key under it would be the same, and
+  an old copy of the store wrap plus the old password still yields it, so every state file would still open.
+  Real revocation needs a new store key too, which means re-sealing every state file, every sealed app setting
+  and the recovery lock; re-wrapping the master-mode vault key in `vault.meta`; and a **new recovery key**,
+  because the recovery wrap can only be made with the recovery key, which the user does not type when changing
+  the password. Those writes span the core's state files and the app's secure storage, which has no
+  transaction, so the core alone cannot make the change crash-safe: a process kill between a new password wrap
+  and the matching store wrap would lock the user out of every chat. Doing it safely needs a two-phase change
+  across both layers (new wraps stored beside the old, state files readable under either store key until a
+  single commit point, then the old ones removed) and a user flow that saves the new recovery key before the
+  commit. That is a feature for the owner to decide (a "my password leaked" action), not a fix; until then
+  the residual is exactly R33.
 
 **With the master password** (or the recovery key, or the unlocked device in hand):
 
@@ -614,8 +627,12 @@ Largely a non-goal (§7.1), stated here so the boundary is visible:
   cross to Dart and are wiped in Rust on drop (`PROTOCOL.md` §13 "Inside the crate"); there is no logging of
   any secret; the state file body is serialised into an exactly-sized wiped buffer so no partial copy of a
   key is left on the heap by buffer growth (`PROTOCOL.md` §10.3; test:
-  `store::tests::state_body_is_exactly_sized_with_full_skipped_key_stores`); the Argon2 block buffer is
-  owned by the crate and wiped after each run (`PROTOCOL.md` §11).
+  `store::tests::state_body_is_exactly_sized_with_full_skipped_key_stores`); since security analysis round 1
+  the same holds when a state file is read and while messages are received: the post-quantum seeds and the
+  lists of chain and skipped keys are parsed into buffers reserved at their final size and never grow, and the
+  state cache holds boxed states (`PQ_LAYER.md` §4.8; tests `pq::tests::memory::*`, which copy every freed
+  heap block and search it); the Olm pickles' own parsing inside vodozemac is outside this; the Argon2 block
+  buffer is owned by the crate and wiped after each run (`PROTOCOL.md` §11).
 - **Not defended:** a process running as the same OS user on a desktop can read the unlocked app's memory,
   the clipboard, the screen and — on Linux (libsecret) and on a development-flavour macOS build — the
   keystore entries that hold the wrapped master key (still under the master password). On Android the app
