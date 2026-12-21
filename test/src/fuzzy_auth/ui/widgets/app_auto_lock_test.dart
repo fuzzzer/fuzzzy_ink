@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -108,6 +110,92 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
     verify(() => store.lock()).called(1);
+  });
+
+  group(
+      'an unlock still running when the app leaves (security analysis '
+      'round 1, 2026-12-21)', () {
+    late StreamController<FuzzyAuthState> states;
+    final unlocking = const FuzzyAuthState.initial()
+        .copyWith(status: AuthStateStatus.unlocking);
+
+    Future<void> pumpUnlocking(WidgetTester tester) async {
+      states = StreamController<FuzzyAuthState>();
+      addTearDown(states.close);
+      whenListen(store, states.stream, initialState: unlocking);
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<FuzzyAuthStore>.value(value: store),
+            BlocProvider<AutoLockCubit>.value(value: autoLock),
+          ],
+          child: const AppAutoLock(
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: SizedBox.expand(key: ValueKey('content')),
+            ),
+          ),
+        ),
+      );
+    }
+
+    void leave(WidgetTester tester) {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    }
+
+    void comeBack(WidgetTester tester) {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    }
+
+    testWidgets('it ends away: the background time still locks the app',
+        (tester) async {
+      await pumpUnlocking(tester);
+      leave(tester);
+      states.add(unlocked);
+      await tester.pump();
+      await tester.pump(const Duration(minutes: 1, seconds: 1));
+      verify(() => store.lock()).called(1);
+      comeBack(tester);
+    });
+
+    testWidgets('three minutes away, back: locked on return', (tester) async {
+      final real = AppAutoLock.wallClock;
+      addTearDown(() => AppAutoLock.wallClock = real);
+      var wall = DateTime(2026, 12, 21, 12);
+      AppAutoLock.wallClock = () => wall;
+      await pumpUnlocking(tester);
+      leave(tester);
+      states.add(unlocked);
+      await tester.pump();
+      // A phone that froze the timer while away: the clocks decide.
+      wall = wall.add(const Duration(minutes: 3));
+      comeBack(tester);
+      await tester.pump();
+      verify(() => store.lock()).called(greaterThanOrEqualTo(1));
+    });
+
+    testWidgets('"Right away": locks the moment the unlock ends',
+        (tester) async {
+      whenListen(
+        autoLock,
+        const Stream<AutoLockSettings>.empty(),
+        initialState: const AutoLockSettings(
+          idle: Duration(minutes: 5),
+          background: Duration.zero,
+        ),
+      );
+      await pumpUnlocking(tester);
+      leave(tester);
+      verifyNever(() => store.lock());
+      states.add(unlocked);
+      await tester.pump();
+      verify(() => store.lock()).called(1);
+      comeBack(tester);
+    });
   });
 
   test('the longer of the two clocks counts; a negative wall clock locks', () {

@@ -82,23 +82,32 @@ class _AppAutoLockState extends State<AppAutoLock> with WidgetsBindingObserver {
     if (_isUnlocked) _authStore.lock();
   }
 
+  /// While away and unlocked: lock now if the background time is "right
+  /// away" or already used up, otherwise when what is left of it ends.
+  void _applyBackgroundRule() {
+    final left = _settings.background - _away.elapsed;
+    if (_settings.background == Duration.zero || left <= Duration.zero) {
+      _lock();
+    } else {
+      _backgroundTimer?.cancel();
+      _backgroundTimer = Timer(left, _lock);
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     switch (state) {
       case AppLifecycleState.hidden:
       case AppLifecycleState.paused:
-        if (_leftAt != null || !_isUnlocked) return;
+        // The time away is measured whatever the lock's state: an unlock
+        // still running when the app left must meet the background rule
+        // when it ends (security analysis round 1, 2026-12-21).
+        if (_leftAt != null) return;
         _leftAt = AppAutoLock.wallClock();
         _away
           ..reset()
           ..start();
-        final background = _settings.background;
-        if (background == Duration.zero) {
-          _lock();
-        } else {
-          _backgroundTimer?.cancel();
-          _backgroundTimer = Timer(background, _lock);
-        }
+        if (_isUnlocked) _applyBackgroundRule();
       case AppLifecycleState.resumed:
         final leftAt = _leftAt;
         _leftAt = null;
@@ -135,10 +144,12 @@ class _AppAutoLockState extends State<AppAutoLock> with WidgetsBindingObserver {
                 if (mounted) _restartIdleTimer();
               });
               _restartIdleTimer();
+              // Unlocked while the app is away (an unlock that was still
+              // running when it left): the background rule applies now.
+              if (_leftAt != null) _applyBackgroundRule();
             } else {
               _idleTimer?.cancel();
               _backgroundTimer?.cancel();
-              _leftAt = null;
             }
           },
         ),
