@@ -68,6 +68,25 @@ All notable changes to Fuzzzy Ink are documented here. The format follows
   - Linux: the app's files are readable by your user account only.
   - The Android release key is used only in a separate signing step, and the post-quantum known-answer tests also
     run on 64-bit and 32-bit ARM.
+  - **Nothing you open or lock is lost any more if the app stops at the wrong moment.** A message, a file or a
+    new connection could be lost for good when the app was closed by the phone, locked itself, or could not save
+    to its history right after opening or locking, and pasting the message again then said "damaged" or "already
+    opened". Now the app keeps what it just opened or locked in a sealed place until it is safely in the history,
+    and finishes saving the next time you unlock:
+    - A message you opened is shown even if it could not be saved right then, and appears in the person's history
+      after the next unlock.
+    - A message you locked is always handed to you to send, even if your own copy could not be saved right then;
+      your copy appears in the history after the next unlock.
+    - A file you received is kept unless it is really damaged. If opening it was stopped or failed (a full disk,
+      for example), it is in the person's history and opens from there; nobody has to send it again.
+    - A reply to your invite that was interrupted while connecting is finished at the next unlock, or by opening
+      the same reply again, instead of saying "already used".
+    - An invite whose creation was interrupted no longer leaves hidden leftovers on the phone.
+  - A locked message or file this phone has no key for (too old, already opened here, or meant for someone else)
+    now says so, instead of "damaged".
+  - **Fingerprint and face unlock no longer keep your password on the phone.** They now keep a random secret that
+    only opens the app (or My safe) on this phone and is useless anywhere else. Because of this change, fingerprint
+    or face unlock is turned off once by the update: turn it on again in Settings.
 - **Crypto library security update.** The library that runs chats and pairing (vodozemac) moves from 0.10.0 to
   0.11.2, with the curve, JSON and hashing libraries under it, which closes six published security advisories,
   the most important about keys that were not fully wiped from memory. Messages look exactly as before: chats,
