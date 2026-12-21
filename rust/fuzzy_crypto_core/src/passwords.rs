@@ -30,7 +30,11 @@ pub fn seal_bytes(password: &[u8], bytes: &[u8]) -> Result<Vec<u8>, CoreError> {
 }
 
 /// [`seal_bytes`] with the parameters and randomness supplied — the golden
-/// test pins the output and the fuzz tests use cheap parameters.
+/// test pins the output and the fuzz tests use cheap parameters. An empty
+/// password is refused (`WrongPassword`) before any Argon2 run: the blob
+/// travels over open channels, and strength beyond that is the app's
+/// judgement. Opening is unchanged, so an old blob sealed under one still
+/// opens.
 pub(crate) fn seal_bytes_with(
     password: &[u8],
     bytes: &[u8],
@@ -38,6 +42,7 @@ pub(crate) fn seal_bytes_with(
     salt: [u8; 16],
     nonce: [u8; 24],
 ) -> Result<Vec<u8>, CoreError> {
+    crate::master::refuse_empty(password)?;
     let key = store::derive_kek(password, &salt, params)?;
     let mut blob = PasswordSealed {
         salt,
@@ -88,6 +93,32 @@ mod tests {
 
     use super::*;
     use crate::formats::{decode_envelope, encode_text, BlobKind};
+
+    /// Security analysis round 1: the core sealed under an empty password.
+    #[test]
+    fn an_empty_password_never_seals() {
+        assert_eq!(
+            seal_text(b"", "secret").map(|_| ()),
+            Err(CoreError::WrongPassword)
+        );
+        assert_eq!(
+            seal_bytes(b"", b"secret").map(|_| ()),
+            Err(CoreError::WrongPassword)
+        );
+        // A blob an earlier build sealed under "" still opens.
+        let (salt, nonce) = ([1u8; 16], [2u8; 24]);
+        let key = store::derive_kek(b"", &salt, ARGON2_PARAMS).unwrap();
+        let mut blob = PasswordSealed {
+            salt,
+            params: ARGON2_PARAMS,
+            nonce,
+            ciphertext: Vec::new(),
+        }
+        .encode();
+        let ciphertext = store::seal(&key, &nonce, &blob[..AAD_LEN], b"old").unwrap();
+        blob.extend_from_slice(&ciphertext);
+        assert_eq!(open_bytes(b"", &blob).unwrap(), b"old");
+    }
 
     const PASSWORD: &[u8] = b"pw";
     /// Cheap Argon2id for the many-KDF tests; the header carries it, so `open`
@@ -142,8 +173,11 @@ mod tests {
 
         // Fresh salt and nonce every time: two seals of the same text differ.
         assert_ne!(seal_text(PASSWORD, "hello").unwrap(), text);
-        // Empty text and empty password are valid.
-        assert_eq!(open_text(b"", &seal_text(b"", "").unwrap()).unwrap(), "");
+        // Empty text is valid (an empty password is not: see below).
+        assert_eq!(
+            open_text(PASSWORD, &seal_text(PASSWORD, "").unwrap()).unwrap(),
+            ""
+        );
     }
 
     #[test]

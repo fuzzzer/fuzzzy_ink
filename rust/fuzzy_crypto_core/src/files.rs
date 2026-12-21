@@ -101,7 +101,9 @@ impl FileSetup {
 // ---------------------------------------------------------------------------
 
 /// Encrypts `input` into the container at `output` under
-/// `Argon2id(password, setup.salt, setup.params)`.
+/// `Argon2id(password, setup.salt, setup.params)`. An empty password is
+/// refused (`WrongPassword`) before anything is read or written; decrypting
+/// is unchanged.
 pub(crate) fn encrypt_with_password(
     password: &[u8],
     setup: &FileSetup,
@@ -110,6 +112,7 @@ pub(crate) fn encrypt_with_password(
     job: &AtomicU8,
     progress: Progress<'_>,
 ) -> Result<(), CoreError> {
+    crate::master::refuse_empty(password)?;
     let key = store::derive_kek(password, &setup.salt, setup.params)?;
     encrypt_chunks(&key, &setup.header(), input, output, job, progress)
 }
@@ -1238,6 +1241,23 @@ mod tests {
         assert_eq!(decrypt(&files, PASSWORD).unwrap_err(), CoreError::Corrupt);
         files.assert_no_output();
         assert_eq!(files.entries(), ["plain.bin", "sealed.fuzz"]);
+    }
+
+    /// Security analysis round 1: a password-mode file sealed under "".
+    #[test]
+    fn an_empty_password_never_encrypts_and_creates_nothing() {
+        let files = Files::with_plaintext(b"secret");
+        let result = encrypt_with_password(
+            b"",
+            &small_setup(),
+            &files.plain,
+            &files.sealed,
+            &running(),
+            &mut |_| {},
+        );
+        assert_eq!(result.unwrap_err(), CoreError::WrongPassword);
+        assert!(!files.sealed.exists());
+        assert!(!Files::part_of(&files.sealed).exists());
     }
 
     #[test]

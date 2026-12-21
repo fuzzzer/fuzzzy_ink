@@ -657,6 +657,10 @@ password and salt) and the recorded cost parameters (so they cannot be swapped).
 it is an AEAD input already, and any change to it fails the tag by itself. Fewer than 16 bytes after the nonce
 is `Corrupt`. Decryption rules and error mapping: §11.
 
+Sealing refuses an empty password (`WrongPassword`, before any Argon2 run); so does encrypting a
+password-mode file container (§9). Strength beyond that is the app's judgement. Opening is unchanged, so a blob
+or file an earlier build sealed under an empty password still opens.
+
 ### 6.8 Wrapped key `0x10` (storage only)
 
 Vectors: `wrapped_master_key` (key `33×32`, password `pw`, salt `11×16`, nonce `22×24`, AAD `master-key`) and
