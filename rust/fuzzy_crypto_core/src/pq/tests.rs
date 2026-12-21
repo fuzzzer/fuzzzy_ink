@@ -1780,3 +1780,89 @@ mod memory {
         let _ = std::fs::remove_dir_all(dir);
     }
 }
+
+/// Security analysis round 1: a device whose state file is put back to
+/// before its own re-key offer draws a new seed for the same epoch; the
+/// partner, which answered the first offer, used to ignore the new one, so
+/// the partner's messages never opened again and re-keying stopped.
+mod rollback {
+    use super::*;
+    use crate::state::ChatState;
+
+    /// `rounds` of A→B then B→A; returns how many of each direction opened.
+    fn talk(a: &mut ChatState, b: &mut ChatState, rounds: usize) -> (usize, usize) {
+        let (mut to_b, mut to_a) = (0, 0);
+        for _ in 0..rounds {
+            let blob = send(a, "a");
+            to_b += usize::from(recv(b, &blob).is_ok());
+            let blob = send(b, "b");
+            to_a += usize::from(recv(a, &blob).is_ok());
+        }
+        (to_b, to_a)
+    }
+
+    #[test]
+    fn an_offerer_put_back_before_its_offer_is_answered_again() {
+        let (mut a, mut b) = born_pair(CHAT_X);
+        exchange(&mut a, &mut b, "a1");
+        exchange(&mut b, &mut a, "b1");
+        exchange(&mut a, &mut b, "a2");
+        a.pq_mut().unwrap().since_epoch = crate::pq::PQ_REKEY_AFTER_INVITER;
+        let snapshot = copy_state(&a);
+        let offer = send(&mut a, "offer, then A's file is put back");
+        assert!(carries_offer(&offer));
+        recv(&mut b, &offer).unwrap();
+        assert_eq!(epoch(&b), 2);
+        let mut a = snapshot;
+        let (to_b, to_a) = talk(&mut a, &mut b, 40);
+        assert!(to_b >= 38, "A to B: {to_b} of 40");
+        assert!(to_a >= 30, "B to A recovers: {to_a} of 40");
+        assert!(epoch(&a) >= 2 && epoch(&a) == epoch(&b));
+        assert_eq!(pq(&a).th, pq(&b).th);
+        // Re-keying goes on.
+        let before = epoch(&a);
+        rekey(&mut a, &mut b);
+        assert_eq!(epoch(&a), before + 1);
+    }
+
+    #[test]
+    fn an_upgrade_offerer_put_back_is_answered_again_with_a_new_number() {
+        // A's Olm sending chain exists before the copy (Olm itself cannot
+        // survive a rollback across a new ratchet key of its own).
+        let (mut a, mut b) = classical_pair(CHAT_X);
+        exchange(&mut a, &mut b, "m0");
+        a.pq_mut().unwrap().peer_capable = true; // as if B's flag arrived
+        let snapshot = copy_state(&a);
+        let offer = send(&mut a, "m2: A's upgrade offer");
+        recv(&mut b, &offer).unwrap();
+        assert_eq!(epoch(&b), 1);
+        let first_bind = pq(&b).bind.clone();
+        b.pq_mut().unwrap().verified_pq = true;
+        let mut a = snapshot;
+        let (_, to_a) = talk(&mut a, &mut b, 20);
+        assert!(to_a >= 15, "B to A recovers: {to_a} of 20");
+        assert_eq!((epoch(&a), epoch(&b)), (1, 1));
+        assert_eq!(pq(&a).bind, pq(&b).bind, "both show the same number");
+        assert_ne!(pq(&b).bind, first_bind);
+        assert!(
+            !pq(&b).verified_pq,
+            "a check of the old number is withdrawn"
+        );
+    }
+
+    #[test]
+    fn a_repeated_offer_with_the_same_key_changes_nothing() {
+        let (mut a, mut b) = born_pair(CHAT_X);
+        a.pq_mut().unwrap().since_epoch = crate::pq::PQ_REKEY_AFTER_INVITER;
+        let offer = exchange(&mut a, &mut b, "offer");
+        let th = pq(&b).th.clone();
+        for _ in 0..8 {
+            let again = exchange(&mut a, &mut b, "maybe the offer again");
+            assert!(!carries_offer(&again) || pq(&b).th == th);
+        }
+        assert!(carries_offer(&offer));
+        assert_eq!(pq(&b).th, th);
+        exchange(&mut b, &mut a, "answer");
+        assert_eq!(pq(&a).th, th);
+    }
+}

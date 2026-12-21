@@ -11,6 +11,7 @@ use hkdf::Hkdf;
 use libcrux_ml_kem::mlkem768;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256, Sha512};
+use subtle::ConstantTimeEq;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::error::CoreError;
@@ -334,6 +335,23 @@ pub struct PqAnswer {
     pub ct: Vec<u8>,
 }
 
+/// What this device needs to answer its partner's offer for `epoch` again
+/// (security analysis round 1): kept from the answer until the next epoch is
+/// installed. A partner whose state file was put back to before its offer
+/// draws a new seed for the same epoch and can never open the first answer;
+/// an offer for this epoch with another key can only mean that, so this
+/// device answers it again from the same `rk_{e-1}` and `th_{e-1}`.
+#[derive(Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+pub struct PqAnswered {
+    pub epoch: u32,
+    /// SHA-256 of the encapsulation key that was answered.
+    pub ek_hash: [u8; 32],
+    /// The root key and transcript the epoch was derived from (`None` for
+    /// epoch 1 of an upgraded chat).
+    pub rk_prev: Option<[u8; 32]>,
+    pub th_prev: Option<Vec<u8>>,
+}
+
 /// The post-quantum state of one chat. Neither `Debug` nor `Clone`: copies
 /// are made only by [`PqState::try_clone_zeroizing`] (§4.8).
 #[derive(Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
@@ -356,6 +374,9 @@ pub struct PqState {
     pub offer: Option<PqOffer>,
     pub answer: Option<PqAnswer>,
     pub verified_pq: bool,
+    /// See [`PqAnswered`]; absent from the file while `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answered: Option<PqAnswered>,
 }
 
 impl Default for PqState {
@@ -380,6 +401,7 @@ impl Default for PqState {
             offer: None,
             answer: None,
             verified_pq: false,
+            answered: None,
         }
     }
 }
@@ -569,6 +591,12 @@ impl PqState {
                 ct: exact(&answer.ct),
             }),
             verified_pq: self.verified_pq,
+            answered: self.answered.as_ref().map(|answered| PqAnswered {
+                epoch: answered.epoch,
+                ek_hash: answered.ek_hash,
+                rk_prev: answered.rk_prev,
+                th_prev: answered.th_prev.as_deref().map(exact),
+            }),
         })
     }
 
@@ -624,6 +652,16 @@ impl PqState {
                 return bad;
             }
         }
+        if let Some(answered) = &self.answered {
+            let first = answered.epoch == 1;
+            if answered.epoch != self.epoch
+                || first != answered.rk_prev.is_none()
+                || first != answered.th_prev.is_none()
+                || !len_ok(&answered.th_prev, TH_LEN)
+            {
+                return bad;
+            }
+        }
         if self.pairing_seed.is_some() && (role != Role::Inviter || has_session) {
             return bad;
         }
@@ -673,6 +711,7 @@ impl PqState {
         self.recv.push(chain);
         self.offer = None;
         self.pairing_seed = None;
+        self.answered = None;
         self.since_epoch = 0;
         if self.my_since.is_none() {
             self.my_since = Some(send_counter);
@@ -761,7 +800,9 @@ impl PqState {
 
     /// `apply_offer(pq, state, x, ek)` (§17.4), after the carrying message
     /// passed every check: ignore a stale offer or one that loses the
-    /// tie-break, otherwise encapsulate, install `x` and keep the answer.
+    /// tie-break, answer again an offer for the epoch this device answered
+    /// whose key changed (the partner lost its seed, §8.2), otherwise
+    /// encapsulate, install `x` and keep the answer.
     pub(crate) fn apply_offer(
         &mut self,
         role: Role,
@@ -771,6 +812,13 @@ impl PqState {
         ek: &[u8],
     ) -> Result<(), CoreError> {
         if x <= self.epoch {
+            let replaced = x == self.epoch
+                && self.answered.as_ref().is_some_and(|answered| {
+                    answered.epoch == x && !bool::from(answered.ek_hash.ct_eq(&ek_hash(ek)))
+                });
+            if replaced {
+                return self.answer_again(role, ids, send_counter, x, ek);
+            }
             return Ok(());
         }
         if self.offer.is_some() && role == Role::Inviter {
@@ -781,15 +829,73 @@ impl PqState {
             return Err(CoreError::Corrupt);
         }
         self.offer = None;
+        let rk_prev = self.rk;
+        let th_prev = self.th.as_deref().map(exact);
+        self.answer_with(role, ids, send_counter, x, ek, rk_prev, th_prev)
+    }
+
+    /// Encapsulates to `ek`, derives epoch `x` from `rk_prev` / `th_prev`,
+    /// installs it and keeps the answer and what [`PqAnswered`] needs.
+    #[allow(clippy::too_many_arguments)]
+    fn answer_with(
+        &mut self,
+        role: Role,
+        ids: &ChatIds<'_>,
+        send_counter: u64,
+        x: u32,
+        ek: &[u8],
+        rk_prev: Option<[u8; 32]>,
+        th_prev: Option<Vec<u8>>,
+    ) -> Result<(), CoreError> {
         let (ct, ss) = kem_encaps(ek)?;
         let offerer = peer_direction_byte(role);
-        let th = th_rekey(ids, offerer, x, self.th.as_deref(), ek, &ct)?;
-        let epoch = derive_epoch(role, self.rk.as_ref(), &ss, th, x)?;
+        let th = th_rekey(ids, offerer, x, th_prev.as_deref(), ek, &ct)?;
+        let epoch = derive_epoch(role, rk_prev.as_ref(), &ss, th, x)?;
         drop(ss);
         self.install(send_counter, epoch, None);
         self.answer = Some(PqAnswer { epoch: x, ct });
+        self.answered = Some(PqAnswered {
+            epoch: x,
+            ek_hash: ek_hash(ek),
+            rk_prev,
+            th_prev,
+        });
         Ok(())
     }
+
+    /// The partner offered epoch `x` (which this device answered) again with
+    /// another key: its state was put back to before its first offer, so it
+    /// can never open the first answer. Epoch `x` is derived again from the
+    /// same previous root key and transcript and the new key, and replaces the
+    /// first one (its sending and receiving chains, `rk`, `th`; for epoch 1
+    /// also `bind`, and with it a quantum check made on the old number). What
+    /// this device sent under the first answer stays unreadable to the
+    /// partner — it no longer has the seed. Only the partner (or whoever holds
+    /// its state) can send an authenticated offer, so nobody else can make
+    /// this happen.
+    fn answer_again(
+        &mut self,
+        role: Role,
+        ids: &ChatIds<'_>,
+        send_counter: u64,
+        x: u32,
+        ek: &[u8],
+    ) -> Result<(), CoreError> {
+        let answered = self.answered.as_ref().ok_or(CoreError::Internal)?;
+        let rk_prev = answered.rk_prev;
+        let th_prev = answered.th_prev.as_deref().map(exact);
+        self.answer_with(role, ids, send_counter, x, ek, rk_prev, th_prev)?;
+        if x == 1 {
+            self.bind = self.th.as_deref().map(exact);
+            self.verified_pq = false;
+        }
+        Ok(())
+    }
+}
+
+/// `SHA-256(ek)`, how [`PqAnswered`] remembers the answered key.
+fn ek_hash(ek: &[u8]) -> [u8; 32] {
+    Sha256::digest(ek).into()
 }
 
 /// The direction byte of this device's messages (and of its offers' role in a

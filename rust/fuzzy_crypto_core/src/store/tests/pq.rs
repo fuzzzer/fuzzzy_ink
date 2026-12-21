@@ -157,6 +157,17 @@ fn load_invariants_refuse_an_inconsistent_state() {
             Box::new(|s| s.pq_mut().unwrap().pairing_seed = Some(vec![0; 64])),
         ),
         (
+            "answer record of another epoch",
+            Box::new(|s| {
+                s.pq_mut().unwrap().answered = Some(crate::pq::PqAnswered {
+                    epoch: 2,
+                    ek_hash: [0; 32],
+                    rk_prev: Some([0; 32]),
+                    th_prev: Some(vec![0; 64]),
+                })
+            }),
+        ),
+        (
             "commit_ctx on the inviter",
             Box::new(|s| s.pq_mut().unwrap().commit_ctx = Some([0; 32])),
         ),
