@@ -848,6 +848,18 @@ impl OpenStore {
         open_setting(&self.store_key, name, blob)
     }
 
+    /// The store key wrapped (`0x10`, Argon2id) under `password` for the role
+    /// `aad`: the quick-unlock copy of `api::quick_unlock`.
+    pub(crate) fn wrap_store_key(&self, password: &[u8], aad: &[u8]) -> Result<Vec<u8>, CoreError> {
+        wrap_key_with(
+            &self.store_key,
+            password,
+            aad,
+            random_array()?,
+            random_array()?,
+        )
+    }
+
     /// Seals the recovery lock — a public key, so this is for integrity only —
     /// under the store key: a 0x20 with AAD `recovery-lock`. A lock swapped in
     /// the secure storage then does not open, so nobody without the store key

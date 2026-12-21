@@ -198,7 +198,7 @@ impl RecoveryKey {
         Ok(Self(bytes))
     }
 
-    fn as_password(&self) -> &[u8] {
+    pub(crate) fn as_password(&self) -> &[u8] {
         self.0.as_slice()
     }
 

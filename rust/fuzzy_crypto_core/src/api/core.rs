@@ -182,7 +182,7 @@ pub fn new_recovery_key(
 }
 
 impl CryptoCore {
-    fn open_with(store_dir: String, store_key: Key32) -> Result<Self, CoreError> {
+    pub(crate) fn open_with(store_dir: String, store_key: Key32) -> Result<Self, CoreError> {
         let store_dir = PathBuf::from(store_dir);
         let inner = OpenStore::open(&store_dir, store_key)?;
         Ok(Self {

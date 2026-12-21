@@ -331,8 +331,13 @@ pub fn vault_reseal_label(
 }
 
 impl VaultKey {
-    fn unlocked(&self) -> Result<&[u8; 32], CoreError> {
+    pub(crate) fn unlocked(&self) -> Result<&[u8; 32], CoreError> {
         self.inner.as_deref().ok_or(CoreError::StoreLocked)
+    }
+
+    /// The handle of an unwrapped vault key.
+    pub(crate) fn holding(key: Key32) -> Self {
+        Self { inner: Some(key) }
     }
 
     /// Drops the vault key (zeroised). Later `vault_seal`/`vault_open` calls

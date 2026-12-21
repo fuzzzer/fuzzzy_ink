@@ -8,5 +8,6 @@ pub mod pairing;
 pub mod passwords;
 pub mod pending;
 pub mod pq;
+pub mod quick_unlock;
 pub mod safety;
 pub mod vault;
