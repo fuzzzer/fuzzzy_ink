@@ -94,13 +94,13 @@ void main() {
       'hi',
     );
 
-    // Opened already: a protected message's outer key is gone and it names
-    // no chat, so the core cannot attribute it (PQ_LAYER.md §9.6); the app
-    // finds it in its own rows to say "Already opened".
+    // Opened already: the chat that accepted exactly these bytes remembers
+    // their fingerprint (PQ_LAYER.md §9.6), so it still routes there and the
+    // receive says "already opened".
     final again = _dataOf(
       await a.service.peekPasted(text: fromC, chatIds: [_chatX, _chatY]),
     );
-    expect(again.chatId, isNull);
+    expect(again.chatId, _chatY);
     expect(
       await a.service.decryptText(chatId: _chatY, blob: fromC),
       _failsWith(CryptoCoreFailureType.replay),

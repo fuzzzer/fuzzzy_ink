@@ -132,8 +132,8 @@ void main() {
   });
 
   test(
-      'an already opened protected message names no chat on peek '
-      '(the app looks it up in its own rows)', () async {
+      'an already opened protected message still names its chat on peek '
+      '(the receive there says already opened)', () async {
     await pair();
     final fromB = _dataOf(
       await b.service.encryptText(chatId: _chatId, text: 'once'),
@@ -151,7 +151,7 @@ void main() {
       await a.service.peekPasted(text: fromB, chatIds: [_chatId]),
     );
     expect(after.kind, CryptoCorePeekKind.message);
-    expect(after.chatId, isNull);
+    expect(after.chatId, _chatId);
     expect(
       _failureOf(await a.service.decryptText(chatId: _chatId, blob: fromB)),
       CryptoCoreFailureType.replay,
