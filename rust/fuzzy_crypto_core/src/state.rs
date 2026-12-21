@@ -104,11 +104,59 @@ pub struct ChatState {
     /// check from before the pictures came from the number.
     #[serde(default, skip_serializing_if = "is_false")]
     pub verified_by_pictures: bool,
+    /// Results whose key is spent but which the app has not yet saved
+    /// (PROTOCOL.md §10.3a): kept by the same atomic write that spends the
+    /// key, removed when the app acknowledges its own save. Omitted when
+    /// empty, so a state without any writes the bytes it wrote before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pending: Vec<PendingItem>,
     /// The post-quantum layer's state (PQ_LAYER.md §12.1), written last.
     /// Always present in a version 2 body; absent in version 1, which
     /// `store::open_state` migrates (§12.3).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pq: Option<PqState>,
+}
+
+/// What a [`PendingItem`] holds the result of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Zeroize)]
+pub enum PendingKind {
+    /// An opened message: `row` is its history row, `seal` its text.
+    ReceivedText,
+    /// A sent message: `row` is its history row, `seal` its text.
+    SentText,
+    /// A received chat file: `row` is the app's tag for the kept container
+    /// (its stored path), `seal` the kept file key, `name` the sender's name.
+    ReceivedFile,
+    /// A completed handshake (inviter): `row` is the acceptance text.
+    Paired,
+}
+
+/// One result the core has spent a key for and the app has not yet
+/// acknowledged (PROTOCOL.md §10.3a). Holds no plaintext and no key: a text
+/// is sealed under the chat's history key, bound to its row, exactly as the
+/// history row the app writes from it.
+#[derive(Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+pub struct PendingItem {
+    /// 16 lowercase hex characters, unique within the chat.
+    pub receipt: String,
+    pub kind: PendingKind,
+    pub row: Vec<u8>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub seal: Vec<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+/// Most unsaved results one chat keeps (PROTOCOL.md §10.3a).
+pub const MAX_PENDING_ITEMS: usize = 32;
+/// Most bytes of `row` and `seal` one chat keeps; a first item is always
+/// admitted, so one large text never blocks a chat.
+pub const MAX_PENDING_BYTES: usize = 1 << 20;
+
+impl PendingItem {
+    fn size(&self) -> usize {
+        self.row.len() + self.seal.len() + self.name.as_ref().map_or(0, String::len)
+    }
 }
 
 /// `skip_serializing_if` helper: keep `false` out of the file body.
@@ -145,6 +193,7 @@ impl ChatState {
             pictures_commit: None,
             pictures_mismatch: false,
             verified_by_pictures: false,
+            pending: Vec::new(),
             pq: Some(PqState::default()),
         }
     }
@@ -170,6 +219,44 @@ impl ChatState {
     /// otherwise).
     pub fn pq(&self) -> Result<&PqState, CoreError> {
         self.pq.as_ref().ok_or(CoreError::Internal)
+    }
+
+    /// Keeps a spent key's result until the app acknowledges it and returns
+    /// the item's receipt. Over the bound ([`MAX_PENDING_ITEMS`],
+    /// [`MAX_PENDING_BYTES`]) it is `Io`: called inside `with_state_mut`, the
+    /// error discards the whole mutation, so the key stays unspent.
+    pub fn keep_pending(
+        &mut self,
+        kind: PendingKind,
+        row: Vec<u8>,
+        seal: Vec<u8>,
+        name: Option<String>,
+    ) -> Result<String, CoreError> {
+        let mut item = PendingItem {
+            receipt: String::new(),
+            kind,
+            row,
+            seal,
+            name,
+        };
+        if !self.pending.is_empty() {
+            let used: usize = self.pending.iter().map(PendingItem::size).sum();
+            if self.pending.len() >= MAX_PENDING_ITEMS
+                || used.saturating_add(item.size()) > MAX_PENDING_BYTES
+            {
+                return Err(CoreError::Io);
+            }
+        }
+        let receipt = loop {
+            let bytes: [u8; 8] = crate::store::random_array()?;
+            let receipt: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+            if !self.pending.iter().any(|kept| kept.receipt == receipt) {
+                break receipt;
+            }
+        };
+        item.receipt.clone_from(&receipt);
+        self.pending.push(item);
+        Ok(receipt)
     }
 
     /// Mutable [`ChatState::pq`].

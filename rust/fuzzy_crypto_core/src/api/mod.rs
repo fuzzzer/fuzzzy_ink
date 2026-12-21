@@ -6,6 +6,7 @@ pub mod local;
 pub mod messages;
 pub mod pairing;
 pub mod passwords;
+pub mod pending;
 pub mod pq;
 pub mod safety;
 pub mod vault;

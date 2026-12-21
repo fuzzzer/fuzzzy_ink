@@ -13,7 +13,8 @@ use crate::files::{
 };
 use crate::formats::{FileHeader, FileKeyMode};
 use crate::frb_generated::StreamSink;
-use crate::store::{validate_chat_id, Key32};
+use crate::state::PendingKind;
+use crate::store::{seal_kept_file_key, validate_chat_id, Key32};
 
 /// One event of a file job — maps 1:1 onto the app's `FileProcessingProgress`.
 ///
@@ -181,6 +182,9 @@ pub fn decrypt_file(
 pub struct FileTicket {
     original_name: String,
     inner: Option<PreparedJob>,
+    /// A receive prepared by [`CryptoCore::prepare_file_receive_kept`]: the
+    /// receipt of the kept result and the kept-key seal it holds.
+    kept: Option<(String, Vec<u8>)>,
 }
 
 /// Everything [`run_file_job`] needs; the key is the only secret.
@@ -226,6 +230,7 @@ impl CryptoCore {
         })?;
         Ok(FileTicket {
             original_name,
+            kept: None,
             inner: Some(PreparedJob {
                 key,
                 header,
@@ -258,6 +263,51 @@ impl CryptoCore {
             .with_state_mut(&chat_id, |state| files::unwrap_file_key(state, &header))?;
         Ok(FileTicket {
             original_name,
+            kept: None,
+            inner: Some(PreparedJob {
+                key,
+                header,
+                input,
+                kind: JobKind::Receive,
+            }),
+        })
+    }
+}
+
+impl CryptoCore {
+    /// [`CryptoCore::prepare_file_receive`] that also keeps the result until
+    /// the app has saved it (PROTOCOL.md §10.3a): in the same atomic state
+    /// write that spends the container's key message, the file key is sealed
+    /// under the chat's history key (the seal [`CryptoCore::keep_received_file`]
+    /// makes) and kept with `tag` — the app's name for the kept container,
+    /// its stored path — and the sender's file name. The ticket carries the
+    /// seal ([`FileTicket::kept_key`]) and the receipt the app acknowledges
+    /// once its history row is written. A chat with too many unsaved results
+    /// is `Io`, before anything is spent.
+    pub fn prepare_file_receive_kept(
+        &mut self,
+        chat_id: String,
+        input: String,
+        tag: String,
+    ) -> Result<FileTicket, CoreError> {
+        validate_chat_id(&chat_id)?;
+        let input = PathBuf::from(input);
+        let header = files::peek_header(&input)?;
+        let (key, original_name, receipt, seal) =
+            self.opened_mut()?.with_state_mut(&chat_id, |state| {
+                let (key, name) = files::unwrap_file_key(state, &header)?;
+                let seal = seal_kept_file_key(&state.history_key, &chat_id, &key)?;
+                let receipt = state.keep_pending(
+                    PendingKind::ReceivedFile,
+                    tag.into_bytes(),
+                    seal.clone(),
+                    Some(name.clone()),
+                )?;
+                Ok((key, name, receipt, seal))
+            })?;
+        Ok(FileTicket {
+            original_name,
+            kept: Some((receipt, seal)),
             inner: Some(PreparedJob {
                 key,
                 header,
@@ -324,6 +374,7 @@ impl CryptoCore {
             .to_owned();
         Ok(FileTicket {
             original_name,
+            kept: None,
             inner: Some(PreparedJob {
                 key,
                 header,
@@ -341,6 +392,18 @@ impl FileTicket {
     /// most 120 bytes; PROTOCOL.md §7.3). Readable before and after the run.
     pub fn original_name(&self) -> String {
         self.original_name.clone()
+    }
+
+    /// The kept-key seal of a ticket from
+    /// [`CryptoCore::prepare_file_receive_kept`], `None` on any other.
+    pub fn kept_key(&self) -> Option<Vec<u8>> {
+        self.kept.as_ref().map(|(_, seal)| seal.clone())
+    }
+
+    /// The receipt to acknowledge ([`CryptoCore::acknowledge`]) once the
+    /// kept container's history row is written; `None` as for `kept_key`.
+    pub fn receipt(&self) -> Option<String> {
+        self.kept.as_ref().map(|(receipt, _)| receipt.clone())
     }
 }
 
@@ -415,6 +478,7 @@ fn run(
 
 #[cfg(test)]
 mod tests {
+    mod kept;
     mod pq;
 
     use super::*;
@@ -491,14 +555,27 @@ mod tests {
     /// One device with its own store directory and open handle.
     struct Device {
         dir: PathBuf,
+        store_key: [u8; 32],
         core: CryptoCore,
     }
 
     impl Device {
         fn new() -> Self {
             let dir = temp_dir();
-            let core = CryptoCore::open_for_tests(&dir, crate::store::random_array().unwrap());
-            Self { dir, core }
+            let store_key = crate::store::random_array().unwrap();
+            let core = CryptoCore::open_for_tests(&dir, store_key);
+            Self {
+                dir,
+                store_key,
+                core,
+            }
+        }
+
+        /// Closes the handle and opens the store again: what a killed and
+        /// restarted app sees (the cache is gone, only the disk is left).
+        fn restart(&mut self) {
+            self.core.close();
+            self.core = CryptoCore::open_for_tests(&self.dir, self.store_key);
         }
 
         fn path(&self, name: &str) -> PathBuf {
@@ -1129,6 +1206,7 @@ mod tests {
                 .unwrap();
             let mut ticket = FileTicket {
                 original_name: (*name).to_owned(),
+                kept: None,
                 inner: Some(PreparedJob {
                     key,
                     header,

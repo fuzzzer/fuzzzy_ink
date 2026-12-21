@@ -138,6 +138,60 @@ fn send_file(from: (&mut CryptoCore, &Device), to: (&mut CryptoCore, &Device), n
     assert_eq!(fs::read(output).unwrap(), content);
 }
 
+/// The results the core keeps until the app has saved them (PROTOCOL.md
+/// §10.3a) work on chats the published app saved: the version 1 state is
+/// migrated and written with the kept result in one write, and a kill
+/// before the app's save loses neither a waiting message nor a waiting file.
+#[test]
+fn published_chats_keep_opened_results_through_a_kill() {
+    let b_dev = Device::restore("b", PASSWORD_B, &[(CHAT, "b.chat.state.hex")]);
+    let mut b = b_dev.unlock();
+
+    let opened = b
+        .decrypt_text_kept(CHAT.into(), fixture_text("pending_a5.txt"))
+        .unwrap();
+    assert_eq!(opened.text, "a5: waiting for B");
+    let pending = b_dev.write("notes.txt.fuzz", &fixture_hex("pending_file_a_to_b.hex"));
+    let ticket = b
+        .prepare_file_receive_kept(
+            CHAT.into(),
+            pending.clone(),
+            "chats/b/notes.txt.fuzz".into(),
+        )
+        .unwrap();
+    let file_receipt = ticket.receipt().unwrap();
+    drop(ticket);
+    // Killed before the app wrote either row.
+    b.close();
+    drop(b);
+    let mut b = b_dev.unlock();
+
+    let items = b.pending_items(CHAT.into()).unwrap();
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0].receipt, opened.receipt);
+    assert_eq!(
+        b.open_local(CHAT.into(), items[0].row.clone(), items[0].seal.clone())
+            .unwrap(),
+        b"a5: waiting for B"
+    );
+    assert_eq!(items[1].receipt, file_receipt);
+    assert_eq!(items[1].name.as_deref(), Some("notes.txt"));
+    let mut again = b
+        .reopen_kept_file(CHAT.into(), pending, items[1].seal.clone())
+        .unwrap();
+    let output = b_dev.path("notes.txt");
+    run(&mut again, &output);
+    assert_eq!(fs::read(&output).unwrap(), FILE_A_TO_B);
+
+    b.acknowledge(CHAT.into(), opened.receipt).unwrap();
+    b.acknowledge(CHAT.into(), file_receipt).unwrap();
+    assert!(b.pending_items(CHAT.into()).unwrap().is_empty());
+    // The chat goes on.
+    let a_dev = Device::restore("a", PASSWORD_A, &[(CHAT, "a.chat.state.hex")]);
+    let mut a = a_dev.unlock();
+    exchange(&mut b, &mut a, CHAT, "after the update");
+}
+
 #[test]
 fn chats_saved_by_the_published_app_keep_working() {
     let a_dev = Device::restore(

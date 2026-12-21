@@ -770,6 +770,26 @@ impl OpenStore {
             .ok_or(CoreError::Internal)
     }
 
+    /// The chat id of every `<chat_id>.state` file in the store, sorted.
+    /// Other names (a `.state.tmp` left by a crash, the lock, anything not
+    /// shaped like a chat id) are skipped. Nothing is opened.
+    pub fn chat_ids(&self) -> Result<Vec<String>, CoreError> {
+        let suffix = format!(".{STATE_EXTENSION}");
+        let mut ids = Vec::new();
+        for entry in fs::read_dir(&self.root).map_err(|_| CoreError::Io)? {
+            let entry = entry.map_err(|_| CoreError::Io)?;
+            let name = entry.file_name();
+            let Some(id) = name.to_str().and_then(|name| name.strip_suffix(&suffix)) else {
+                continue;
+            };
+            if validate_chat_id(id).is_ok() {
+                ids.push(id.to_owned());
+            }
+        }
+        ids.sort();
+        Ok(ids)
+    }
+
     /// Overwrites the state file with zeros in place (best effort), unlinks it
     /// and evicts the cache. A chat with no state file is already deleted.
     pub fn delete_chat(&mut self, chat_id: &str) -> Result<(), CoreError> {
