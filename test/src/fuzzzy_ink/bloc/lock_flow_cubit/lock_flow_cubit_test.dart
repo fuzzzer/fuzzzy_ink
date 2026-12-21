@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:bloc_test/bloc_test.dart';
@@ -7,9 +8,13 @@ import 'package:fuzzzy_ink/src/src.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:path/path.dart' as path;
 
+import '../../../../helpers/kept_results.dart';
+
 class _MockCrypto extends Mock implements CryptoCoreService {}
 
 class _MockMessages extends Mock implements MessageDataRepository {}
+
+class _MockChats extends Mock implements ChatGeneralDataListRepository {}
 
 class _MockStore extends Mock implements UserFileStore {}
 
@@ -48,6 +53,7 @@ void main() {
 
   setUp(() {
     crypto = _MockCrypto();
+    stubKeptCore(crypto);
     messages = _MockMessages();
     store = _MockStore();
     queue = _MockQueue();
@@ -77,14 +83,25 @@ void main() {
         userFileStore: store,
         passwordStrengthService: PasswordStrengthService(),
         chatFileQueue: queue,
+        pendingWork: PendingWorkRepository(
+          cryptoCoreService: crypto,
+          messageDataRepository: messages,
+          chatRepository: _MockChats(),
+          userFileStore: store,
+        ),
       );
 
   group('a message for a person', () {
     test('is locked on their session and kept in their history', () async {
-      when(() => crypto.encryptText(chatId: _chatId, text: 'see you at 6'))
-          .thenAnswer((_) async => const CryptoCoreSuccess('Fuzz/AwEC'));
-      when(() => messages.addMessage(any(), notifyListeners: true))
-          .thenAnswer((_) async => 42);
+      when(() => crypto.encryptTextKept(chatId: _chatId, text: 'see you at 6'))
+          .thenAnswer((_) async => sentText('Fuzz/AwEC', text: 'see you at 6'));
+      when(
+        () => messages.addMessage(
+          any(),
+          notifyListeners: true,
+          seal: any(named: 'seal'),
+        ),
+      ).thenAnswer((_) async => 42);
 
       final cubit = cubitFor(LockTarget.person(_nino));
       await cubit.lock(text: 'see you at 6');
@@ -92,12 +109,52 @@ void main() {
       expect(cubit.state.phase, LockPhase.locked);
       expect(cubit.state.item!.lockedText, 'Fuzz/AwEC');
       expect(cubit.state.item!.historyRowId, 42);
-      final row = verify(
-        () => messages.addMessage(captureAny(), notifyListeners: true),
-      ).captured.single as MessageData;
+      // The row is written from the seal the core made with the message,
+      // and only then is the core's copy acknowledged.
+      final captured = verifyInOrder([
+        () => messages.addMessage(
+              captureAny(),
+              notifyListeners: true,
+              seal: captureAny(named: 'seal'),
+            ),
+        () => crypto.acknowledge(chatId: _chatId, receipt: 'receipt-sent'),
+      ]).captured.first;
+      final row = captured[0] as MessageData;
       expect(row.isSent, isTrue);
       expect(row.encryptedMessage, 'AwEC');
       expect(row.decryptedMessage, 'see you at 6');
+      expect(utf8.decode(captured[1] as List<int>), 'seal:see you at 6');
+      await cubit.close();
+    });
+
+    test(
+        'a message whose row cannot be written is still handed over, '
+        'and the core keeps it', () async {
+      when(() => crypto.encryptTextKept(chatId: _chatId, text: 'see you at 6'))
+          .thenAnswer((_) async => sentText('Fuzz/AwEC', text: 'see you at 6'));
+      when(
+        () => messages.addMessage(
+          any(),
+          notifyListeners: true,
+          seal: any(named: 'seal'),
+        ),
+      ).thenThrow(StateError('database is full'));
+
+      final cubit = cubitFor(LockTarget.person(_nino));
+      await cubit.lock(text: 'see you at 6');
+
+      // The keys are spent: the blob is never thrown away.
+      expect(cubit.state.phase, LockPhase.locked);
+      expect(cubit.state.item!.lockedText, 'Fuzz/AwEC');
+      expect(cubit.state.item!.historyRowId, isNull);
+      expect(cubit.state.failure, isNull);
+      // Never acknowledged: the core keeps the text for the next unlock.
+      verifyNever(
+        () => crypto.acknowledge(
+          chatId: any(named: 'chatId'),
+          receipt: any(named: 'receipt'),
+        ),
+      );
       await cubit.close();
     });
 
@@ -107,7 +164,7 @@ void main() {
       expect(cubit.state.failure, LockFailure.writeSomethingFirst);
       expect(cubit.state.phase, LockPhase.what);
       verifyNever(
-        () => crypto.encryptText(
+        () => crypto.encryptTextKept(
           chatId: any(named: 'chatId'),
           text: any(named: 'text'),
         ),
@@ -117,7 +174,7 @@ void main() {
 
     test('a core failure stays on What with one line', () async {
       when(
-        () => crypto.encryptText(
+        () => crypto.encryptTextKept(
           chatId: any(named: 'chatId'),
           text: any(named: 'text'),
         ),
@@ -134,13 +191,18 @@ void main() {
 
     test('Share finished moves Share back and Done forward', () async {
       when(
-        () => crypto.encryptText(
+        () => crypto.encryptTextKept(
           chatId: any(named: 'chatId'),
           text: any(named: 'text'),
         ),
-      ).thenAnswer((_) async => const CryptoCoreSuccess('Fuzz/AwEC'));
-      when(() => messages.addMessage(any(), notifyListeners: true))
-          .thenAnswer((_) async => 1);
+      ).thenAnswer((_) async => sentText('Fuzz/AwEC'));
+      when(
+        () => messages.addMessage(
+          any(),
+          notifyListeners: true,
+          seal: any(named: 'seal'),
+        ),
+      ).thenAnswer((_) async => 1);
       final cubit = cubitFor(LockTarget.person(_nino));
       cubit.markShared();
       expect(cubit.state.isShared, isFalse, reason: 'nothing locked yet');

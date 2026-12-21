@@ -32,6 +32,7 @@ class LockPage extends StatelessWidget {
         passwordStrengthService: sl.get<PasswordStrengthService>(),
         chatFileQueue:
             context.read<FileProcessingCubit<FileEncryptionOption>>(),
+        pendingWork: sl.get<PendingWorkRepository>(),
       ),
       child: LockFlowView(chat: chat, returnsToPerson: payload.returnsToPerson),
     );
@@ -60,6 +61,11 @@ class LockFlowView extends StatelessWidget {
       chat: chat,
       returnsToPerson: returnsToPerson,
       historyRowId: state.item?.historyRowId,
+      // A locked message whose row could not be written now is kept by the
+      // core and added at the next unlock.
+      toast: state.item?.lockedText != null && state.item?.historyRowId == null
+          ? context.fuzzzyInkLocalizations.historyNotSavedYet
+          : null,
     );
   }
 

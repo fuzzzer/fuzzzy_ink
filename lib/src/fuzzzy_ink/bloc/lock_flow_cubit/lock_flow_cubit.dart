@@ -32,6 +32,7 @@ class LockFlowCubit extends Cubit<LockFlowState> {
     required this.userFileStore,
     required this.passwordStrengthService,
     required this.chatFileQueue,
+    required this.pendingWork,
   }) : super(const LockFlowState());
 
   final LockTarget target;
@@ -39,6 +40,9 @@ class LockFlowCubit extends Cubit<LockFlowState> {
   final MessageDataRepository messageDataRepository;
   final UserFileStore userFileStore;
   final PasswordStrengthService passwordStrengthService;
+
+  /// Locks messages so that none is lost before its history row exists.
+  final PendingWorkRepository pendingWork;
 
   /// The app's file queue for sending to people (provided app-wide).
   final FileProcessingCubit<FileEncryptionOption> chatFileQueue;
@@ -102,41 +106,26 @@ class LockFlowCubit extends Cubit<LockFlowState> {
     return _lockTextFor(chat, text);
   }
 
+  /// The core locks the text and, in the same write that spends the
+  /// counter and the keys, keeps it sealed for this phone's history; the
+  /// sent row is written from that seal and then acknowledged
+  /// ([PendingWorkRepository]). The locked message is shown even when the
+  /// row could not be written now: its keys are spent, so throwing it away
+  /// would only leave the partner a gap; the next unlock writes the row.
   Future<void> _lockTextFor(ChatGeneralData chat, String text) async {
-    final res = await cryptoCoreService.encryptText(
-      chatId: chat.chatId,
-      text: text,
-    );
-    if (res is CryptoCoreFailure<String>) return _fail(LockFailure.failed);
-    final blob = (res as CryptoCoreSuccess<String>).data;
-
-    try {
-      // The ratchet has moved on: this sealed row is the only copy of the
-      // text the sender can ever read back (as in the chat before).
-      final id = await messageDataRepository.addMessage(
-        MessageData(
-          id: 0,
-          type: MessageType.text,
-          chatId: chat.chatId,
-          encryptedMessage: blob.substring(fuzzIdentificator.length),
-          decryptedMessage: text,
-          sentAt: DateTime.now(),
-          isSent: true,
-        ),
-        notifyListeners: true,
-      );
-      if (isClosed) return;
-      emit(
-        state.copyWith(
-          phase: LockPhase.locked,
-          isBusy: false,
-          item: LockedItem(lockedText: blob, historyRowId: id),
-        ),
-      );
-    } catch (error) {
-      logger.e('LOCK: could not keep the locked message: $error');
-      _fail(LockFailure.failed);
+    final locked = await pendingWork.lockText(chatId: chat.chatId, text: text);
+    final blob = locked.blob;
+    if (locked.failure != null || blob == null) {
+      return _fail(LockFailure.failed);
     }
+    if (isClosed) return;
+    emit(
+      state.copyWith(
+        phase: LockPhase.locked,
+        isBusy: false,
+        item: LockedItem(lockedText: blob, historyRowId: locked.historyRowId),
+      ),
+    );
   }
 
   Future<void> _lockTextWithPassword(String text, String password) async {
