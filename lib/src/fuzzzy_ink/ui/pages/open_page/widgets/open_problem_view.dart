@@ -58,6 +58,14 @@ class OpenProblemView extends StatelessWidget {
           l.openErrorResendTitle,
           l.openErrorResendLine,
         ),
+      OpenProblem.keptInHistory => (
+          l.openErrorKeptTitle,
+          l.fileKeptInHistory,
+        ),
+      OpenProblem.unplaced => (
+          l.openErrorDamagedTitle,
+          l.openErrorUnplacedLine,
+        ),
       OpenProblem.unprotected => (
           l.openErrorUnprotectedTitle,
           l.openErrorUnprotectedLine(name),
@@ -72,6 +80,7 @@ class OpenProblemView extends StatelessWidget {
     final goesToPerson = chat != null &&
         (problem == OpenProblem.alreadyOpened ||
             problem == OpenProblem.tooOld ||
+            problem == OpenProblem.keptInHistory ||
             problem == OpenProblem.unprotected ||
             problem == OpenProblem.alreadyConnected);
 

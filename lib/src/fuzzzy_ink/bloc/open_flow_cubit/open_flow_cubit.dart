@@ -27,12 +27,16 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
     required this.messageDataRepository,
     required this.userFileStore,
     required this.receiveQueue,
+    required this.pendingWork,
   }) : super(const OpenFlowState());
 
   final CryptoCoreService cryptoCoreService;
   final ChatGeneralDataListRepository chatRepository;
   final MessageDataRepository messageDataRepository;
   final UserFileStore userFileStore;
+
+  /// Opens messages so that none is lost before its history row exists.
+  final PendingWorkRepository pendingWork;
 
   /// The app's file queue for receiving from people (provided app-wide).
   final FileProcessingCubit<FileDecryptionOption> receiveQueue;
@@ -88,7 +92,10 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
       return _problem(OpenProblem.damaged);
     }
     if (chatId == null) {
-      return _alreadyOpenedOr(blob, OpenProblem.notFromYourPeople);
+      return _alreadyOpenedOr(
+        blob,
+        peek.isUnplaced ? OpenProblem.unplaced : OpenProblem.notFromYourPeople,
+      );
     }
     final chat = await chatRepository.getChatById(chatId);
     if (chat == null || chat.setupStatus != ChatSetupStatus.connected) {
@@ -238,7 +245,7 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
       case CryptoCorePeekKind.message:
         if (text == null) return _problem(OpenProblem.damaged);
         if (chatId == null) {
-          return _alreadyOpenedOr(text, OpenProblem.damaged);
+          return _alreadyOpenedOr(text, _unplacedOr(peek));
         }
         if (arrived) {
           final chat = await chatRepository.getChatById(chatId);
@@ -251,7 +258,7 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
       case CryptoCorePeekKind.chatFile:
         if (filePath == null) return _problem(OpenProblem.damaged);
         if (chatId == null) {
-          return _alreadyReceivedFileOr(filePath, OpenProblem.damaged);
+          return _alreadyReceivedFileOr(filePath, _unplacedOr(peek));
         }
         final chat = await chatRepository.getChatById(chatId);
         if (chat == null) return _problem(OpenProblem.notFromYourPeople);
@@ -272,6 +279,15 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
     }
   }
 
+  /// What to say about a message or chat file no chat could place. The
+  /// core tells a well-formed protected one it has no key for (too old,
+  /// already opened here, or meant for someone else) from a broken one;
+  /// that is read from the clear header, never authenticated, so the words
+  /// stay neutral and name nobody. Only what does not even decode is
+  /// "damaged".
+  static OpenProblem _unplacedOr(CryptoCorePeek peek) =>
+      peek.isUnplaced ? OpenProblem.unplaced : OpenProblem.damaged;
+
   /// A message the core could not place: a protected message that was
   /// already opened names no chat any more (its key is gone, `PQ_LAYER.md`
   /// §9.6), so this phone's own history says whether it was opened here.
@@ -289,9 +305,6 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
   /// the containers this phone kept say whether it was received here — the
   /// same bytes as one of them (security analysis round 1, 2026-12-21).
   /// Anything else is [otherwise].
-  ///
-  /// Note: once the core tells a well-formed protected file it cannot place
-  /// apart from a damaged one, the no-match case can get its own words.
   Future<void> _alreadyReceivedFileOr(
     String filePath,
     OpenProblem otherwise,
@@ -350,9 +363,12 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
     }
   }
 
-  /// A message for a known chat: opened on its session (the ratchet moves on
-  /// and the core saves it), then sealed into the person's history before it
-  /// is shown, so a crash in between cannot lose it.
+  /// A message for a known chat: the core opens it on its session and, in
+  /// the same write that spends its key, keeps the text sealed for this
+  /// phone's history; the row is written from that seal and then
+  /// acknowledged ([PendingWorkRepository]). The text is shown even when
+  /// the row could not be written now: the core keeps it, and the next
+  /// unlock writes the row.
   Future<void> _openMessage({
     required String chatId,
     required String blob,
@@ -363,10 +379,11 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
       return _problem(OpenProblem.notFromYourPeople);
     }
 
-    final res = await cryptoCoreService.decryptText(chatId: chatId, blob: blob);
-    if (res is CryptoCoreFailure<String>) {
+    final opened = await pendingWork.openText(chatId: chatId, blob: blob);
+    final failure = opened.failure;
+    if (failure != null) {
       return _problem(
-        switch (res.type) {
+        switch (failure) {
           CryptoCoreFailureType.replay => OpenProblem.alreadyOpened,
           CryptoCoreFailureType.tooOld => OpenProblem.tooOld,
           CryptoCoreFailureType.newerVersion => OpenProblem.newerApp,
@@ -380,36 +397,15 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
         chat: chat,
       );
     }
-    final text = (res as CryptoCoreSuccess<String>).data;
-
-    try {
-      final id = await messageDataRepository.addMessage(
-        MessageData(
-          id: 0,
-          chatId: chatId,
-          type: MessageType.text,
-          encryptedMessage: blob.replaceAll(RegExp(r'\s'), '').substring(
-                fuzzIdentificator.length,
-              ),
-          decryptedMessage: text,
-          sentAt: DateTime.now(),
-          isSent: false,
-        ),
-        notifyListeners: true,
-      );
-      if (isClosed) return;
-      emit(
-        OpenFlowState(
-          phase: OpenPhase.openedText,
-          chat: chat,
-          openedText: text,
-          historyRowId: id,
-        ),
-      );
-    } catch (error) {
-      logger.e('OPEN: could not keep the opened message: $error');
-      _problem(OpenProblem.failed, chat: chat);
-    }
+    if (isClosed) return;
+    emit(
+      OpenFlowState(
+        phase: OpenPhase.openedText,
+        chat: chat,
+        openedText: opened.text,
+        historyRowId: opened.historyRowId,
+      ),
+    );
   }
 
   /// Joins the receive queue and follows this one file through it. The
@@ -455,8 +451,10 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
       if (finished.status == FileProcessingStatus.completed &&
           finished.outputFilePath != null) {
         storedPath = finished.outputFilePath;
+        // The queue wrote the row itself before it reported the file; when
+        // it could not, the row comes with the next unlock.
         final row = MessageData(
-          id: 0,
+          id: finished.historyRowId ?? 0,
           chatId: chat.chatId,
           type: MessageType.file,
           encryptedMessage: finished.outputFilePath!,
@@ -469,7 +467,7 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
           OpenFlowState(
             phase: OpenPhase.openedFile,
             chat: chat,
-            historyRowId: state.historyRowId,
+            historyRowId: finished.historyRowId ?? state.historyRowId,
             openedFile: OpenedFile(
               name: ChatFileCubit.fileNameOf(row),
               keptRow: row,
@@ -489,10 +487,14 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
   }
 
   static OpenProblem _problemOfFile(FileProcessingData finished) {
+    // Its key is spent but the container is kept with its sealed key: it
+    // opens from the person's history.
+    if (finished.keptFileKey != null) return OpenProblem.keptInHistory;
     if (finished.status == FileProcessingStatus.canceled) {
       return OpenProblem.askResend;
     }
     return switch (finished.failure?.type) {
+      FileProcessingFailureType.keptInHistory => OpenProblem.keptInHistory,
       FileProcessingFailureType.alreadyUnfuzzed => OpenProblem.alreadyOpened,
       FileProcessingFailureType.tooOld => OpenProblem.tooOld,
       FileProcessingFailureType.stillArriving => OpenProblem.stillArriving,

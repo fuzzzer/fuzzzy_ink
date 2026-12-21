@@ -32,6 +32,7 @@ class OpenPage extends StatelessWidget {
               userFileStore: sl.get<UserFileStore>(),
               receiveQueue:
                   context.read<FileProcessingCubit<FileDecryptionOption>>(),
+              pendingWork: sl.get<PendingWorkRepository>(),
             );
             if (request != null) cubit.open(request);
             return cubit;
@@ -92,9 +93,13 @@ class OpenFlowView extends StatelessWidget {
       chat: chat,
       returnsToPerson: returnsToPerson,
       historyRowId: state.historyRowId,
-      toast: state.historyRowId == null
-          ? null
-          : context.fuzzzyInkLocalizations.openedInHistoryNow(chat.chatName),
+      // A message whose row could not be written now is kept by the core
+      // and added at the next unlock: said instead of "in history now".
+      toast: state.historyRowId != null
+          ? context.fuzzzyInkLocalizations.openedInHistoryNow(chat.chatName)
+          : state.phase == OpenPhase.openedText
+              ? context.fuzzzyInkLocalizations.historyNotSavedYet
+              : null,
       castMoment: FuzzzyCastMoment.opened,
     );
   }

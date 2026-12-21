@@ -67,8 +67,18 @@ enum OpenProblem {
   notFuzzzy,
   stillArriving,
 
-  /// A file whose message is spent but did not open: only a resend helps.
+  /// A file whose message is spent and whose container is damaged: only a
+  /// resend helps.
   askResend,
+
+  /// A file that did not finish opening (stopped, or the run failed) but
+  /// is kept with its sealed key: it opens from the person's history.
+  keptInHistory,
+
+  /// A well-formed protected message or file no chat here can place: too
+  /// old, already opened on this phone, or meant for someone else. Never
+  /// called damaged, and never tied to a person (nothing is authenticated).
+  unplaced,
 
   /// Locked without quantum protection in a chat that accepts only
   /// protected messages now: refused, nothing spent.

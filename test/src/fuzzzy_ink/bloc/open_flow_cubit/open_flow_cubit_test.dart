@@ -7,6 +7,8 @@ import 'package:fuzzzy_ink/src/src.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:path/path.dart' as path;
 
+import '../../../../helpers/kept_results.dart';
+
 class _MockCrypto extends Mock implements CryptoCoreService {}
 
 class _MockChats extends Mock implements ChatGeneralDataListRepository {}
@@ -58,6 +60,7 @@ void main() {
 
   setUp(() {
     crypto = _MockCrypto();
+    stubKeptCore(crypto);
     chats = _MockChats();
     messages = _MockMessages();
     store = _MockStore();
@@ -91,6 +94,12 @@ void main() {
         messageDataRepository: messages,
         userFileStore: store,
         receiveQueue: queue,
+        pendingWork: PendingWorkRepository(
+          cryptoCoreService: crypto,
+          messageDataRepository: messages,
+          chatRepository: chats,
+          userFileStore: store,
+        ),
       );
 
   void peekAnswers(CryptoCorePeek peek) {
@@ -102,13 +111,22 @@ void main() {
     ).thenAnswer((_) async => CryptoCoreSuccess(peek));
   }
 
+  /// The core's answer to opening a message: a text comes back kept, with
+  /// its history seal and a receipt.
   void decryptAnswers(CryptoCoreResponse<String> res) {
     when(
-      () => crypto.decryptText(
+      () => crypto.decryptTextKept(
         chatId: any(named: 'chatId'),
         blob: any(named: 'blob'),
       ),
-    ).thenAnswer((_) async => res);
+    ).thenAnswer(
+      (_) async => switch (res) {
+        CryptoCoreSuccess<String>(:final data) =>
+          openedText(data, encryptedMessage: 'AwEC'),
+        CryptoCoreFailure<String>(:final type) =>
+          CryptoCoreFailure<CryptoCoreOpenedText>(type),
+      },
+    );
   }
 
   group('a pasted message', () {
@@ -118,8 +136,13 @@ void main() {
         const CryptoCorePeek(kind: CryptoCorePeekKind.message, chatId: _ninoId),
       );
       decryptAnswers(const CryptoCoreSuccess('see you at 6'));
-      when(() => messages.addMessage(any(), notifyListeners: true))
-          .thenAnswer((_) async => 9);
+      when(
+        () => messages.addMessage(
+          any(),
+          notifyListeners: true,
+          seal: any(named: 'seal'),
+        ),
+      ).thenAnswer((_) async => 9);
 
       final cubit = build();
       await cubit.open(const OpenPastedText('  Fuzz/AwEC \n'));
@@ -127,14 +150,18 @@ void main() {
       verify(
         () => crypto.peekPasted(text: 'Fuzz/AwEC', chatIds: [_ninoId]),
       ).called(1);
-      verify(() => crypto.decryptText(chatId: _ninoId, blob: 'Fuzz/AwEC'))
+      verify(() => crypto.decryptTextKept(chatId: _ninoId, blob: 'Fuzz/AwEC'))
           .called(1);
       expect(cubit.state.phase, OpenPhase.openedText);
       expect(cubit.state.openedText, 'see you at 6');
       expect(cubit.state.chat, _nino);
       expect(cubit.state.historyRowId, 9);
       final row = verify(
-        () => messages.addMessage(captureAny(), notifyListeners: true),
+        () => messages.addMessage(
+          captureAny(),
+          notifyListeners: true,
+          seal: any(named: 'seal'),
+        ),
       ).captured.single as MessageData;
       expect((row.isSent, row.encryptedMessage), (false, 'AwEC'));
       expect(cubit.state.toString(), isNot(contains('see you')));
@@ -163,7 +190,13 @@ void main() {
         expect(cubit.state.phase, OpenPhase.problem);
         expect(cubit.state.problem, problem);
         expect(cubit.state.chat, _nino);
-        verifyNever(() => messages.addMessage(any(), notifyListeners: true));
+        verifyNever(
+          () => messages.addMessage(
+            any(),
+            notifyListeners: true,
+            seal: any(named: 'seal'),
+          ),
+        );
         await cubit.close();
       });
     }
@@ -179,7 +212,7 @@ void main() {
       expect(cubit.state.problem, OpenProblem.alreadyOpened);
       expect(cubit.state.chat, _nino);
       verifyNever(
-        () => crypto.decryptText(
+        () => crypto.decryptTextKept(
           chatId: any(named: 'chatId'),
           blob: any(named: 'blob'),
         ),
@@ -193,7 +226,7 @@ void main() {
       await cubit.open(const OpenPastedText('Fuzz/AwEC'));
       expect(cubit.state.problem, OpenProblem.damaged);
       verifyNever(
-        () => crypto.decryptText(
+        () => crypto.decryptTextKept(
           chatId: any(named: 'chatId'),
           blob: any(named: 'blob'),
         ),
@@ -229,8 +262,13 @@ void main() {
         const CryptoCorePeek(kind: CryptoCorePeekKind.message, chatId: _ninoId),
       );
       decryptAnswers(const CryptoCoreSuccess('hi'));
-      when(() => messages.addMessage(any(), notifyListeners: true))
-          .thenAnswer((_) async => 3);
+      when(
+        () => messages.addMessage(
+          any(),
+          notifyListeners: true,
+          seal: any(named: 'seal'),
+        ),
+      ).thenAnswer((_) async => 3);
       final cubit = build();
       await cubit.open(const OpenMessageLink(encryptedMessage: 'AwEC'));
       expect(cubit.state.phase, OpenPhase.confirmMessage);
@@ -239,7 +277,7 @@ void main() {
         () => crypto.peekPasted(text: 'Fuzz/AwEC', chatIds: [_ninoId]),
       ).called(1);
       verifyNever(
-        () => crypto.decryptText(
+        () => crypto.decryptTextKept(
           chatId: any(named: 'chatId'),
           blob: any(named: 'blob'),
         ),
@@ -247,7 +285,7 @@ void main() {
 
       await cubit.confirmOpen();
       expect(cubit.state.phase, OpenPhase.openedText);
-      verify(() => crypto.decryptText(chatId: _ninoId, blob: 'Fuzz/AwEC'))
+      verify(() => crypto.decryptTextKept(chatId: _ninoId, blob: 'Fuzz/AwEC'))
           .called(1);
       await cubit.close();
     });
@@ -271,14 +309,19 @@ void main() {
         const CryptoCorePeek(kind: CryptoCorePeekKind.message, chatId: _ninoId),
       );
       decryptAnswers(const CryptoCoreSuccess('hi'));
-      when(() => messages.addMessage(any(), notifyListeners: true))
-          .thenAnswer((_) async => 3);
+      when(
+        () => messages.addMessage(
+          any(),
+          notifyListeners: true,
+          seal: any(named: 'seal'),
+        ),
+      ).thenAnswer((_) async => 3);
       final cubit = build();
       await cubit.open(
         const OpenPastedText('https://ink.fuzzzycore.com/message#AwEC'),
       );
       expect(cubit.state.phase, OpenPhase.openedText);
-      verify(() => crypto.decryptText(chatId: _ninoId, blob: 'Fuzz/AwEC'))
+      verify(() => crypto.decryptTextKept(chatId: _ninoId, blob: 'Fuzz/AwEC'))
           .called(1);
       await cubit.close();
     });
@@ -473,7 +516,13 @@ void main() {
       expect(cubit.state.phase, OpenPhase.openedText);
       expect(cubit.state.openedText, 'hello');
       expect(cubit.state.chat, isNull);
-      verifyNever(() => messages.addMessage(any(), notifyListeners: true));
+      verifyNever(
+        () => messages.addMessage(
+          any(),
+          notifyListeners: true,
+          seal: any(named: 'seal'),
+        ),
+      );
       await cubit.close();
     });
 
@@ -656,6 +705,59 @@ void main() {
       await cubit.close();
     });
 
+    test('the queue wrote the row before it reported the file', () async {
+      final cubit = build();
+      await cubit.open(OpenChosenFile(file));
+      queueStates.add(
+        FileProcessingState(
+          processedFiles: [
+            data().copyWith(
+              status: FileProcessingStatus.completed,
+              outputFilePath: 'chats/Nino (x)/lease.pdf.fuzz',
+              keptFileKey: 'a2V5',
+              historyRowId: 31,
+            ),
+          ],
+        ),
+      );
+      await pumpEventQueue();
+      expect(cubit.state.phase, OpenPhase.openedFile);
+      expect(cubit.state.historyRowId, 31);
+      expect(cubit.state.openedFile!.keptRow!.id, 31);
+      await cubit.close();
+    });
+
+    for (final status in [
+      FileProcessingStatus.failed,
+      FileProcessingStatus.canceled,
+    ]) {
+      test(
+          'a file whose key is spent but which did not open ($status) is '
+          'kept: "open it from history", never "ask to resend"', () async {
+        final cubit = build();
+        await cubit.open(OpenChosenFile(file));
+        queueStates.add(
+          FileProcessingState(
+            processedFiles: [
+              data().copyWith(
+                status: status,
+                outputFilePath: 'chats/Nino (x)/lease.pdf.fuzz',
+                keptFileKey: 'a2V5',
+                historyRowId: 32,
+                failure: FileProcessingFailure(
+                  type: FileProcessingFailureType.keptInHistory,
+                ),
+              ),
+            ],
+          ),
+        );
+        await pumpEventQueue();
+        expect(cubit.state.problem, OpenProblem.keptInHistory);
+        expect(cubit.state.chat, _nino);
+        await cubit.close();
+      });
+    }
+
     for (final (status, failure, problem) in [
       (
         FileProcessingStatus.failed,
@@ -730,11 +832,16 @@ void main() {
       ),
     );
     decryptAnswers(const CryptoCoreSuccess('from a file'));
-    when(() => messages.addMessage(any(), notifyListeners: true))
-        .thenAnswer((_) async => 5);
+    when(
+      () => messages.addMessage(
+        any(),
+        notifyListeners: true,
+        seal: any(named: 'seal'),
+      ),
+    ).thenAnswer((_) async => 5);
     final cubit = build();
     await cubit.open(OpenChosenFile(file));
-    verify(() => crypto.decryptText(chatId: _ninoId, blob: 'Fuzz/AwEC'))
+    verify(() => crypto.decryptTextKept(chatId: _ninoId, blob: 'Fuzz/AwEC'))
         .called(1);
     expect(cubit.state.openedText, 'from a file');
     verify(() => store.discardPickedCopy(file)).called(1);
@@ -811,20 +918,25 @@ void main() {
         ),
       );
       decryptAnswers(const CryptoCoreSuccess('from a file'));
-      when(() => messages.addMessage(any(), notifyListeners: true))
-          .thenAnswer((_) async => 5);
+      when(
+        () => messages.addMessage(
+          any(),
+          notifyListeners: true,
+          seal: any(named: 'seal'),
+        ),
+      ).thenAnswer((_) async => 5);
       final cubit = build();
       await cubit.open(OpenArrivedFile(file));
       expect(cubit.state.phase, OpenPhase.confirmMessage);
       expect(cubit.state.chat, _nino);
       verifyNever(
-        () => crypto.decryptText(
+        () => crypto.decryptTextKept(
           chatId: any(named: 'chatId'),
           blob: any(named: 'blob'),
         ),
       );
       await cubit.confirmOpen();
-      verify(() => crypto.decryptText(chatId: _ninoId, blob: 'Fuzz/AwEC'))
+      verify(() => crypto.decryptTextKept(chatId: _ninoId, blob: 'Fuzz/AwEC'))
           .called(1);
       expect(cubit.state.openedText, 'from a file');
       await cubit.close();
@@ -941,7 +1053,7 @@ void main() {
       await cubit.close();
       verify(() => store.discardPickedCopy(file)).called(1);
       verifyNever(
-        () => crypto.decryptText(
+        () => crypto.decryptTextKept(
           chatId: any(named: 'chatId'),
           blob: any(named: 'blob'),
         ),
@@ -963,6 +1075,136 @@ void main() {
       await cubit.open(OpenArrivedFile(file));
       final route = cubit.state.route! as OpenRouteReply;
       expect(route.arrived, isTrue);
+      await cubit.close();
+    });
+  });
+  group('nothing opened is lost before it is saved', () {
+    test(
+        'a message whose row cannot be written is still shown, and the core '
+        'keeps it for the next unlock', () async {
+      peekAnswers(
+        const CryptoCorePeek(kind: CryptoCorePeekKind.message, chatId: _ninoId),
+      );
+      decryptAnswers(const CryptoCoreSuccess('see you at 6'));
+      when(
+        () => messages.addMessage(
+          any(),
+          notifyListeners: true,
+          seal: any(named: 'seal'),
+        ),
+      ).thenThrow(StateError('database is full'));
+
+      final cubit = build();
+      await cubit.open(const OpenPastedText('Fuzz/AwEC'));
+
+      expect(cubit.state.phase, OpenPhase.openedText);
+      expect(cubit.state.openedText, 'see you at 6');
+      expect(cubit.state.historyRowId, isNull);
+      expect(cubit.state.problem, isNull);
+      verifyNever(
+        () => crypto.acknowledge(
+          chatId: any(named: 'chatId'),
+          receipt: any(named: 'receipt'),
+        ),
+      );
+      await cubit.close();
+    });
+
+    test("the row is written from the core's seal, then acknowledged",
+        () async {
+      peekAnswers(
+        const CryptoCorePeek(kind: CryptoCorePeekKind.message, chatId: _ninoId),
+      );
+      decryptAnswers(const CryptoCoreSuccess('see you at 6'));
+      when(
+        () => messages.addMessage(
+          any(),
+          notifyListeners: true,
+          seal: any(named: 'seal'),
+        ),
+      ).thenAnswer((_) async => 9);
+
+      final cubit = build();
+      await cubit.open(const OpenPastedText('Fuzz/AwEC'));
+
+      final captured = verifyInOrder([
+        () => messages.addMessage(
+              captureAny(),
+              notifyListeners: true,
+              seal: captureAny(named: 'seal'),
+            ),
+        () => crypto.acknowledge(chatId: _ninoId, receipt: 'receipt-opened'),
+      ]).captured.first;
+      expect((captured[0] as MessageData).encryptedMessage, 'AwEC');
+      expect(
+        String.fromCharCodes(captured[1] as List<int>),
+        'seal:see you at 6',
+      );
+      // No second core call makes the seal: a lock in between cannot stop it.
+      verifyNever(
+        () => crypto.sealLocal(
+          chatId: any(named: 'chatId'),
+          row: any(named: 'row'),
+          bytes: any(named: 'bytes'),
+        ),
+      );
+      await cubit.close();
+    });
+  });
+
+  group('a protected blob no chat can place (neutral words, never "damaged")',
+      () {
+    const unplacedMessage = CryptoCorePeek(
+      kind: CryptoCorePeekKind.message,
+      isUnplaced: true,
+    );
+
+    test('a pasted message', () async {
+      peekAnswers(unplacedMessage);
+      final cubit = build();
+      await cubit.open(const OpenPastedText('Fuzz/AwEC'));
+      expect(cubit.state.problem, OpenProblem.unplaced);
+      expect(cubit.state.chat, isNull, reason: 'nothing is authenticated');
+      await cubit.close();
+    });
+
+    test('a message link', () async {
+      peekAnswers(unplacedMessage);
+      final cubit = build();
+      await cubit.open(const OpenMessageLink(encryptedMessage: 'AwEC'));
+      expect(cubit.state.problem, OpenProblem.unplaced);
+      await cubit.close();
+    });
+
+    test('one this phone opened before still says "already opened"', () async {
+      peekAnswers(unplacedMessage);
+      when(() => messages.chatIdOfOpenedMessage(any()))
+          .thenAnswer((_) async => _ninoId);
+      final cubit = build();
+      await cubit.open(const OpenPastedText('Fuzz/AwEC'));
+      expect(cubit.state.problem, OpenProblem.alreadyOpened);
+      expect(cubit.state.chat, _nino);
+      await cubit.close();
+    });
+
+    test('a chat file', () async {
+      final file = path.join(dir.path, 'lease.pdf.fuzz');
+      File(file).writeAsStringSync('x');
+      when(
+        () => crypto.peekFile(
+          inputPath: file,
+          chatIds: any(named: 'chatIds'),
+        ),
+      ).thenAnswer(
+        (_) async => const CryptoCoreSuccess(
+          CryptoCorePeek(kind: CryptoCorePeekKind.chatFile, isUnplaced: true),
+        ),
+      );
+      when(() => messages.getReceivedFilePathsForChat(any()))
+          .thenAnswer((_) async => []);
+      final cubit = build();
+      await cubit.open(OpenChosenFile(file));
+      expect(cubit.state.problem, OpenProblem.unplaced);
       await cubit.close();
     });
   });
