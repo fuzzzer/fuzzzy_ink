@@ -9,7 +9,9 @@ import 'files.dart';
 import 'formats.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'pairing.dart';
+import 'pending.dart';
 import 'pq.dart';
+import 'quick_unlock.dart';
 import 'safety.dart';
 
 // These functions are ignored because they are not marked as `pub`: `open_with`, `opened_mut`, `opened`
@@ -104,6 +106,12 @@ abstract class CryptoCore implements RustOpaqueInterface {
   Future<String> acceptInvitation(
       {required String chatId, required String invitation});
 
+  /// The app has saved the result of `receipt`: it is dropped from the
+  /// chat's state (atomic write). A receipt the chat does not hold (already
+  /// acknowledged) and a chat the store no longer has are success, so the
+  /// app may acknowledge any number of times.
+  Future<void> acknowledge({required String chatId, required String receipt});
+
   /// `Connected` once this side holds a session, `Invited` before.
   Future<ChatStatus> chatStatus({required String chatId});
 
@@ -132,11 +140,24 @@ abstract class CryptoCore implements RustOpaqueInterface {
   Future<void> completeHandshake(
       {required String chatId, required String acceptance});
 
+  /// [`CryptoCore::complete_handshake`], and in the same state write the
+  /// acceptance (its text without whitespace) kept until
+  /// [`CryptoCore::acknowledge`], so an app killed before it marked the
+  /// chat connected can finish that at the next unlock. Returns the
+  /// receipt.
+  Future<String> completeHandshakeKept(
+      {required String chatId, required String acceptance});
+
   /// A (inviter): creates the chat's Olm account and returns the signed
   /// invitation as `Fuzz/` text. Calling it again for a pending chat
   /// **regenerates** — a brand-new account replaces the old one, so the old
   /// invitation can no longer be completed. A connected chat is `Internal`.
   Future<String> createInvitation({required String chatId});
+
+  /// Makes a quick-unlock copy of the open store's key under a new random
+  /// secret (one Argon2id run). The store and every other wrap stay as
+  /// they are. A locked store is `StoreLocked`.
+  Future<QuickUnlock> createQuickUnlock();
 
   /// The acceptance this chat last produced, for re-display.
   Future<String> currentAcceptance({required String chatId});
@@ -152,6 +173,15 @@ abstract class CryptoCore implements RustOpaqueInterface {
   /// with the wrong identities → `WrongChat`, anything malformed → `Corrupt`.
   Future<String> decryptText({required String chatId, required String blob});
 
+  /// [`CryptoCore::decrypt_text`], and in the same state write the text
+  /// sealed under the chat's history key for its history row (direction
+  /// `00` ‖ the blob's text without `Fuzz/`, formed here) and kept until
+  /// [`CryptoCore::acknowledge`]. Every failure of `decrypt_text` is the
+  /// same here and spends nothing; a chat with too many unsaved results is
+  /// `Io`, also before anything is spent.
+  Future<OpenedText> decryptTextKept(
+      {required String chatId, required String blob});
+
   /// Overwrites the chat's state file with zeros (best effort), unlinks it
   /// and forgets the cached state.
   Future<void> deleteChat({required String chatId});
@@ -162,6 +192,14 @@ abstract class CryptoCore implements RustOpaqueInterface {
   /// across a crash. A chat that is not connected is `Internal`; an unknown
   /// chat id is `UnknownChat`.
   Future<String> encryptText({required String chatId, required String text});
+
+  /// [`CryptoCore::encrypt_text`], and in the same state write the text
+  /// sealed under the chat's history key for the sent row (direction `01`
+  /// ‖ the blob text without `Fuzz/`) and kept, with the blob, until
+  /// [`CryptoCore::acknowledge`]. A chat with too many unsaved results is
+  /// `Io`, before the counter or a key is spent.
+  Future<SentText> encryptTextKept(
+      {required String chatId, required String text});
 
   /// The persisted flag; `false` for every chat until [`CryptoCore::mark_verified`].
   Future<bool> isVerified({required String chatId});
@@ -226,6 +264,10 @@ abstract class CryptoCore implements RustOpaqueInterface {
   Future<Peek> peekPasted(
       {required String text, required List<String> chatIds});
 
+  /// Every result of `chat_id` still waiting for the app, oldest first.
+  /// Read-only: nothing is written.
+  Future<List<PendingEntry>> pendingItems({required String chatId});
+
   /// The chat's post-quantum status. `UnknownChat` for a chat the store does
   /// not know. Read-only: nothing is written.
   Future<PqStatus> pqStatus({required String chatId});
@@ -242,6 +284,18 @@ abstract class CryptoCore implements RustOpaqueInterface {
   /// ticket — pick the output path from it, then run.
   Future<FileTicket> prepareFileReceive(
       {required String chatId, required String input});
+
+  /// [`CryptoCore::prepare_file_receive`] that also keeps the result until
+  /// the app has saved it (PROTOCOL.md §10.3a): in the same atomic state
+  /// write that spends the container's key message, the file key is sealed
+  /// under the chat's history key (the seal [`CryptoCore::keep_received_file`]
+  /// makes) and kept with `tag` — the app's name for the kept container,
+  /// its stored path — and the sender's file name. The ticket carries the
+  /// seal ([`FileTicket::kept_key`]) and the receipt the app acknowledges
+  /// once its history row is written. A chat with too many unsaved results
+  /// is `Io`, before anything is spent.
+  Future<FileTicket> prepareFileReceiveKept(
+      {required String chatId, required String input, required String tag});
 
   /// Step one of sending the file at `input` on `chat_id`: draws the file key,
   /// wraps it with the file's name in one Olm message on the session (one
@@ -303,6 +357,12 @@ abstract class CryptoCore implements RustOpaqueInterface {
 
   /// The directory the store was opened with (for tests).
   Future<String> storeDir();
+
+  /// Every chat the store holds a state file for, with its handshake
+  /// status and its number of unsaved results, sorted by chat id. A state
+  /// that does not open (damaged, or written by a newer build) is left
+  /// out, never an error for the whole list.
+  Future<List<StoredChat>> storedChats();
 }
 
 /// What [`create_master_key`] hands back: the open store and the four blobs

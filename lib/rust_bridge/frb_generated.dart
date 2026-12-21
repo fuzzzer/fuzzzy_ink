@@ -9,7 +9,9 @@ import 'api/formats.dart';
 import 'api/health.dart';
 import 'api/pairing.dart';
 import 'api/passwords.dart';
+import 'api/pending.dart';
 import 'api/pq.dart';
+import 'api/quick_unlock.dart';
 import 'api/safety.dart';
 import 'api/vault.dart';
 import 'dart:async';
@@ -78,7 +80,7 @@ class FuzzyCryptoCoreLib extends BaseEntrypoint<FuzzyCryptoCoreLibApi,
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1597053453;
+  int get rustContentHash => 977026062;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -94,6 +96,11 @@ abstract class FuzzyCryptoCoreLibApi extends BaseApi {
       {required CryptoCore that,
       required String chatId,
       required String invitation});
+
+  Future<void> crateApiCoreCryptoCoreAcknowledge(
+      {required CryptoCore that,
+      required String chatId,
+      required String receipt});
 
   Future<ChatStatus> crateApiCoreCryptoCoreChatStatus(
       {required CryptoCore that, required String chatId});
@@ -113,8 +120,16 @@ abstract class FuzzyCryptoCoreLibApi extends BaseApi {
       required String chatId,
       required String acceptance});
 
+  Future<String> crateApiCoreCryptoCoreCompleteHandshakeKept(
+      {required CryptoCore that,
+      required String chatId,
+      required String acceptance});
+
   Future<String> crateApiCoreCryptoCoreCreateInvitation(
       {required CryptoCore that, required String chatId});
+
+  Future<QuickUnlock> crateApiCoreCryptoCoreCreateQuickUnlock(
+      {required CryptoCore that});
 
   Future<String> crateApiCoreCryptoCoreCurrentAcceptance(
       {required CryptoCore that, required String chatId});
@@ -125,10 +140,16 @@ abstract class FuzzyCryptoCoreLibApi extends BaseApi {
   Future<String> crateApiCoreCryptoCoreDecryptText(
       {required CryptoCore that, required String chatId, required String blob});
 
+  Future<OpenedText> crateApiCoreCryptoCoreDecryptTextKept(
+      {required CryptoCore that, required String chatId, required String blob});
+
   Future<void> crateApiCoreCryptoCoreDeleteChat(
       {required CryptoCore that, required String chatId});
 
   Future<String> crateApiCoreCryptoCoreEncryptText(
+      {required CryptoCore that, required String chatId, required String text});
+
+  Future<SentText> crateApiCoreCryptoCoreEncryptTextKept(
       {required CryptoCore that, required String chatId, required String text});
 
   Future<bool> crateApiCoreCryptoCoreIsVerified(
@@ -169,6 +190,9 @@ abstract class FuzzyCryptoCoreLibApi extends BaseApi {
       required String text,
       required List<String> chatIds});
 
+  Future<List<PendingEntry>> crateApiCoreCryptoCorePendingItems(
+      {required CryptoCore that, required String chatId});
+
   Future<PqStatus> crateApiCoreCryptoCorePqStatus(
       {required CryptoCore that, required String chatId});
 
@@ -176,6 +200,12 @@ abstract class FuzzyCryptoCoreLibApi extends BaseApi {
       {required CryptoCore that,
       required String chatId,
       required String input});
+
+  Future<FileTicket> crateApiCoreCryptoCorePrepareFileReceiveKept(
+      {required CryptoCore that,
+      required String chatId,
+      required String input,
+      required String tag});
 
   Future<FileTicket> crateApiCoreCryptoCorePrepareFileSend(
       {required CryptoCore that,
@@ -207,16 +237,26 @@ abstract class FuzzyCryptoCoreLibApi extends BaseApi {
 
   Future<String> crateApiCoreCryptoCoreStoreDir({required CryptoCore that});
 
+  Future<List<StoredChat>> crateApiCoreCryptoCoreStoredChats(
+      {required CryptoCore that});
+
   void crateApiFilesFileJobCancel({required FileJob that});
 
   void crateApiFilesFileJobPause({required FileJob that});
 
   void crateApiFilesFileJobResume({required FileJob that});
 
+  Future<Uint8List?> crateApiFilesFileTicketKeptKey({required FileTicket that});
+
   Future<String> crateApiFilesFileTicketOriginalName(
       {required FileTicket that});
 
+  Future<String?> crateApiFilesFileTicketReceipt({required FileTicket that});
+
   Future<void> crateApiVaultVaultKeyClose({required VaultKey that});
+
+  Future<QuickUnlock> crateApiVaultVaultKeyCreateQuickUnlock(
+      {required VaultKey that});
 
   bool crateApiFormatsBlobIsProtected({required String text});
 
@@ -264,6 +304,11 @@ abstract class FuzzyCryptoCoreLibApi extends BaseApi {
       required List<int> passwordWrap,
       required List<int> storeWrap,
       required String password});
+
+  Future<CryptoCore> crateApiQuickUnlockOpenStoreWithQuickUnlock(
+      {required String storeDir,
+      required List<int> wrap,
+      required String secret});
 
   Future<Uint8List> crateApiPasswordsPasswordOpenBytes(
       {required String password, required List<int> blob});
@@ -363,6 +408,9 @@ abstract class FuzzyCryptoCoreLibApi extends BaseApi {
       required String masterPassword,
       required List<int> wrapped});
 
+  Future<VaultKey> crateApiQuickUnlockVaultUnlockWithQuickUnlock(
+      {required List<int> wrap, required String secret});
+
   Future<Uint8List> crateApiVaultVaultUseMasterPassword(
       {required List<int> wrapped,
       required String vaultPassword,
@@ -450,6 +498,37 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
       );
 
   @override
+  Future<void> crateApiCoreCryptoCoreAcknowledge(
+      {required CryptoCore that,
+      required String chatId,
+      required String receipt}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCryptoCore(
+            that, serializer);
+        sse_encode_String(chatId, serializer);
+        sse_encode_String(receipt, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 2, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: sse_decode_core_error,
+      ),
+      constMeta: kCrateApiCoreCryptoCoreAcknowledgeConstMeta,
+      argValues: [that, chatId, receipt],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiCoreCryptoCoreAcknowledgeConstMeta =>
+      const TaskConstMeta(
+        debugName: "CryptoCore_acknowledge",
+        argNames: ["that", "chatId", "receipt"],
+      );
+
+  @override
   Future<ChatStatus> crateApiCoreCryptoCoreChatStatus(
       {required CryptoCore that, required String chatId}) {
     return handler.executeNormal(NormalTask(
@@ -459,7 +538,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
             that, serializer);
         sse_encode_String(chatId, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 2, port: port_);
+            funcId: 3, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_chat_status,
@@ -490,7 +569,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_String(chatId, serializer);
         sse_encode_String(acceptance, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 3, port: port_);
+            funcId: 4, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -518,7 +597,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
             that, serializer);
         sse_encode_String(chatId, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 4, port: port_);
+            funcId: 5, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_checked_by,
@@ -544,7 +623,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCryptoCore(
             that, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 5, port: port_);
+            funcId: 6, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -575,7 +654,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_String(chatId, serializer);
         sse_encode_String(acceptance, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 6, port: port_);
+            funcId: 7, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -594,6 +673,37 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
       );
 
   @override
+  Future<String> crateApiCoreCryptoCoreCompleteHandshakeKept(
+      {required CryptoCore that,
+      required String chatId,
+      required String acceptance}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCryptoCore(
+            that, serializer);
+        sse_encode_String(chatId, serializer);
+        sse_encode_String(acceptance, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 8, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_String,
+        decodeErrorData: sse_decode_core_error,
+      ),
+      constMeta: kCrateApiCoreCryptoCoreCompleteHandshakeKeptConstMeta,
+      argValues: [that, chatId, acceptance],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiCoreCryptoCoreCompleteHandshakeKeptConstMeta =>
+      const TaskConstMeta(
+        debugName: "CryptoCore_complete_handshake_kept",
+        argNames: ["that", "chatId", "acceptance"],
+      );
+
+  @override
   Future<String> crateApiCoreCryptoCoreCreateInvitation(
       {required CryptoCore that, required String chatId}) {
     return handler.executeNormal(NormalTask(
@@ -603,7 +713,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
             that, serializer);
         sse_encode_String(chatId, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 7, port: port_);
+            funcId: 9, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_String,
@@ -622,6 +732,33 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
       );
 
   @override
+  Future<QuickUnlock> crateApiCoreCryptoCoreCreateQuickUnlock(
+      {required CryptoCore that}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCryptoCore(
+            that, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 10, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_quick_unlock,
+        decodeErrorData: sse_decode_core_error,
+      ),
+      constMeta: kCrateApiCoreCryptoCoreCreateQuickUnlockConstMeta,
+      argValues: [that],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiCoreCryptoCoreCreateQuickUnlockConstMeta =>
+      const TaskConstMeta(
+        debugName: "CryptoCore_create_quick_unlock",
+        argNames: ["that"],
+      );
+
+  @override
   Future<String> crateApiCoreCryptoCoreCurrentAcceptance(
       {required CryptoCore that, required String chatId}) {
     return handler.executeNormal(NormalTask(
@@ -631,7 +768,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
             that, serializer);
         sse_encode_String(chatId, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 8, port: port_);
+            funcId: 11, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_String,
@@ -659,7 +796,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
             that, serializer);
         sse_encode_String(chatId, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 9, port: port_);
+            funcId: 12, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_String,
@@ -690,7 +827,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_String(chatId, serializer);
         sse_encode_String(blob, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 10, port: port_);
+            funcId: 13, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_String,
@@ -709,6 +846,37 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
       );
 
   @override
+  Future<OpenedText> crateApiCoreCryptoCoreDecryptTextKept(
+      {required CryptoCore that,
+      required String chatId,
+      required String blob}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCryptoCore(
+            that, serializer);
+        sse_encode_String(chatId, serializer);
+        sse_encode_String(blob, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 14, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_opened_text,
+        decodeErrorData: sse_decode_core_error,
+      ),
+      constMeta: kCrateApiCoreCryptoCoreDecryptTextKeptConstMeta,
+      argValues: [that, chatId, blob],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiCoreCryptoCoreDecryptTextKeptConstMeta =>
+      const TaskConstMeta(
+        debugName: "CryptoCore_decrypt_text_kept",
+        argNames: ["that", "chatId", "blob"],
+      );
+
+  @override
   Future<void> crateApiCoreCryptoCoreDeleteChat(
       {required CryptoCore that, required String chatId}) {
     return handler.executeNormal(NormalTask(
@@ -718,7 +886,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
             that, serializer);
         sse_encode_String(chatId, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 11, port: port_);
+            funcId: 15, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -749,7 +917,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_String(chatId, serializer);
         sse_encode_String(text, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 12, port: port_);
+            funcId: 16, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_String,
@@ -768,6 +936,37 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
       );
 
   @override
+  Future<SentText> crateApiCoreCryptoCoreEncryptTextKept(
+      {required CryptoCore that,
+      required String chatId,
+      required String text}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCryptoCore(
+            that, serializer);
+        sse_encode_String(chatId, serializer);
+        sse_encode_String(text, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 17, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_sent_text,
+        decodeErrorData: sse_decode_core_error,
+      ),
+      constMeta: kCrateApiCoreCryptoCoreEncryptTextKeptConstMeta,
+      argValues: [that, chatId, text],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiCoreCryptoCoreEncryptTextKeptConstMeta =>
+      const TaskConstMeta(
+        debugName: "CryptoCore_encrypt_text_kept",
+        argNames: ["that", "chatId", "text"],
+      );
+
+  @override
   Future<bool> crateApiCoreCryptoCoreIsVerified(
       {required CryptoCore that, required String chatId}) {
     return handler.executeNormal(NormalTask(
@@ -777,7 +976,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
             that, serializer);
         sse_encode_String(chatId, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 13, port: port_);
+            funcId: 18, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_bool,
@@ -809,7 +1008,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileTicket(
             ticket, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 14, port: port_);
+            funcId: 19, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -842,7 +1041,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_bool(verified, serializer);
         sse_encode_u_8(version, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 15, port: port_);
+            funcId: 20, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -870,7 +1069,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
             that, serializer);
         sse_encode_String(chatId, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 16, port: port_);
+            funcId: 21, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -903,7 +1102,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_list_prim_u_8_loose(row, serializer);
         sse_encode_list_prim_u_8_loose(blob, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 17, port: port_);
+            funcId: 22, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -934,7 +1133,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_String(name, serializer);
         sse_encode_list_prim_u_8_loose(blob, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 18, port: port_);
+            funcId: 23, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -965,7 +1164,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_String(input, serializer);
         sse_encode_list_String(chatIds, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 19, port: port_);
+            funcId: 24, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_peek,
@@ -996,7 +1195,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_String(text, serializer);
         sse_encode_list_String(chatIds, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 20, port: port_);
+            funcId: 25, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_peek,
@@ -1015,6 +1214,34 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
       );
 
   @override
+  Future<List<PendingEntry>> crateApiCoreCryptoCorePendingItems(
+      {required CryptoCore that, required String chatId}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCryptoCore(
+            that, serializer);
+        sse_encode_String(chatId, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 26, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_list_pending_entry,
+        decodeErrorData: sse_decode_core_error,
+      ),
+      constMeta: kCrateApiCoreCryptoCorePendingItemsConstMeta,
+      argValues: [that, chatId],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiCoreCryptoCorePendingItemsConstMeta =>
+      const TaskConstMeta(
+        debugName: "CryptoCore_pending_items",
+        argNames: ["that", "chatId"],
+      );
+
+  @override
   Future<PqStatus> crateApiCoreCryptoCorePqStatus(
       {required CryptoCore that, required String chatId}) {
     return handler.executeNormal(NormalTask(
@@ -1024,7 +1251,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
             that, serializer);
         sse_encode_String(chatId, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 21, port: port_);
+            funcId: 27, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_pq_status,
@@ -1055,7 +1282,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_String(chatId, serializer);
         sse_encode_String(input, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 22, port: port_);
+            funcId: 28, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -1075,6 +1302,40 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
       );
 
   @override
+  Future<FileTicket> crateApiCoreCryptoCorePrepareFileReceiveKept(
+      {required CryptoCore that,
+      required String chatId,
+      required String input,
+      required String tag}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCryptoCore(
+            that, serializer);
+        sse_encode_String(chatId, serializer);
+        sse_encode_String(input, serializer);
+        sse_encode_String(tag, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 29, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData:
+            sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileTicket,
+        decodeErrorData: sse_decode_core_error,
+      ),
+      constMeta: kCrateApiCoreCryptoCorePrepareFileReceiveKeptConstMeta,
+      argValues: [that, chatId, input, tag],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiCoreCryptoCorePrepareFileReceiveKeptConstMeta =>
+      const TaskConstMeta(
+        debugName: "CryptoCore_prepare_file_receive_kept",
+        argNames: ["that", "chatId", "input", "tag"],
+      );
+
+  @override
   Future<FileTicket> crateApiCoreCryptoCorePrepareFileSend(
       {required CryptoCore that,
       required String chatId,
@@ -1087,7 +1348,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_String(chatId, serializer);
         sse_encode_String(input, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 23, port: port_);
+            funcId: 30, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -1121,7 +1382,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_String(input, serializer);
         sse_encode_list_prim_u_8_loose(keptKey, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 24, port: port_);
+            funcId: 31, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -1150,7 +1411,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
             that, serializer);
         sse_encode_String(chatId, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 25, port: port_);
+            funcId: 32, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_safety_number,
@@ -1178,7 +1439,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
             that, serializer);
         sse_encode_String(chatId, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 26, port: port_);
+            funcId: 33, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_safety_pictures,
@@ -1211,7 +1472,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_list_prim_u_8_loose(row, serializer);
         sse_encode_list_prim_u_8_loose(bytes, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 27, port: port_);
+            funcId: 34, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -1242,7 +1503,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_String(name, serializer);
         sse_encode_list_prim_u_8_loose(bytes, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 28, port: port_);
+            funcId: 35, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -1268,7 +1529,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCryptoCore(
             that, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 29, port: port_);
+            funcId: 36, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_String,
@@ -1287,13 +1548,40 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
       );
 
   @override
+  Future<List<StoredChat>> crateApiCoreCryptoCoreStoredChats(
+      {required CryptoCore that}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCryptoCore(
+            that, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 37, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_list_stored_chat,
+        decodeErrorData: sse_decode_core_error,
+      ),
+      constMeta: kCrateApiCoreCryptoCoreStoredChatsConstMeta,
+      argValues: [that],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiCoreCryptoCoreStoredChatsConstMeta =>
+      const TaskConstMeta(
+        debugName: "CryptoCore_stored_chats",
+        argNames: ["that"],
+      );
+
+  @override
   void crateApiFilesFileJobCancel({required FileJob that}) {
     return handler.executeSync(SyncTask(
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileJob(
             that, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 30)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 38)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -1317,7 +1605,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileJob(
             that, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 31)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 39)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -1341,7 +1629,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileJob(
             that, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 32)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 40)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -1359,6 +1647,33 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
       );
 
   @override
+  Future<Uint8List?> crateApiFilesFileTicketKeptKey(
+      {required FileTicket that}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileTicket(
+            that, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 41, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_opt_list_prim_u_8_strict,
+        decodeErrorData: null,
+      ),
+      constMeta: kCrateApiFilesFileTicketKeptKeyConstMeta,
+      argValues: [that],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiFilesFileTicketKeptKeyConstMeta =>
+      const TaskConstMeta(
+        debugName: "FileTicket_kept_key",
+        argNames: ["that"],
+      );
+
+  @override
   Future<String> crateApiFilesFileTicketOriginalName(
       {required FileTicket that}) {
     return handler.executeNormal(NormalTask(
@@ -1367,7 +1682,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileTicket(
             that, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 33, port: port_);
+            funcId: 42, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_String,
@@ -1386,6 +1701,32 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
       );
 
   @override
+  Future<String?> crateApiFilesFileTicketReceipt({required FileTicket that}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileTicket(
+            that, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 43, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_opt_String,
+        decodeErrorData: null,
+      ),
+      constMeta: kCrateApiFilesFileTicketReceiptConstMeta,
+      argValues: [that],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiFilesFileTicketReceiptConstMeta =>
+      const TaskConstMeta(
+        debugName: "FileTicket_receipt",
+        argNames: ["that"],
+      );
+
+  @override
   Future<void> crateApiVaultVaultKeyClose({required VaultKey that}) {
     return handler.executeNormal(NormalTask(
       callFfi: (port_) {
@@ -1393,7 +1734,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultKey(
             that, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 34, port: port_);
+            funcId: 44, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -1411,12 +1752,39 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
       );
 
   @override
+  Future<QuickUnlock> crateApiVaultVaultKeyCreateQuickUnlock(
+      {required VaultKey that}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultKey(
+            that, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 45, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_quick_unlock,
+        decodeErrorData: sse_decode_core_error,
+      ),
+      constMeta: kCrateApiVaultVaultKeyCreateQuickUnlockConstMeta,
+      argValues: [that],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiVaultVaultKeyCreateQuickUnlockConstMeta =>
+      const TaskConstMeta(
+        debugName: "VaultKey_create_quick_unlock",
+        argNames: ["that"],
+      );
+
+  @override
   bool crateApiFormatsBlobIsProtected({required String text}) {
     return handler.executeSync(SyncTask(
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_String(text, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 35)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 46)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_bool,
@@ -1440,7 +1808,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_String(text, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 36)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 47)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_blob_type,
@@ -1469,7 +1837,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_String(oldPassword, serializer);
         sse_encode_String(newPassword, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 37, port: port_);
+            funcId: 48, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -1494,7 +1862,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_String(recoveryKey, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 38, port: port_);
+            funcId: 49, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -1518,7 +1886,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
       callFfi: (port_) {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 39, port: port_);
+            funcId: 50, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_String,
@@ -1544,7 +1912,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_String(storeDir, serializer);
         sse_encode_String(password, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 40, port: port_);
+            funcId: 51, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_master_key_setup,
@@ -1579,7 +1947,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
             job, serializer);
         sse_encode_StreamSink_file_progress_Sse(sink, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 41, port: port_);
+            funcId: 52, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -1614,7 +1982,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
             job, serializer);
         sse_encode_StreamSink_file_progress_Sse(sink, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 42, port: port_);
+            funcId: 53, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -1639,7 +2007,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_String(input, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 43, port: port_);
+            funcId: 54, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_bool,
@@ -1663,7 +2031,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_String(text, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 44)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 55)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_bool,
@@ -1687,7 +2055,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_String(text, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 45)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 56)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_bool,
@@ -1711,7 +2079,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
       callFfi: (port_) {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 46, port: port_);
+            funcId: 57, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -1742,7 +2110,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_list_prim_u_8_loose(passwordWrap, serializer);
         sse_encode_String(password, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 47, port: port_);
+            funcId: 58, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_new_recovery_key,
@@ -1773,7 +2141,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_list_prim_u_8_loose(storeWrap, serializer);
         sse_encode_String(password, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 48, port: port_);
+            funcId: 59, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -1792,6 +2160,37 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
       );
 
   @override
+  Future<CryptoCore> crateApiQuickUnlockOpenStoreWithQuickUnlock(
+      {required String storeDir,
+      required List<int> wrap,
+      required String secret}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_String(storeDir, serializer);
+        sse_encode_list_prim_u_8_loose(wrap, serializer);
+        sse_encode_String(secret, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 60, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData:
+            sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCryptoCore,
+        decodeErrorData: sse_decode_core_error,
+      ),
+      constMeta: kCrateApiQuickUnlockOpenStoreWithQuickUnlockConstMeta,
+      argValues: [storeDir, wrap, secret],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiQuickUnlockOpenStoreWithQuickUnlockConstMeta =>
+      const TaskConstMeta(
+        debugName: "open_store_with_quick_unlock",
+        argNames: ["storeDir", "wrap", "secret"],
+      );
+
+  @override
   Future<Uint8List> crateApiPasswordsPasswordOpenBytes(
       {required String password, required List<int> blob}) {
     return handler.executeNormal(NormalTask(
@@ -1800,7 +2199,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_String(password, serializer);
         sse_encode_list_prim_u_8_loose(blob, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 49, port: port_);
+            funcId: 61, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -1827,7 +2226,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_String(password, serializer);
         sse_encode_String(blob, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 50, port: port_);
+            funcId: 62, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_String,
@@ -1854,7 +2253,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_String(password, serializer);
         sse_encode_list_prim_u_8_loose(bytes, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 51, port: port_);
+            funcId: 63, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -1881,7 +2280,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_String(password, serializer);
         sse_encode_String(text, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 52, port: port_);
+            funcId: 64, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_String,
@@ -1905,7 +2304,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_String(text, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 53)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 65)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_String,
@@ -1938,7 +2337,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_String(recoveryKey, serializer);
         sse_encode_String(newPassword, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 54, port: port_);
+            funcId: 66, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_recovered_store,
@@ -1969,7 +2368,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_list_prim_u_8_loose(bytes, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 55, port: port_);
+            funcId: 67, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -2002,7 +2401,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
             job, serializer);
         sse_encode_StreamSink_file_progress_Sse(sink, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 56, port: port_);
+            funcId: 68, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -2029,7 +2428,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_list_prim_u_8_loose(passwordWrap, serializer);
         sse_encode_String(masterPassword, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 57, port: port_);
+            funcId: 69, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_vault_init_result,
@@ -2062,7 +2461,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_u_32(version, serializer);
         sse_encode_list_prim_u_8_loose(blob, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 58, port: port_);
+            funcId: 70, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -2094,7 +2493,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_u_32(version, serializer);
         sse_encode_list_prim_u_8_loose(blob, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 59, port: port_);
+            funcId: 71, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_String,
@@ -2124,7 +2523,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_String(recoveryKey, serializer);
         sse_encode_String(newPassword, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 60, port: port_);
+            funcId: 72, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_vault_recovered,
@@ -2153,7 +2552,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_list_prim_u_8_loose(recovery, serializer);
         sse_encode_String(recoveryKey, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 61, port: port_);
+            funcId: 73, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_vault_recovered,
@@ -2189,7 +2588,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_u_32(version, serializer);
         sse_encode_list_prim_u_8_loose(blob, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 62, port: port_);
+            funcId: 74, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -2224,7 +2623,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_u_32(version, serializer);
         sse_encode_list_prim_u_8_loose(blob, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 63, port: port_);
+            funcId: 75, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -2254,7 +2653,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_String(newPassword, serializer);
         sse_encode_list_prim_u_8_loose(wrapped, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 64, port: port_);
+            funcId: 76, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -2286,7 +2685,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_u_32(version, serializer);
         sse_encode_list_prim_u_8_loose(bytes, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 65, port: port_);
+            funcId: 77, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -2318,7 +2717,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_list_prim_u_8_loose(wrapped, serializer);
         sse_encode_String(vaultPassword, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 66, port: port_);
+            funcId: 78, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -2351,7 +2750,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_u_32(version, serializer);
         sse_encode_String(label, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 67, port: port_);
+            funcId: 79, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -2378,7 +2777,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_String(password, serializer);
         sse_encode_list_prim_u_8_loose(wrapped, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 68, port: port_);
+            funcId: 80, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -2408,7 +2807,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_String(masterPassword, serializer);
         sse_encode_list_prim_u_8_loose(wrapped, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 69, port: port_);
+            funcId: 81, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -2428,6 +2827,34 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
       );
 
   @override
+  Future<VaultKey> crateApiQuickUnlockVaultUnlockWithQuickUnlock(
+      {required List<int> wrap, required String secret}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_list_prim_u_8_loose(wrap, serializer);
+        sse_encode_String(secret, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 82, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData:
+            sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultKey,
+        decodeErrorData: sse_decode_core_error,
+      ),
+      constMeta: kCrateApiQuickUnlockVaultUnlockWithQuickUnlockConstMeta,
+      argValues: [wrap, secret],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiQuickUnlockVaultUnlockWithQuickUnlockConstMeta =>
+      const TaskConstMeta(
+        debugName: "vault_unlock_with_quick_unlock",
+        argNames: ["wrap", "secret"],
+      );
+
+  @override
   Future<Uint8List> crateApiVaultVaultUseMasterPassword(
       {required List<int> wrapped,
       required String vaultPassword,
@@ -2441,7 +2868,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_list_prim_u_8_loose(passwordWrap, serializer);
         sse_encode_String(masterPassword, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 70, port: port_);
+            funcId: 83, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -2481,7 +2908,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         sse_encode_list_prim_u_8_loose(wrapped, serializer);
         sse_encode_String(newPassword, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 71, port: port_);
+            funcId: 84, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_vault_own_password,
@@ -2511,7 +2938,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_list_prim_u_8_loose(wrapped, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 72)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 85)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_bool,
@@ -2769,6 +3196,12 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
   }
 
   @protected
+  List<PendingEntry> dco_decode_list_pending_entry(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_pending_entry).toList();
+  }
+
+  @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as List<int>;
@@ -2778,6 +3211,12 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as Uint8List;
+  }
+
+  @protected
+  List<StoredChat> dco_decode_list_stored_chat(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_stored_chat).toList();
   }
 
   @protected
@@ -2812,6 +3251,20 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
   }
 
   @protected
+  OpenedText dco_decode_opened_text(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return OpenedText(
+      text: dco_decode_String(arr[0]),
+      row: dco_decode_list_prim_u_8_strict(arr[1]),
+      seal: dco_decode_list_prim_u_8_strict(arr[2]),
+      receipt: dco_decode_String(arr[3]),
+    );
+  }
+
+  @protected
   String? dco_decode_opt_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_String(raw);
@@ -2821,6 +3274,12 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
   CoreError? dco_decode_opt_box_autoadd_core_error(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_core_error(raw);
+  }
+
+  @protected
+  Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_list_prim_u_8_strict(raw);
   }
 
   @protected
@@ -2844,6 +3303,27 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
   }
 
   @protected
+  PendingEntry dco_decode_pending_entry(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return PendingEntry(
+      receipt: dco_decode_String(arr[0]),
+      kind: dco_decode_pending_kind(arr[1]),
+      row: dco_decode_list_prim_u_8_strict(arr[2]),
+      seal: dco_decode_list_prim_u_8_strict(arr[3]),
+      name: dco_decode_opt_String(arr[4]),
+    );
+  }
+
+  @protected
+  PendingKind dco_decode_pending_kind(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return PendingKind.values[raw as int];
+  }
+
+  @protected
   PqChatState dco_decode_pq_chat_state(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return PqChatState.values[raw as int];
@@ -2861,6 +3341,18 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
       refusesClassical: dco_decode_bool(arr[2]),
       epoch: dco_decode_u_32(arr[3]),
       checked: dco_decode_bool(arr[4]),
+    );
+  }
+
+  @protected
+  QuickUnlock dco_decode_quick_unlock(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return QuickUnlock(
+      secret: dco_decode_String(arr[0]),
+      wrap: dco_decode_list_prim_u_8_strict(arr[1]),
     );
   }
 
@@ -2907,6 +3399,33 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
   SafetyPicturesStatus dco_decode_safety_pictures_status(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return SafetyPicturesStatus.values[raw as int];
+  }
+
+  @protected
+  SentText dco_decode_sent_text(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return SentText(
+      blob: dco_decode_String(arr[0]),
+      row: dco_decode_list_prim_u_8_strict(arr[1]),
+      seal: dco_decode_list_prim_u_8_strict(arr[2]),
+      receipt: dco_decode_String(arr[3]),
+    );
+  }
+
+  @protected
+  StoredChat dco_decode_stored_chat(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return StoredChat(
+      chatId: dco_decode_String(arr[0]),
+      status: dco_decode_chat_status(arr[1]),
+      pending: dco_decode_u_32(arr[2]),
+    );
   }
 
   @protected
@@ -3217,6 +3736,19 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
   }
 
   @protected
+  List<PendingEntry> sse_decode_list_pending_entry(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <PendingEntry>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_pending_entry(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
@@ -3228,6 +3760,18 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
     return deserializer.buffer.getUint8List(len_);
+  }
+
+  @protected
+  List<StoredChat> sse_decode_list_stored_chat(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <StoredChat>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_stored_chat(deserializer));
+    }
+    return ans_;
   }
 
   @protected
@@ -3263,6 +3807,17 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
   }
 
   @protected
+  OpenedText sse_decode_opened_text(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_text = sse_decode_String(deserializer);
+    var var_row = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_seal = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_receipt = sse_decode_String(deserializer);
+    return OpenedText(
+        text: var_text, row: var_row, seal: var_seal, receipt: var_receipt);
+  }
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -3280,6 +3835,17 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_core_error(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_list_prim_u_8_strict(deserializer));
     } else {
       return null;
     }
@@ -3307,6 +3873,29 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
   }
 
   @protected
+  PendingEntry sse_decode_pending_entry(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_receipt = sse_decode_String(deserializer);
+    var var_kind = sse_decode_pending_kind(deserializer);
+    var var_row = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_seal = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_name = sse_decode_opt_String(deserializer);
+    return PendingEntry(
+        receipt: var_receipt,
+        kind: var_kind,
+        row: var_row,
+        seal: var_seal,
+        name: var_name);
+  }
+
+  @protected
+  PendingKind sse_decode_pending_kind(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return PendingKind.values[inner];
+  }
+
+  @protected
   PqChatState sse_decode_pq_chat_state(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
@@ -3327,6 +3916,14 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         refusesClassical: var_refusesClassical,
         epoch: var_epoch,
         checked: var_checked);
+  }
+
+  @protected
+  QuickUnlock sse_decode_quick_unlock(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_secret = sse_decode_String(deserializer);
+    var var_wrap = sse_decode_list_prim_u_8_strict(deserializer);
+    return QuickUnlock(secret: var_secret, wrap: var_wrap);
   }
 
   @protected
@@ -3363,6 +3960,27 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return SafetyPicturesStatus.values[inner];
+  }
+
+  @protected
+  SentText sse_decode_sent_text(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_blob = sse_decode_String(deserializer);
+    var var_row = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_seal = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_receipt = sse_decode_String(deserializer);
+    return SentText(
+        blob: var_blob, row: var_row, seal: var_seal, receipt: var_receipt);
+  }
+
+  @protected
+  StoredChat sse_decode_stored_chat(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_chatId = sse_decode_String(deserializer);
+    var var_status = sse_decode_chat_status(deserializer);
+    var var_pending = sse_decode_u_32(deserializer);
+    return StoredChat(
+        chatId: var_chatId, status: var_status, pending: var_pending);
   }
 
   @protected
@@ -3661,6 +4279,16 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
   }
 
   @protected
+  void sse_encode_list_pending_entry(
+      List<PendingEntry> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_pending_entry(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_prim_u_8_loose(
       List<int> self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -3675,6 +4303,16 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     serializer.buffer.putUint8List(self);
+  }
+
+  @protected
+  void sse_encode_list_stored_chat(
+      List<StoredChat> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_stored_chat(item, serializer);
+    }
   }
 
   @protected
@@ -3700,6 +4338,15 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
   }
 
   @protected
+  void sse_encode_opened_text(OpenedText self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.text, serializer);
+    sse_encode_list_prim_u_8_strict(self.row, serializer);
+    sse_encode_list_prim_u_8_strict(self.seal, serializer);
+    sse_encode_String(self.receipt, serializer);
+  }
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -3721,6 +4368,17 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
   }
 
   @protected
+  void sse_encode_opt_list_prim_u_8_strict(
+      Uint8List? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_list_prim_u_8_strict(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_peek(Peek self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_peek_kind(self.kind, serializer);
@@ -3731,6 +4389,22 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
 
   @protected
   void sse_encode_peek_kind(PeekKind self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_pending_entry(PendingEntry self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.receipt, serializer);
+    sse_encode_pending_kind(self.kind, serializer);
+    sse_encode_list_prim_u_8_strict(self.row, serializer);
+    sse_encode_list_prim_u_8_strict(self.seal, serializer);
+    sse_encode_opt_String(self.name, serializer);
+  }
+
+  @protected
+  void sse_encode_pending_kind(PendingKind self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
   }
@@ -3749,6 +4423,13 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
     sse_encode_bool(self.refusesClassical, serializer);
     sse_encode_u_32(self.epoch, serializer);
     sse_encode_bool(self.checked, serializer);
+  }
+
+  @protected
+  void sse_encode_quick_unlock(QuickUnlock self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.secret, serializer);
+    sse_encode_list_prim_u_8_strict(self.wrap, serializer);
   }
 
   @protected
@@ -3781,6 +4462,23 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
       SafetyPicturesStatus self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_sent_text(SentText self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.blob, serializer);
+    sse_encode_list_prim_u_8_strict(self.row, serializer);
+    sse_encode_list_prim_u_8_strict(self.seal, serializer);
+    sse_encode_String(self.receipt, serializer);
+  }
+
+  @protected
+  void sse_encode_stored_chat(StoredChat self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.chatId, serializer);
+    sse_encode_chat_status(self.status, serializer);
+    sse_encode_u_32(self.pending, serializer);
   }
 
   @protected
@@ -3868,6 +4566,14 @@ class CryptoCoreImpl extends RustOpaque implements CryptoCore {
       FuzzyCryptoCoreLib.instance.api.crateApiCoreCryptoCoreAcceptInvitation(
           that: this, chatId: chatId, invitation: invitation);
 
+  /// The app has saved the result of `receipt`: it is dropped from the
+  /// chat's state (atomic write). A receipt the chat does not hold (already
+  /// acknowledged) and a chat the store no longer has are success, so the
+  /// app may acknowledge any number of times.
+  Future<void> acknowledge({required String chatId, required String receipt}) =>
+      FuzzyCryptoCoreLib.instance.api.crateApiCoreCryptoCoreAcknowledge(
+          that: this, chatId: chatId, receipt: receipt);
+
   /// `Connected` once this side holds a session, `Invited` before.
   Future<ChatStatus> chatStatus({required String chatId}) =>
       FuzzyCryptoCoreLib.instance.api
@@ -3907,6 +4613,17 @@ class CryptoCoreImpl extends RustOpaque implements CryptoCore {
       FuzzyCryptoCoreLib.instance.api.crateApiCoreCryptoCoreCompleteHandshake(
           that: this, chatId: chatId, acceptance: acceptance);
 
+  /// [`CryptoCore::complete_handshake`], and in the same state write the
+  /// acceptance (its text without whitespace) kept until
+  /// [`CryptoCore::acknowledge`], so an app killed before it marked the
+  /// chat connected can finish that at the next unlock. Returns the
+  /// receipt.
+  Future<String> completeHandshakeKept(
+          {required String chatId, required String acceptance}) =>
+      FuzzyCryptoCoreLib.instance.api
+          .crateApiCoreCryptoCoreCompleteHandshakeKept(
+              that: this, chatId: chatId, acceptance: acceptance);
+
   /// A (inviter): creates the chat's Olm account and returns the signed
   /// invitation as `Fuzz/` text. Calling it again for a pending chat
   /// **regenerates** — a brand-new account replaces the old one, so the old
@@ -3914,6 +4631,14 @@ class CryptoCoreImpl extends RustOpaque implements CryptoCore {
   Future<String> createInvitation({required String chatId}) =>
       FuzzyCryptoCoreLib.instance.api
           .crateApiCoreCryptoCoreCreateInvitation(that: this, chatId: chatId);
+
+  /// Makes a quick-unlock copy of the open store's key under a new random
+  /// secret (one Argon2id run). The store and every other wrap stay as
+  /// they are. A locked store is `StoreLocked`.
+  Future<QuickUnlock> createQuickUnlock() =>
+      FuzzyCryptoCoreLib.instance.api.crateApiCoreCryptoCoreCreateQuickUnlock(
+        that: this,
+      );
 
   /// The acceptance this chat last produced, for re-display.
   Future<String> currentAcceptance({required String chatId}) =>
@@ -3935,6 +4660,17 @@ class CryptoCoreImpl extends RustOpaque implements CryptoCore {
       FuzzyCryptoCoreLib.instance.api.crateApiCoreCryptoCoreDecryptText(
           that: this, chatId: chatId, blob: blob);
 
+  /// [`CryptoCore::decrypt_text`], and in the same state write the text
+  /// sealed under the chat's history key for its history row (direction
+  /// `00` ‖ the blob's text without `Fuzz/`, formed here) and kept until
+  /// [`CryptoCore::acknowledge`]. Every failure of `decrypt_text` is the
+  /// same here and spends nothing; a chat with too many unsaved results is
+  /// `Io`, also before anything is spent.
+  Future<OpenedText> decryptTextKept(
+          {required String chatId, required String blob}) =>
+      FuzzyCryptoCoreLib.instance.api.crateApiCoreCryptoCoreDecryptTextKept(
+          that: this, chatId: chatId, blob: blob);
+
   /// Overwrites the chat's state file with zeros (best effort), unlinks it
   /// and forgets the cached state.
   Future<void> deleteChat({required String chatId}) =>
@@ -3948,6 +4684,16 @@ class CryptoCoreImpl extends RustOpaque implements CryptoCore {
   /// chat id is `UnknownChat`.
   Future<String> encryptText({required String chatId, required String text}) =>
       FuzzyCryptoCoreLib.instance.api.crateApiCoreCryptoCoreEncryptText(
+          that: this, chatId: chatId, text: text);
+
+  /// [`CryptoCore::encrypt_text`], and in the same state write the text
+  /// sealed under the chat's history key for the sent row (direction `01`
+  /// ‖ the blob text without `Fuzz/`) and kept, with the blob, until
+  /// [`CryptoCore::acknowledge`]. A chat with too many unsaved results is
+  /// `Io`, before the counter or a key is spent.
+  Future<SentText> encryptTextKept(
+          {required String chatId, required String text}) =>
+      FuzzyCryptoCoreLib.instance.api.crateApiCoreCryptoCoreEncryptTextKept(
           that: this, chatId: chatId, text: text);
 
   /// The persisted flag; `false` for every chat until [`CryptoCore::mark_verified`].
@@ -4033,6 +4779,12 @@ class CryptoCoreImpl extends RustOpaque implements CryptoCore {
       FuzzyCryptoCoreLib.instance.api.crateApiCoreCryptoCorePeekPasted(
           that: this, text: text, chatIds: chatIds);
 
+  /// Every result of `chat_id` still waiting for the app, oldest first.
+  /// Read-only: nothing is written.
+  Future<List<PendingEntry>> pendingItems({required String chatId}) =>
+      FuzzyCryptoCoreLib.instance.api
+          .crateApiCoreCryptoCorePendingItems(that: this, chatId: chatId);
+
   /// The chat's post-quantum status. `UnknownChat` for a chat the store does
   /// not know. Read-only: nothing is written.
   Future<PqStatus> pqStatus({required String chatId}) =>
@@ -4053,6 +4805,23 @@ class CryptoCoreImpl extends RustOpaque implements CryptoCore {
           {required String chatId, required String input}) =>
       FuzzyCryptoCoreLib.instance.api.crateApiCoreCryptoCorePrepareFileReceive(
           that: this, chatId: chatId, input: input);
+
+  /// [`CryptoCore::prepare_file_receive`] that also keeps the result until
+  /// the app has saved it (PROTOCOL.md §10.3a): in the same atomic state
+  /// write that spends the container's key message, the file key is sealed
+  /// under the chat's history key (the seal [`CryptoCore::keep_received_file`]
+  /// makes) and kept with `tag` — the app's name for the kept container,
+  /// its stored path — and the sender's file name. The ticket carries the
+  /// seal ([`FileTicket::kept_key`]) and the receipt the app acknowledges
+  /// once its history row is written. A chat with too many unsaved results
+  /// is `Io`, before anything is spent.
+  Future<FileTicket> prepareFileReceiveKept(
+          {required String chatId,
+          required String input,
+          required String tag}) =>
+      FuzzyCryptoCoreLib.instance.api
+          .crateApiCoreCryptoCorePrepareFileReceiveKept(
+              that: this, chatId: chatId, input: input, tag: tag);
 
   /// Step one of sending the file at `input` on `chat_id`: draws the file key,
   /// wraps it with the file's name in one Olm message on the session (one
@@ -4129,6 +4898,15 @@ class CryptoCoreImpl extends RustOpaque implements CryptoCore {
       FuzzyCryptoCoreLib.instance.api.crateApiCoreCryptoCoreStoreDir(
         that: this,
       );
+
+  /// Every chat the store holds a state file for, with its handshake
+  /// status and its number of unsaved results, sorted by chat id. A state
+  /// that does not open (damaged, or written by a newer build) is left
+  /// out, never an error for the whole list.
+  Future<List<StoredChat>> storedChats() =>
+      FuzzyCryptoCoreLib.instance.api.crateApiCoreCryptoCoreStoredChats(
+        that: this,
+      );
 }
 
 @sealed
@@ -4187,12 +4965,26 @@ class FileTicketImpl extends RustOpaque implements FileTicket {
         .instance.api.rust_arc_decrement_strong_count_FileTicketPtr,
   );
 
+  /// The kept-key seal of a ticket from
+  /// [`CryptoCore::prepare_file_receive_kept`], `None` on any other.
+  Future<Uint8List?> keptKey() =>
+      FuzzyCryptoCoreLib.instance.api.crateApiFilesFileTicketKeptKey(
+        that: this,
+      );
+
   /// The file's name: the input's file name on a send ticket; on a receive
   /// ticket the name carried inside the Olm message, made safe for every
   /// platform (a bare name — never a path, never a Windows device name, at
   /// most 120 bytes; PROTOCOL.md §7.3). Readable before and after the run.
   Future<String> originalName() =>
       FuzzyCryptoCoreLib.instance.api.crateApiFilesFileTicketOriginalName(
+        that: this,
+      );
+
+  /// The receipt to acknowledge ([`CryptoCore::acknowledge`]) once the
+  /// kept container's history row is written; `None` as for `kept_key`.
+  Future<String?> receipt() =>
+      FuzzyCryptoCoreLib.instance.api.crateApiFilesFileTicketReceipt(
         that: this,
       );
 }
@@ -4220,6 +5012,13 @@ class VaultKeyImpl extends RustOpaque implements VaultKey {
   /// on this handle answer `StoreLocked`; a second `close` is a no-op.
   Future<void> close() =>
       FuzzyCryptoCoreLib.instance.api.crateApiVaultVaultKeyClose(
+        that: this,
+      );
+
+  /// Makes a quick-unlock copy of this unlocked vault key under a new
+  /// random secret (one Argon2id run). A closed handle is `StoreLocked`.
+  Future<QuickUnlock> createQuickUnlock() =>
+      FuzzyCryptoCoreLib.instance.api.crateApiVaultVaultKeyCreateQuickUnlock(
         that: this,
       );
 }

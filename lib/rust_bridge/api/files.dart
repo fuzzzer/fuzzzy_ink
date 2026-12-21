@@ -68,11 +68,19 @@ abstract class FileJob implements RustOpaqueInterface {
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<FileTicket>>
 abstract class FileTicket implements RustOpaqueInterface {
+  /// The kept-key seal of a ticket from
+  /// [`CryptoCore::prepare_file_receive_kept`], `None` on any other.
+  Future<Uint8List?> keptKey();
+
   /// The file's name: the input's file name on a send ticket; on a receive
   /// ticket the name carried inside the Olm message, made safe for every
   /// platform (a bare name — never a path, never a Windows device name, at
   /// most 120 bytes; PROTOCOL.md §7.3). Readable before and after the run.
   Future<String> originalName();
+
+  /// The receipt to acknowledge ([`CryptoCore::acknowledge`]) once the
+  /// kept container's history row is written; `None` as for `kept_key`.
+  Future<String?> receipt();
 }
 
 /// One event of a file job — maps 1:1 onto the app's `FileProcessingProgress`.

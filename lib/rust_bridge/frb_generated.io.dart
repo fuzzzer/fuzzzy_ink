@@ -9,7 +9,9 @@ import 'api/formats.dart';
 import 'api/health.dart';
 import 'api/pairing.dart';
 import 'api/passwords.dart';
+import 'api/pending.dart';
 import 'api/pq.dart';
+import 'api/quick_unlock.dart';
 import 'api/safety.dart';
 import 'api/vault.dart';
 import 'dart:async';
@@ -156,10 +158,16 @@ abstract class FuzzyCryptoCoreLibApiImplPlatform
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
+  List<PendingEntry> dco_decode_list_pending_entry(dynamic raw);
+
+  @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  List<StoredChat> dco_decode_list_stored_chat(dynamic raw);
 
   @protected
   MasterKeySetup dco_decode_master_key_setup(dynamic raw);
@@ -168,10 +176,16 @@ abstract class FuzzyCryptoCoreLibApiImplPlatform
   NewRecoveryKey dco_decode_new_recovery_key(dynamic raw);
 
   @protected
+  OpenedText dco_decode_opened_text(dynamic raw);
+
+  @protected
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
   CoreError? dco_decode_opt_box_autoadd_core_error(dynamic raw);
+
+  @protected
+  Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
 
   @protected
   Peek dco_decode_peek(dynamic raw);
@@ -180,10 +194,19 @@ abstract class FuzzyCryptoCoreLibApiImplPlatform
   PeekKind dco_decode_peek_kind(dynamic raw);
 
   @protected
+  PendingEntry dco_decode_pending_entry(dynamic raw);
+
+  @protected
+  PendingKind dco_decode_pending_kind(dynamic raw);
+
+  @protected
   PqChatState dco_decode_pq_chat_state(dynamic raw);
 
   @protected
   PqStatus dco_decode_pq_status(dynamic raw);
+
+  @protected
+  QuickUnlock dco_decode_quick_unlock(dynamic raw);
 
   @protected
   RecoveredStore dco_decode_recovered_store(dynamic raw);
@@ -196,6 +219,12 @@ abstract class FuzzyCryptoCoreLibApiImplPlatform
 
   @protected
   SafetyPicturesStatus dco_decode_safety_pictures_status(dynamic raw);
+
+  @protected
+  SentText dco_decode_sent_text(dynamic raw);
+
+  @protected
+  StoredChat dco_decode_stored_chat(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -334,16 +363,26 @@ abstract class FuzzyCryptoCoreLibApiImplPlatform
   List<String> sse_decode_list_String(SseDeserializer deserializer);
 
   @protected
+  List<PendingEntry> sse_decode_list_pending_entry(
+      SseDeserializer deserializer);
+
+  @protected
   List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer);
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<StoredChat> sse_decode_list_stored_chat(SseDeserializer deserializer);
+
+  @protected
   MasterKeySetup sse_decode_master_key_setup(SseDeserializer deserializer);
 
   @protected
   NewRecoveryKey sse_decode_new_recovery_key(SseDeserializer deserializer);
+
+  @protected
+  OpenedText sse_decode_opened_text(SseDeserializer deserializer);
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
@@ -353,16 +392,28 @@ abstract class FuzzyCryptoCoreLibApiImplPlatform
       SseDeserializer deserializer);
 
   @protected
+  Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
   Peek sse_decode_peek(SseDeserializer deserializer);
 
   @protected
   PeekKind sse_decode_peek_kind(SseDeserializer deserializer);
 
   @protected
+  PendingEntry sse_decode_pending_entry(SseDeserializer deserializer);
+
+  @protected
+  PendingKind sse_decode_pending_kind(SseDeserializer deserializer);
+
+  @protected
   PqChatState sse_decode_pq_chat_state(SseDeserializer deserializer);
 
   @protected
   PqStatus sse_decode_pq_status(SseDeserializer deserializer);
+
+  @protected
+  QuickUnlock sse_decode_quick_unlock(SseDeserializer deserializer);
 
   @protected
   RecoveredStore sse_decode_recovered_store(SseDeserializer deserializer);
@@ -376,6 +427,12 @@ abstract class FuzzyCryptoCoreLibApiImplPlatform
   @protected
   SafetyPicturesStatus sse_decode_safety_pictures_status(
       SseDeserializer deserializer);
+
+  @protected
+  SentText sse_decode_sent_text(SseDeserializer deserializer);
+
+  @protected
+  StoredChat sse_decode_stored_chat(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -516,11 +573,19 @@ abstract class FuzzyCryptoCoreLibApiImplPlatform
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_pending_entry(
+      List<PendingEntry> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_prim_u_8_loose(List<int> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_prim_u_8_strict(
       Uint8List self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_stored_chat(
+      List<StoredChat> self, SseSerializer serializer);
 
   @protected
   void sse_encode_master_key_setup(
@@ -531,11 +596,18 @@ abstract class FuzzyCryptoCoreLibApiImplPlatform
       NewRecoveryKey self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opened_text(OpenedText self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_core_error(
       CoreError? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_list_prim_u_8_strict(
+      Uint8List? self, SseSerializer serializer);
 
   @protected
   void sse_encode_peek(Peek self, SseSerializer serializer);
@@ -544,10 +616,19 @@ abstract class FuzzyCryptoCoreLibApiImplPlatform
   void sse_encode_peek_kind(PeekKind self, SseSerializer serializer);
 
   @protected
+  void sse_encode_pending_entry(PendingEntry self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_pending_kind(PendingKind self, SseSerializer serializer);
+
+  @protected
   void sse_encode_pq_chat_state(PqChatState self, SseSerializer serializer);
 
   @protected
   void sse_encode_pq_status(PqStatus self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_quick_unlock(QuickUnlock self, SseSerializer serializer);
 
   @protected
   void sse_encode_recovered_store(
@@ -563,6 +644,12 @@ abstract class FuzzyCryptoCoreLibApiImplPlatform
   @protected
   void sse_encode_safety_pictures_status(
       SafetyPicturesStatus self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_sent_text(SentText self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_stored_chat(StoredChat self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);

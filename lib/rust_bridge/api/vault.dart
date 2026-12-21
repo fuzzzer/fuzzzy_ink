@@ -7,8 +7,9 @@ import '../error.dart';
 import '../frb_generated.dart';
 import 'core.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'quick_unlock.dart';
 
-// These functions are ignored because they are not marked as `pub`: `unlocked`
+// These functions are ignored because they are not marked as `pub`: `holding`, `unlocked`
 
 /// Draws a fresh vault key and wraps it under the master key (the default:
 /// the master password opens the vault). `password_wrap` is the master key's
@@ -209,6 +210,10 @@ abstract class VaultKey implements RustOpaqueInterface {
   /// Drops the vault key (zeroised). Later `vault_seal`/`vault_open` calls
   /// on this handle answer `StoreLocked`; a second `close` is a no-op.
   Future<void> close();
+
+  /// Makes a quick-unlock copy of this unlocked vault key under a new
+  /// random secret (one Argon2id run). A closed handle is `StoreLocked`.
+  Future<QuickUnlock> createQuickUnlock();
 }
 
 /// What [`vault_init_with_master`] hands back: the unlocked key and its
