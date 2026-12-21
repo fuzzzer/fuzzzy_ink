@@ -49,6 +49,43 @@ class MessageDataLocalDataSource {
         .findFirst();
   }
 
+  /// The first text row of [chatId] in that direction that holds
+  /// [encryptedMessage] (the blob without `Fuzz/`), or `null`.
+  Future<StoredMessageData?> findTextRow({
+    required String chatId,
+    required bool isSent,
+    required String encryptedMessage,
+  }) {
+    return isar.storedMessageDatas
+        .filter()
+        .chatIdEqualTo(chatId)
+        .and()
+        .encryptedMessageEqualTo(encryptedMessage)
+        .and()
+        .isSentEqualTo(isSent)
+        .and()
+        .messageTypeEqualTo(MessageType.text.name)
+        .findFirst();
+  }
+
+  /// The received file row of [chatId] that keeps [keptFileKey] (the sealed
+  /// file key, base64), or `null`.
+  Future<StoredMessageData?> findReceivedFileRow({
+    required String chatId,
+    required String keptFileKey,
+  }) {
+    return isar.storedMessageDatas
+        .filter()
+        .chatIdEqualTo(chatId)
+        .and()
+        .sealedPlaintextEqualTo(keptFileKey)
+        .and()
+        .isSentEqualTo(false)
+        .and()
+        .messageTypeEqualTo(MessageType.file.name)
+        .findFirst();
+  }
+
   Future<int> updateMessage(StoredMessageData messageData) async {
     return await isar.writeTxn<int>(() async {
       return await isar.storedMessageDatas.put(messageData);

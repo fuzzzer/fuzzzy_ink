@@ -110,6 +110,12 @@ class GlobalBlocListeners extends StatelessWidget {
               }
             }
 
+            // What the core spent a key for and this phone never saved (a
+            // kill, a lock or a database error came first) is saved now,
+            // before anything else uses the store.
+            if (sl.isRegistered<PendingWorkRepository>()) {
+              unawaited(sl.get<PendingWorkRepository>().replay());
+            }
             // Verified flags live in the store, which only now is open.
             context.read<ChatGeneralDataListCubit>().refreshVerification();
             // A first run, a recovery or an erase may have changed the vault.

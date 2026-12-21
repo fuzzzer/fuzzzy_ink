@@ -4,6 +4,17 @@ import 'package:fuzzzy_ink/lib.dart';
 
 export 'events/events.dart';
 
+/// A text row was refused because its seal could not be made (the store
+/// locked in between, say): nothing was written.
+class MessageNotSealed implements Exception {
+  const MessageNotSealed(this.type);
+
+  final CryptoCoreFailureType type;
+
+  @override
+  String toString() => 'MessageNotSealed($type)';
+}
+
 class MessageDataRepository {
   final MessageDataLocalDataSource localDataSource;
   final CryptoCoreService cryptoCoreService;
@@ -20,16 +31,24 @@ class MessageDataRepository {
   /// own history key before the row is written: under the ratchet a blob
   /// decrypts once and a sender can never decrypt its own output, so the
   /// seal is the only readable copy.
+  ///
+  /// [seal] is the seal the core made together with the message
+  /// (`CryptoCoreService.decryptTextKept` / `encryptTextKept`): the row is
+  /// written from it, with no second core call that a lock could stop. A
+  /// text row is never written without a seal: when none is given and none
+  /// can be made this throws [MessageNotSealed] and writes nothing.
   Future<int> addMessage(
     MessageData message, {
     bool notifyListeners = false,
+    Uint8List? seal,
   }) async {
     final storedMessage = StoredMessageData()
       ..chatId = message.chatId
       ..isSent = message.isSent
       ..messageType = message.type.name
       ..encryptedMessage = message.encryptedMessage
-      ..sealedPlaintext = await _sealPlaintext(message);
+      ..sealedPlaintext =
+          seal != null ? base64Encode(seal) : await _sealPlaintext(message);
 
     final id = await localDataSource.addMessage(storedMessage);
 
@@ -45,6 +64,50 @@ class MessageDataRepository {
     }
 
     return id;
+  }
+
+  /// The id of [chatId]'s text row in that direction holding
+  /// [encryptedMessage], or `null`: whether a message the core still keeps
+  /// is already in the history.
+  Future<int?> textRowId({
+    required String chatId,
+    required bool isSent,
+    required String encryptedMessage,
+  }) async {
+    final row = await localDataSource.findTextRow(
+      chatId: chatId,
+      isSent: isSent,
+      encryptedMessage: encryptedMessage,
+    );
+    return row?.id;
+  }
+
+  /// [chatId]'s received file row that keeps [keptFileKey], or `null`.
+  Future<MessageData?> receivedFileRow({
+    required String chatId,
+    required String keptFileKey,
+  }) async {
+    final row = await localDataSource.findReceivedFileRow(
+      chatId: chatId,
+      keptFileKey: keptFileKey,
+    );
+    return row == null ? null : _openStored(row);
+  }
+
+  /// Points [chatId]'s received file row that keeps [keptFileKey] at
+  /// [storedPath]: where its kept container really is.
+  Future<void> moveReceivedFileRow({
+    required String chatId,
+    required String keptFileKey,
+    required String storedPath,
+  }) async {
+    final row = await localDataSource.findReceivedFileRow(
+      chatId: chatId,
+      keptFileKey: keptFileKey,
+    );
+    if (row == null) return;
+    row.encryptedMessage = storedPath;
+    await localDataSource.updateMessage(row);
   }
 
   /// The chat a pasted message [blob] was already opened in, from this
@@ -121,8 +184,7 @@ class MessageDataRepository {
 
   /// A file row carries no text seal: a received file row keeps its sealed
   /// file key there instead (`PROTOCOL.md` §9.6). A text row whose seal
-  /// cannot be made is still written, with the warning logged, so the blob is
-  /// never lost.
+  /// cannot be made is not written: it would be unreadable for good.
   Future<String?> _sealPlaintext(MessageData message) async {
     if (!message.type.isText) return message.keptFileKey;
 
@@ -137,7 +199,7 @@ class MessageDataRepository {
 
     if (sealRes is CryptoCoreFailure<Uint8List>) {
       logger.w('Failed to seal message plaintext: ${sealRes.type}');
-      return null;
+      throw MessageNotSealed(sealRes.type);
     }
 
     return base64Encode((sealRes as CryptoCoreSuccess<Uint8List>).data);

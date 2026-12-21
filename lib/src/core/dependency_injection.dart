@@ -162,6 +162,15 @@ class DependencyInjection {
       ),
     );
 
+    sl.safeRegisterSingleton<PendingWorkRepository>(
+      PendingWorkRepository(
+        cryptoCoreService: sl.get<CryptoCoreService>(),
+        messageDataRepository: sl.get<MessageDataRepository>(),
+        chatRepository: sl.get<ChatGeneralDataListRepository>(),
+        userFileStore: sl.get<UserFileStore>(),
+      ),
+    );
+
     sl.safeRegisterSingleton<ChatArchiveRepository>(
       ChatArchiveRepository(
         messageDataRepository: sl.get<MessageDataRepository>(),
