@@ -2569,4 +2569,13 @@ class FuzzzyInkLocalizationsZu extends FuzzzyInkLocalizations {
   String accessStrengthHintShort(int count) {
     return 'Sebenzisa okungenani izinhlamvu ezingu-$count. Amagama ambalwa angahleliwe asebenza kahle.';
   }
+
+  @override
+  String safetyQuantumWaiting(String name) {
+    return 'Ifoni ka-$name ikhombisa inombolo entsha kuphela ngemva kokuvula omunye wemilayezo yakho emisha. Qhathanisa ngaleso sikhathi; ngaphambi kwalokho izinombolo zizohluka.';
+  }
+
+  @override
+  String get safetyProtectionUnknown =>
+      'Akukwazanga ukufunda ukuthi le ngxoxo ivikelwe kanjani, ngakho ayikwazi ukumakwa njengehloliwe manje. Buyela emuva bese uvula lesi sikrini futhi.';
 }

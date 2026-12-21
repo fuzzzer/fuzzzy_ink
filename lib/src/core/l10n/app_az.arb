@@ -720,5 +720,7 @@
   "gotInviteNotProtected": "Bu dəvət Fuzzzy Ink-in köhnə versiyasındandır. Kvant qoruması olmadan başlayırsınız; qarşı tərəf tətbiqi yeniləyən kimi qoruma özü işə düşəcək.",
   "itemNotQuantumProtected": "Kvant qorumalı deyil",
   "accessKeysMissing": "Fuzzzy Ink-in açarları bu cihazın qorunan açar yaddaşında yoxdur, amma söhbətləriniz və ya seyfiniz hələ buradadır. Heç nə silinməyib. Yenidən cəhd edin və ya cihazı yenidən başladın. Açarlar yenə tapılmasa, buradakı heç nə açılmayacaq və hər şeyi silib yenidən başlamağı özünüz seçə bilərsiniz.",
-  "accessStrengthHintShort": "Ən azı {count} simvol istifadə edin. Bir neçə təsadüfi söz yaxşı işləyir."
+  "accessStrengthHintShort": "Ən azı {count} simvol istifadə edin. Bir neçə təsadüfi söz yaxşı işləyir.",
+  "safetyQuantumWaiting": "{name} adlı şəxsin telefonu yeni nömrəni yalnız sizin yeni mesajlarınızdan birini açandan sonra göstərir. O zaman müqayisə edin; o vaxta qədər nömrələr fərqli görünəcək.",
+  "safetyProtectionUnknown": "Bu söhbətin necə qorunduğunu oxumaq mümkün olmadı, ona görə indi yoxlanılmış kimi qeyd etmək olmaz. Geri qayıdın və bu ekranı yenidən açın."
 }

@@ -2549,4 +2549,13 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
   String accessStrengthHintShort(int count) {
     return 'გამოიყენეთ მინიმუმ $count სიმბოლო. კარგია რამდენიმე შემთხვევითი სიტყვა.';
   }
+
+  @override
+  String safetyQuantumWaiting(String name) {
+    return 'ახალი ციფრები მეორე ტელეფონზე ($name) მხოლოდ მაშინ გამოჩნდება, როცა ის თქვენს ერთ-ერთ ახალ შეტყობინებას გახსნის. მაშინ შეადარეთ; მანამდე ციფრები განსხვავებული იქნება.';
+  }
+
+  @override
+  String get safetyProtectionUnknown =>
+      'ამ ჩატის დაცვის მდგომარეობა ვერ წავიკითხეთ, ამიტომ ახლა შემოწმებულად ვერ მოინიშნება. დაბრუნდით და ეს ეკრანი თავიდან გახსენით.';
 }

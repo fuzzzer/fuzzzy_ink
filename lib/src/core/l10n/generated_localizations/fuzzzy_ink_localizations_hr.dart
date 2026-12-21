@@ -2557,4 +2557,13 @@ class FuzzzyInkLocalizationsHr extends FuzzzyInkLocalizations {
   String accessStrengthHintShort(int count) {
     return 'Upotrijebi najmanje $count znakova. Nekoliko nasumičnih riječi dobar je izbor.';
   }
+
+  @override
+  String safetyQuantumWaiting(String name) {
+    return 'Telefon osobe $name prikazuje novi broj tek kad otvori jednu od tvojih novih poruka. Usporedi tada; do tada bi se brojevi razlikovali.';
+  }
+
+  @override
+  String get safetyProtectionUnknown =>
+      'Nije moguće pročitati kako je ovaj razgovor zaštićen, pa se sada ne može označiti kao provjeren. Vrati se i ponovno otvori ovaj zaslon.';
 }

@@ -720,5 +720,7 @@
   "gotInviteNotProtected": "Ova je pozivnica iz starije verzije aplikacije Fuzzzy Ink. Počinjete bez kvantne zaštite; ona se uključuje sama čim druga osoba ažurira aplikaciju.",
   "itemNotQuantumProtected": "Nije kvantno zaštićeno",
   "accessKeysMissing": "Ključevi aplikacije Fuzzzy Ink nedostaju u sigurnoj pohrani ključeva ovog uređaja, ali tvoji razgovori ili sef još su ovdje. Ništa nije obrisano. Pokušaj ponovno ili ponovno pokreni uređaj. Ako ključevi i dalje nedostaju, ovdje se ništa ne može otvoriti, pa možeš odabrati da sve obrišeš i kreneš ispočetka.",
-  "accessStrengthHintShort": "Upotrijebi najmanje {count} znakova. Nekoliko nasumičnih riječi dobar je izbor."
+  "accessStrengthHintShort": "Upotrijebi najmanje {count} znakova. Nekoliko nasumičnih riječi dobar je izbor.",
+  "safetyQuantumWaiting": "Telefon osobe {name} prikazuje novi broj tek kad otvori jednu od tvojih novih poruka. Usporedi tada; do tada bi se brojevi razlikovali.",
+  "safetyProtectionUnknown": "Nije moguće pročitati kako je ovaj razgovor zaštićen, pa se sada ne može označiti kao provjeren. Vrati se i ponovno otvori ovaj zaslon."
 }

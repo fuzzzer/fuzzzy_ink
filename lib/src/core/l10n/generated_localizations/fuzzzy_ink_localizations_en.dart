@@ -2531,4 +2531,13 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
   String accessStrengthHintShort(int count) {
     return 'Use at least $count characters. A few random words work well.';
   }
+
+  @override
+  String safetyQuantumWaiting(String name) {
+    return '$name\'s phone shows the new number only after it opens one of your new messages. Compare then; until then, comparing would show different numbers.';
+  }
+
+  @override
+  String get safetyProtectionUnknown =>
+      'Couldn\'t read how this chat is protected, so it can\'t be marked checked now. Go back and open this screen again.';
 }

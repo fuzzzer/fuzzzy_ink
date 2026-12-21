@@ -2540,4 +2540,13 @@ class FuzzzyInkLocalizationsAz extends FuzzzyInkLocalizations {
   String accessStrengthHintShort(int count) {
     return 'Ən azı $count simvol istifadə edin. Bir neçə təsadüfi söz yaxşı işləyir.';
   }
+
+  @override
+  String safetyQuantumWaiting(String name) {
+    return '$name adlı şəxsin telefonu yeni nömrəni yalnız sizin yeni mesajlarınızdan birini açandan sonra göstərir. O zaman müqayisə edin; o vaxta qədər nömrələr fərqli görünəcək.';
+  }
+
+  @override
+  String get safetyProtectionUnknown =>
+      'Bu söhbətin necə qorunduğunu oxumaq mümkün olmadı, ona görə indi yoxlanılmış kimi qeyd etmək olmaz. Geri qayıdın və bu ekranı yenidən açın.';
 }

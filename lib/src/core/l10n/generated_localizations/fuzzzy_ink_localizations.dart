@@ -4441,6 +4441,18 @@ abstract class FuzzzyInkLocalizations {
   /// In en, this message translates to:
   /// **'Use at least {count} characters. A few random words work well.'**
   String accessStrengthHintShort(int count);
+
+  /// Safety number screen, security analysis round 1 (2026-12-21): a checked chat turned quantum protection on here, but the partner's phone has not switched yet and still shows version 1. {name} is the person.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}\'s phone shows the new number only after it opens one of your new messages. Compare then; until then, comparing would show different numbers.'**
+  String safetyQuantumWaiting(String name);
+
+  /// Safety number screen, security analysis round 1 (2026-12-21): the chat's quantum protection status could not be read, so the screen does not offer Same or say the person was checked.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t read how this chat is protected, so it can\'t be marked checked now. Go back and open this screen again.'**
+  String get safetyProtectionUnknown;
 }
 
 class _FuzzzyInkLocalizationsDelegate

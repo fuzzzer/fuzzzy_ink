@@ -2580,4 +2580,13 @@ class FuzzzyInkLocalizationsFil extends FuzzzyInkLocalizations {
   String accessStrengthHintShort(int count) {
     return 'Gumamit ng hindi bababa sa $count character. Mainam ang ilang random na salita.';
   }
+
+  @override
+  String safetyQuantumWaiting(String name) {
+    return 'Lalabas ang bagong numero sa phone ni $name pagkatapos lang nitong buksan ang isa sa mga bago mong mensahe. Saka ikumpara; bago noon, magkaiba ang mga numero.';
+  }
+
+  @override
+  String get safetyProtectionUnknown =>
+      'Hindi mabasa kung paano protektado ang chat na ito, kaya hindi ito mamarkahang nasuri ngayon. Bumalik at buksan ulit ang screen na ito.';
 }

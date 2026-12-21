@@ -2983,5 +2983,18 @@
         "type": "int"
       }
     }
+  },
+  "safetyQuantumWaiting": "{name}'s phone shows the new number only after it opens one of your new messages. Compare then; until then, comparing would show different numbers.",
+  "@safetyQuantumWaiting": {
+    "description": "Safety number screen, security analysis round 1 (2026-12-21): a checked chat turned quantum protection on here, but the partner's phone has not switched yet and still shows version 1. {name} is the person.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "safetyProtectionUnknown": "Couldn't read how this chat is protected, so it can't be marked checked now. Go back and open this screen again.",
+  "@safetyProtectionUnknown": {
+    "description": "Safety number screen, security analysis round 1 (2026-12-21): the chat's quantum protection status could not be read, so the screen does not offer Same or say the person was checked."
   }
 }

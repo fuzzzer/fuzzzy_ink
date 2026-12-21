@@ -2561,4 +2561,13 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
   String accessStrengthHintShort(int count) {
     return 'Përdor të paktën $count karaktere. Disa fjalë të rastësishme funksionojnë mirë.';
   }
+
+  @override
+  String safetyQuantumWaiting(String name) {
+    return 'Telefoni i $name e tregon numrin e ri vetëm pasi të hapë një nga mesazhet e tua të reja. Krahasoji atëherë; deri atëherë numrat do të ndryshojnë.';
+  }
+
+  @override
+  String get safetyProtectionUnknown =>
+      'Nuk u lexua dot si mbrohet kjo bisedë, prandaj tani nuk mund të shënohet si e kontrolluar. Kthehu dhe hape sërish këtë ekran.';
 }

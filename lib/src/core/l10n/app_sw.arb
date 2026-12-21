@@ -720,5 +720,7 @@
   "gotInviteNotProtected": "Mwaliko huu unatoka kwa Fuzzzy Ink ya zamani. Mnaanza bila ulinzi wa kikwantamu; utawaka wenyewe mara watakaposasisha.",
   "itemNotQuantumProtected": "Haijalindwa kikwantamu",
   "accessKeysMissing": "Funguo za Fuzzzy Ink hazipo kwenye hifadhi salama ya funguo ya kifaa hiki, lakini mazungumzo yako au sefu yako bado ziko hapa. Hakuna kilichofutwa. Jaribu tena, au zima kifaa na ukiwashe tena. Funguo zikiendelea kukosekana, hakuna kitakachofunguka hapa, na unaweza kuchagua kufuta kila kitu na kuanza upya.",
-  "accessStrengthHintShort": "Tumia angalau herufi {count}. Maneno machache ya nasibu yanafaa."
+  "accessStrengthHintShort": "Tumia angalau herufi {count}. Maneno machache ya nasibu yanafaa.",
+  "safetyQuantumWaiting": "Simu ya {name} inaonyesha nambari mpya tu baada ya kufungua mojawapo ya jumbe zako mpya. Linganisha wakati huo; kabla ya hapo nambari zitatofautiana.",
+  "safetyProtectionUnknown": "Haikuweza kusoma jinsi mazungumzo haya yanavyolindwa, kwa hivyo hayawezi kuwekwa alama ya kukaguliwa sasa. Rudi nyuma na ufungue skrini hii tena."
 }

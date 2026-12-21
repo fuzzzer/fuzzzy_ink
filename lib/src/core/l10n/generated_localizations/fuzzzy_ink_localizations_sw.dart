@@ -2566,4 +2566,13 @@ class FuzzzyInkLocalizationsSw extends FuzzzyInkLocalizations {
   String accessStrengthHintShort(int count) {
     return 'Tumia angalau herufi $count. Maneno machache ya nasibu yanafaa.';
   }
+
+  @override
+  String safetyQuantumWaiting(String name) {
+    return 'Simu ya $name inaonyesha nambari mpya tu baada ya kufungua mojawapo ya jumbe zako mpya. Linganisha wakati huo; kabla ya hapo nambari zitatofautiana.';
+  }
+
+  @override
+  String get safetyProtectionUnknown =>
+      'Haikuweza kusoma jinsi mazungumzo haya yanavyolindwa, kwa hivyo hayawezi kuwekwa alama ya kukaguliwa sasa. Rudi nyuma na ufungue skrini hii tena.';
 }

@@ -201,10 +201,12 @@ void main() {
       expect(versionLine(tester), en.safetyNumberV3Upgraded);
     });
 
-    test('version 3 with no status read takes the upgraded words', () {
+    test(
+        'version 3 with no status read takes the strict words (fail closed, '
+        'security analysis round 1)', () {
       expect(
         ProvidedSafetyNumberPage.versionLine(en, v3, null),
-        en.safetyNumberV3Upgraded,
+        en.safetyNumberV3FromStart,
       );
       expect(
         ProvidedSafetyNumberPage.versionLine(en, v1, null),
@@ -266,6 +268,96 @@ void main() {
         find.byKey(const Key('notice.safety.quantumRecheck')),
         findsNothing,
       );
+    });
+  });
+
+  // -----------------------------------------------------------------------
+  // Security analysis round 1 (2026-12-21)
+  // -----------------------------------------------------------------------
+  group('security analysis round 1', () {
+    final en = FuzzzyInkLocalizationsEn();
+    const v3 = SafetyNumber(version: 3, digits: _digits);
+
+    SafetyNumberState stateOf(PqStatus? protection, {bool isVerified = true}) =>
+        SafetyNumberState(
+          status: StateStatus.success,
+          safetyNumber: v3,
+          isVerified: isVerified,
+          protection: protection,
+        );
+
+    testWidgets(
+        'Different numbers on a checked chat due for the re-check unmarks it '
+        'before the red sheet, so Close leaves it not checked', (tester) async {
+      final list = await pumpSafety(
+        tester,
+        state: stateOf(pqStatusOf(PqChatState.protected)),
+      );
+      await tester.tap(find.text('Different numbers'));
+      await tester.pumpAndSettle();
+
+      verify(() => cubit.setVerified(verified: false)).called(1);
+      verify(list.refreshVerification).called(1);
+      expect(find.byKey(const Key('notice.mismatch')), findsOneWidget);
+    });
+
+    testWidgets('Different numbers on a chat never checked saves nothing',
+        (tester) async {
+      await pumpSafety(
+        tester,
+        state: stateOf(pqStatusOf(PqChatState.protected), isVerified: false),
+      );
+      await tester.tap(find.text('Different numbers'));
+      await tester.pumpAndSettle();
+
+      verifyNever(() => cubit.setVerified(verified: any(named: 'verified')));
+      expect(find.byKey(const Key('notice.mismatch')), findsOneWidget);
+    });
+
+    for (final waiting in [
+      PqChatState.sendingProtected,
+      PqChatState.upgrading,
+    ]) {
+      testWidgets(
+          'checked, upgraded here, partner not switched ($waiting): wait, '
+          'no Same or Different', (tester) async {
+        await pumpSafety(tester, state: stateOf(pqStatusOf(waiting)));
+        expect(find.byKey(const Key('notice.safety.quantumWaiting')), findsOne);
+        expect(find.text(en.safetyQuantumWaiting('Alice')), findsOneWidget);
+        expect(
+          find.byKey(const Key('notice.safety.quantumRecheck')),
+          findsNothing,
+        );
+        expect(find.text('Same numbers'), findsNothing);
+        expect(find.text('Different numbers'), findsNothing);
+        expect(find.text('Mark as not checked'), findsOneWidget);
+      });
+    }
+
+    testWidgets(
+        'status unreadable on a checked chat: no "checked before", no Same, '
+        'strict words', (tester) async {
+      await pumpSafety(tester, state: stateOf(null));
+      expect(
+        find.byKey(const Key('notice.safety.protectionUnknown')),
+        findsOne,
+      );
+      expect(find.text('You checked Alice before.'), findsNothing);
+      expect(find.text('Same numbers'), findsNothing);
+      expect(find.text('Mark as not checked'), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('safety_number_version')))
+            .data,
+        en.safetyNumberV3FromStart,
+      );
+    });
+
+    testWidgets('status unreadable on an unchecked chat: Different only',
+        (tester) async {
+      await pumpSafety(tester, state: stateOf(null, isVerified: false));
+      expect(find.text('Same numbers'), findsNothing);
+      expect(find.text('Different numbers'), findsOneWidget);
     });
   });
 }

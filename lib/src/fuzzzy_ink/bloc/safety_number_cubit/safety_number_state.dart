@@ -65,15 +65,37 @@ class SafetyNumberState {
   /// A chat that turned quantum protection on after it was checked: the
   /// check covered who the person is, not the new keys. Comparing the
   /// version 3 number confirms them (`PQ_LAYER.md` §11.5); the pictures
-  /// cannot.
+  /// cannot. Only once the chat is [PqChatState.protected]: before that
+  /// the partner's phone may still show version 1, and a compare would be a
+  /// sure false mismatch (security analysis round 1, 2026-12-21).
   bool get needsQuantumCheck {
     final protection = this.protection;
     return isVerified &&
         safetyNumber?.version == 3 &&
         protection != null &&
+        protection.state == PqChatState.protected &&
         !protection.fromStart &&
         !protection.checked;
   }
+
+  /// A checked chat that turned protection on here, while the partner's
+  /// phone has not switched yet: it shows the new number only after it
+  /// opens one of this phone's new messages, so the compare waits.
+  bool get waitsForPartnerNumber {
+    final protection = this.protection;
+    return isVerified &&
+        safetyNumber?.version == 3 &&
+        protection != null &&
+        protection.state != PqChatState.protected &&
+        !protection.fromStart &&
+        !protection.checked;
+  }
+
+  /// The digits are version 3 but the chat's protection could not be read:
+  /// the screen claims nothing it cannot back (no "checked before", no
+  /// Same) and uses the strict wording.
+  bool get protectionUnknown =>
+      protection == null && safetyNumber?.version == 3;
 
   @override
   String toString() =>

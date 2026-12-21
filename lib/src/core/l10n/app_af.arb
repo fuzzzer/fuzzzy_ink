@@ -720,5 +720,7 @@
   "gotInviteNotProtected": "Hierdie uitnodiging is van 'n ouer Fuzzzy Ink. Julle begin sonder kwantumbeskerming; dit skakel vanself aan sodra hulle bywerk.",
   "itemNotQuantumProtected": "Nie kwantumbeskerm nie",
   "accessKeysMissing": "Fuzzzy Ink se sleutels ontbreek in hierdie toestel se veilige sleutelberging, maar jou kletse of jou kluis is nog hier. Niks is uitgevee nie. Probeer weer, of herbegin die toestel. As die sleutels steeds ontbreek, kan niks hier oopgemaak word nie, en jy kan kies om alles uit te vee en oor te begin.",
-  "accessStrengthHintShort": "Gebruik minstens {count} karakters. 'n Paar lukrake woorde werk goed."
+  "accessStrengthHintShort": "Gebruik minstens {count} karakters. 'n Paar lukrake woorde werk goed.",
+  "safetyQuantumWaiting": "{name} se foon wys die nuwe nommer eers nadat dit een van jou nuwe boodskappe oopgemaak het. Vergelyk dan; tot dan sal die nommers verskil.",
+  "safetyProtectionUnknown": "Kon nie lees hoe hierdie klets beskerm word nie, so dit kan nie nou as nagegaan gemerk word nie. Gaan terug en maak hierdie skerm weer oop."
 }

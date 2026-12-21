@@ -67,6 +67,22 @@ class ProvidedSafetyNumberPage extends StatelessWidget {
     );
   }
 
+  /// "Different numbers": a chat checked before is unmarked first (in the
+  /// core, both checks with it), then the red sheet. Closing the sheet
+  /// must never leave a mismatched chat marked checked (security analysis
+  /// round 1, 2026-12-21).
+  Future<void> _different(BuildContext context) async {
+    final name = chatGeneralData.chatName;
+    if (context.read<SafetyNumberCubit>().state.isVerified) {
+      if (!await _mark(context, verified: false) || !context.mounted) return;
+    }
+    await showMismatchSheet(
+      context,
+      name: name,
+      onRemove: () => removePerson(context, chatGeneralData),
+    );
+  }
+
   Future<void> _unmark(BuildContext context) async {
     if (!await _mark(context, verified: false) || !context.mounted) return;
     showInkToast(
@@ -120,22 +136,20 @@ class ProvidedSafetyNumberPage extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    FuzzzyButton(
-                      qaId: 'safety.same',
-                      label: localizations.safetySame,
-                      icon: const Icon(Icons.check),
-                      onPressed: () => _same(context),
-                    ),
-                    SizedBox(height: space.s + space.xs / 2),
+                    if (!state.protectionUnknown) ...[
+                      FuzzzyButton(
+                        qaId: 'safety.same',
+                        label: localizations.safetySame,
+                        icon: const Icon(Icons.check),
+                        onPressed: () => _same(context),
+                      ),
+                      SizedBox(height: space.s + space.xs / 2),
+                    ],
                     FuzzzyButton(
                       qaId: 'safety.different',
                       label: localizations.safetyDifferent,
                       variant: FuzzzyButtonVariant.secondary,
-                      onPressed: () => showMismatchSheet(
-                        context,
-                        name: name,
-                        onRemove: () => removePerson(context, chatGeneralData),
-                      ),
+                      onPressed: () => _different(context),
                     ),
                   ],
                 ),
@@ -166,7 +180,19 @@ class ProvidedSafetyNumberPage extends StatelessWidget {
               ),
             ),
             SizedBox(height: space.m),
-            if (state.needsQuantumCheck)
+            if (state.protectionUnknown)
+              InkNotice(
+                kind: InkNoticeKind.warning,
+                text: localizations.safetyProtectionUnknown,
+                qaId: 'safety.protectionUnknown',
+              )
+            else if (state.waitsForPartnerNumber)
+              InkNotice(
+                kind: InkNoticeKind.warning,
+                text: localizations.safetyQuantumWaiting(name),
+                qaId: 'safety.quantumWaiting',
+              )
+            else if (state.needsQuantumCheck)
               InkNotice(
                 kind: InkNoticeKind.warning,
                 text: localizations.safetyQuantumRecheck(name),
@@ -194,7 +220,8 @@ class ProvidedSafetyNumberPage extends StatelessWidget {
 
   /// The words under the digits: the version, and what to do when the other
   /// phone shows another one (`PQ_LAYER.md` §11.1). A chat created protected
-  /// treats a partner on version 1 as a warning sign, never as "wait".
+  /// treats a partner on version 1 as a warning sign, never as "wait"; so
+  /// does a chat whose protection could not be read (fail closed).
   static String versionLine(
     FuzzzyInkLocalizations localizations,
     SafetyNumber number,
@@ -202,7 +229,7 @@ class ProvidedSafetyNumberPage extends StatelessWidget {
   ) {
     return switch (number.version) {
       1 => localizations.safetyNumberV1,
-      3 => protection?.fromStart ?? false
+      3 => protection?.fromStart ?? true
           ? localizations.safetyNumberV3FromStart
           : localizations.safetyNumberV3Upgraded,
       _ => localizations.safetyNumberVersion(number.version),

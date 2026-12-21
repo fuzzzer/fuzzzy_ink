@@ -2562,4 +2562,13 @@ class FuzzzyInkLocalizationsAf extends FuzzzyInkLocalizations {
   String accessStrengthHintShort(int count) {
     return 'Gebruik minstens $count karakters. \'n Paar lukrake woorde werk goed.';
   }
+
+  @override
+  String safetyQuantumWaiting(String name) {
+    return '$name se foon wys die nuwe nommer eers nadat dit een van jou nuwe boodskappe oopgemaak het. Vergelyk dan; tot dan sal die nommers verskil.';
+  }
+
+  @override
+  String get safetyProtectionUnknown =>
+      'Kon nie lees hoe hierdie klets beskerm word nie, so dit kan nie nou as nagegaan gemerk word nie. Gaan terug en maak hierdie skerm weer oop.';
 }

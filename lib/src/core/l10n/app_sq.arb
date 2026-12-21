@@ -720,5 +720,7 @@
   "gotInviteNotProtected": "Kjo ftesë është nga një Fuzzzy Ink më i vjetër. Filloni pa mbrojtje kuantike; ajo aktivizohet vetë sapo ta përditësojnë.",
   "itemNotQuantumProtected": "Jo i mbrojtur kuantikisht",
   "accessKeysMissing": "Çelësat e Fuzzzy Ink mungojnë në hapësirën e sigurt të çelësave të kësaj pajisjeje, por bisedat ose kasaforta jote janë ende këtu. Asgjë nuk u fshi. Provo sërish ose rinis pajisjen. Nëse çelësat vazhdojnë të mungojnë, asgjë këtu nuk mund të hapet dhe mund të zgjedhësh t'i fshish të gjitha e të fillosh nga e para.",
-  "accessStrengthHintShort": "Përdor të paktën {count} karaktere. Disa fjalë të rastësishme funksionojnë mirë."
+  "accessStrengthHintShort": "Përdor të paktën {count} karaktere. Disa fjalë të rastësishme funksionojnë mirë.",
+  "safetyQuantumWaiting": "Telefoni i {name} e tregon numrin e ri vetëm pasi të hapë një nga mesazhet e tua të reja. Krahasoji atëherë; deri atëherë numrat do të ndryshojnë.",
+  "safetyProtectionUnknown": "Nuk u lexua dot si mbrohet kjo bisedë, prandaj tani nuk mund të shënohet si e kontrolluar. Kthehu dhe hape sërish këtë ekran."
 }
