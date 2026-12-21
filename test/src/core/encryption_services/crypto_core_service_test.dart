@@ -265,7 +265,7 @@ void main() {
 
     test(
         'the recovery key sets a new password and keeps every chat; a typo '
-        'is corrupt; a new key ends the old one', () async {
+        'is corrupt; a saved new key replaces the old one', () async {
       const chatId = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
       final setup = _dataOf(await chatAuthRepository.setUp('first'));
       _dataOf(await chatAuthRepository.saveRecovery(_pendingOf(setup)));
@@ -310,10 +310,10 @@ void main() {
       );
       _dataOf(await chatAuthRepository.unlock('fresh'));
 
-      // A new recovery key: the old one is gone at once, the new one counts
-      // once saved.
+      // A new recovery key: the old one keeps working until the new one is
+      // saved, which replaces it (security analysis round 1).
       final fresh = _dataOf(await chatAuthRepository.newRecoveryKey('fresh'));
-      expect(_dataOf(await chatAuthRepository.hasRecoveryKey()), isFalse);
+      expect(_dataOf(await chatAuthRepository.hasRecoveryKey()), isTrue);
       _dataOf(await chatAuthRepository.saveRecovery(fresh));
       expect(
         _failureOf(
