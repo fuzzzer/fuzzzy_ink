@@ -12,9 +12,54 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
     required this.biometricAuthRepository,
     required this.appLockThrottleRepository,
     this.vaultPasswordThrottleRepository,
+    bool Function()? appHasAccess,
     DateTime Function()? now,
   })  : _now = now ?? DateTime.now,
+        _appHasAccess = appHasAccess,
         super(const VaultAuthState());
+
+  /// Whether the whole app is unlocked; a vault key that arrives while it
+  /// is not is closed at once. Null: not checked (tests).
+  final bool Function()? _appHasAccess;
+
+  /// Moves on at every [lock]: a key whose unlock started before the last
+  /// lock is closed when it arrives instead of opening the vault (security
+  /// analysis round 1, 2026-12-21).
+  int _lockEpoch = 0;
+
+  /// Whether a key an unlock started at [epoch] may still open the vault.
+  bool _stillWanted(int epoch) =>
+      !isClosed && epoch == _lockEpoch && (_appHasAccess?.call() ?? true);
+
+  /// [key] opens the vault, unless a lock came while it was being made:
+  /// then it is closed and the vault stays locked. Any key held before is
+  /// closed first. Answers whether the vault is open.
+  Future<bool> _open(
+    VaultKey key,
+    int epoch,
+    VaultAuthState Function(VaultAuthState state) unlocked,
+  ) async {
+    if (!_stillWanted(epoch)) {
+      await _closeKey(key);
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            status: StateStatus.success,
+            authState: VaultAuthEnum.locked,
+            clearMasterKey: true,
+          ),
+        );
+      }
+      return false;
+    }
+    final previous = state.masterKey;
+    if (previous != null && !identical(previous, key)) {
+      await _closeKey(previous);
+    }
+    _startAutoLockTimer();
+    emit(unlocked(state));
+    return true;
+  }
 
   /// The vault locks itself this long after it was opened. A constant of the
   /// app, not a value in `vault.meta`, so editing a file cannot change it
@@ -59,7 +104,16 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
 
   Timer? _autoLockTimer;
 
+  /// Reads the vault's state again; the vault is locked afterwards, so a
+  /// key still held (one that arrived after a lock) is closed and dropped.
   Future<void> checkVaultStatus() async {
+    final held = state.masterKey;
+    if (held != null) {
+      _lockEpoch++;
+      _autoLockTimer?.cancel();
+      await _closeKey(held);
+      emit(state.copyWith(clearMasterKey: true));
+    }
     emit(state.copyWith(status: StateStatus.loading));
     final metaRes = await vaultRepository.getMetadata();
     if (metaRes is VaultSuccess) {
@@ -193,6 +247,7 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
   /// The typed master password counts toward the app lock's wait, the same
   /// as [unlock].
   Future<void> createVault(String password) async {
+    final epoch = _lockEpoch;
     if (await lockoutRemaining() > Duration.zero) {
       emit(
         state.copyWith(
@@ -246,10 +301,10 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
     }
 
     final masterKey = (keyRes as VaultSuccess<VaultKey>).data;
-    _startAutoLockTimer();
-
-    emit(
-      state.copyWith(
+    await _open(
+      masterKey,
+      epoch,
+      (state) => state.copyWith(
         status: StateStatus.success,
         authState: VaultAuthEnum.unlocked,
         masterKey: masterKey,
@@ -269,6 +324,7 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
   /// vault under the master key — which then counts toward the app lock's
   /// wait like any other master-password attempt.
   Future<void> unlock(String password) async {
+    final epoch = _lockEpoch;
     final throttle = _countForCurrentMode;
     if (await _remaining(throttle, _now()) > Duration.zero) {
       emit(
@@ -323,10 +379,10 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
     final updatedMetadata = metadata.copyWith(lastUnlockedAt: DateTime.now());
     await vaultRepository.saveMetadata(updatedMetadata);
 
-    _startAutoLockTimer();
-
-    emit(
-      state.copyWith(
+    await _open(
+      masterKey,
+      epoch,
+      (state) => state.copyWith(
         status: StateStatus.success,
         authState: VaultAuthEnum.unlocked,
         masterKey: masterKey,
@@ -479,6 +535,7 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
     required String recoveryKey,
     String? newPassword,
   }) async {
+    final epoch = _lockEpoch;
     final metaRes = await vaultRepository.getMetadata();
     if (metaRes is VaultFailure) return (metaRes as VaultFailure).type;
     final recoverRes = await cryptoRepository.recover(
@@ -501,11 +558,10 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
     if (!ownPassword) await cryptoRepository.dropRecoveryCopy();
     // The biometric copy held the forgotten password.
     await biometricAuthRepository.disable(BiometricScope.vault);
-    final previous = state.masterKey;
-    if (previous != null) await _closeKey(previous);
-    _startAutoLockTimer();
-    emit(
-      state.copyWith(
+    await _open(
+      recovered.key,
+      epoch,
+      (state) => state.copyWith(
         status: StateStatus.success,
         authState: VaultAuthEnum.unlocked,
         masterKey: recovered.key,
@@ -544,6 +600,7 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
   }
 
   Future<void> lock() async {
+    _lockEpoch++;
     _autoLockTimer?.cancel();
     final keyToWipe = state.masterKey;
     if (keyToWipe != null) {

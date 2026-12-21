@@ -53,11 +53,12 @@ class VaultAuthState {
     bool? usesOwnPassword,
     bool? recoverable,
     bool? recoveryKeyKept,
+    bool clearMasterKey = false,
   }) {
     return VaultAuthState(
       status: status ?? this.status,
       authState: authState ?? this.authState,
-      masterKey: masterKey ?? this.masterKey,
+      masterKey: clearMasterKey ? null : masterKey ?? this.masterKey,
       failureType: failureType ??
           (status == StateStatus.success ? null : this.failureType),
       biometricEnabled: biometricEnabled ?? this.biometricEnabled,

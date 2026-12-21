@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -866,6 +867,85 @@ void main() {
         BiometricEnableResult.notStrongEnough,
       );
       expect(cubit.state.biometricEnabled, isFalse);
+      await cubit.close();
+    });
+  });
+
+  // -----------------------------------------------------------------------
+  // Security analysis round 1 (2026-12-21): a key never outlives the lock
+  // -----------------------------------------------------------------------
+  group('a vault key never outlives the lock', () {
+    setUp(() {
+      when(() => mockCryptoRepo.usesOwnPassword(any()))
+          .thenReturn(const VaultSuccess(false));
+      when(() => mockBiometricRepo.isEnabled(any()))
+          .thenAnswer((_) async => false);
+    });
+
+    test('a lock while the unlock runs: the new key is closed, vault locked',
+        () async {
+      final gate = Completer<VaultResponse<VaultKey>>();
+      when(() => mockCryptoRepo.unlock('pw', _metadata))
+          .thenAnswer((_) => gate.future);
+      final cubit = buildCubit();
+      final unlocking = cubit.unlock('pw');
+      await pumpEventQueue();
+      await cubit.lock();
+      gate.complete(VaultSuccess(key));
+      await unlocking;
+
+      verify(() => key.close()).called(1);
+      expect(cubit.state.masterKey, isNull);
+      expect(cubit.state.authState, isNot(VaultAuthEnum.unlocked));
+      await cubit.close();
+    });
+
+    test('the app locked meanwhile: the new key is closed', () async {
+      var appOpen = true;
+      when(() => mockCryptoRepo.unlock('pw', _metadata)).thenAnswer((_) async {
+        appOpen = false;
+        return VaultSuccess(key);
+      });
+      final cubit = VaultAuthCubit(
+        cryptoRepository: mockCryptoRepo,
+        vaultRepository: mockVaultRepo,
+        biometricAuthRepository: mockBiometricRepo,
+        appLockThrottleRepository: mockThrottle,
+        appHasAccess: () => appOpen,
+      );
+      await cubit.unlock('pw');
+      verify(() => key.close()).called(1);
+      expect(cubit.state.masterKey, isNull);
+      await cubit.close();
+    });
+
+    test('checkVaultStatus closes and drops a key still held', () async {
+      when(() => mockCryptoRepo.unlock('pw', _metadata))
+          .thenAnswer((_) async => VaultSuccess(key));
+      final cubit = buildCubit();
+      await cubit.unlock('pw');
+      expect(cubit.state.masterKey, same(key));
+
+      await cubit.checkVaultStatus();
+      verify(() => key.close()).called(1);
+      expect(cubit.state.masterKey, isNull);
+      expect(cubit.state.authState, VaultAuthEnum.locked);
+      await cubit.close();
+    });
+
+    test('a second unlock closes the key it replaces', () async {
+      final second = MockVaultKey();
+      when(second.close).thenAnswer((_) async {});
+      when(second.dispose).thenReturn(null);
+      var calls = 0;
+      when(() => mockCryptoRepo.unlock('pw', _metadata)).thenAnswer(
+        (_) async => VaultSuccess(calls++ == 0 ? key : second),
+      );
+      final cubit = buildCubit();
+      await cubit.unlock('pw');
+      await cubit.unlock('pw');
+      verify(() => key.close()).called(1);
+      expect(cubit.state.masterKey, same(second));
       await cubit.close();
     });
   });

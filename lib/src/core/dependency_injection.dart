@@ -250,6 +250,7 @@ class DependencyInjection {
         appLockThrottleRepository: sl.get<AppLockThrottleRepository>(),
         vaultPasswordThrottleRepository:
             sl.get<VaultPasswordThrottleRepository>(),
+        appHasAccess: () => sl.get<FuzzyAuthStore>().state.status.hasAccess,
       ),
     );
 
