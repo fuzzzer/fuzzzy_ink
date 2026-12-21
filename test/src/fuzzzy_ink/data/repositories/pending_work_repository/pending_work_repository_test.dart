@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fuzzzy_ink/src/src.dart';
-import 'package:mocktail/mocktail.dart';
 import 'package:path/path.dart' as path;
 
 import '../../../../../helpers/crypto_core_test_init.dart';
@@ -112,7 +111,9 @@ class _Chats extends Fake implements ChatGeneralDataListRepository {
 
   @override
   Future<void> rememberPairedAcceptance(
-      String chatId, String acceptance) async {
+    String chatId,
+    String acceptance,
+  ) async {
     if (failing) throw StateError('preferences are unwritable');
     acceptances[chatId] = acceptance.replaceAll(RegExp(r'\s'), '');
   }
@@ -180,8 +181,10 @@ class _Phone {
   Future<List<String>> texts(String chatId) async => [
         for (final message in await messages.getMessagesForChat(chatId))
           if (message.type == MessageType.text)
-            '${message.isSent ? 'sent' : 'received'}: '
-                '${message.isUnreadable ? '<unreadable>' : message.decryptedMessage}',
+            (message.isSent ? 'sent: ' : 'received: ') +
+                (message.isUnreadable
+                    ? '<unreadable>'
+                    : message.decryptedMessage),
       ];
 
   Future<void> dispose() async {
@@ -392,8 +395,10 @@ void main() {
       a.rows.failing = false;
       await a.kept.replay();
       expect(await a.texts(_chatId), ['sent: on my way']);
-      expect(a.rows.rows.single.encryptedMessage,
-          locked.blob!.substring(fuzzIdentificator.length));
+      expect(
+        a.rows.rows.single.encryptedMessage,
+        locked.blob!.substring(fuzzIdentificator.length),
+      );
       expect(await a.pendingCount(_chatId), 0);
 
       final opened = await b.kept.openText(chatId: _chatId, blob: locked.blob!);
@@ -425,8 +430,10 @@ void main() {
       expect((await a.texts(_chatId)).length, 33);
       // No counter was skipped by the refused try: the partner reads all.
       for (final blob in [...blobs, last.blob!]) {
-        expect((await b.kept.openText(chatId: _chatId, blob: blob)).failure,
-            isNull);
+        expect(
+          (await b.kept.openText(chatId: _chatId, blob: blob)).failure,
+          isNull,
+        );
       }
     });
   });
@@ -493,7 +500,9 @@ void main() {
         await b.service.encryptTextKept(chatId: _chatId, text: 'hello'),
       ).blob;
       expect(
-          (await a.kept.openText(chatId: _chatId, blob: blob)).text, 'hello');
+        (await a.kept.openText(chatId: _chatId, blob: blob)).text,
+        'hello',
+      );
     });
 
     test(
@@ -572,7 +581,9 @@ void main() {
       await making;
 
       expect(
-          await storedIds(a), unorderedEquals([waitingId, _chatId, makingId]));
+        await storedIds(a),
+        unorderedEquals([waitingId, _chatId, makingId]),
+      );
     });
 
     test('is never deleted while the chat table cannot be read', () async {

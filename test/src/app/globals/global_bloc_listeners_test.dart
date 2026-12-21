@@ -182,6 +182,20 @@ void main() {
     await inject(tester, const []);
     await tester.pump();
     expect(find.byType(SnackBar), findsNothing);
+    // A received file's row is written by the receive queue itself, before
+    // the core's copy of its key is acknowledged: never a second time here.
+    verifyNever(() => mockRepo.addMessage(any(), notifyListeners: true));
+  });
+
+  testWidgets('a sent file gets its row from the injector', (tester) async {
+    await pumpListeners(tester);
+
+    await injector.injectProcessedFile(
+      processedFiles: [_received('sent.bin')],
+      filesAreEncrypted: true,
+    );
+    await tester.pump();
+    expect(find.byType(SnackBar), findsNothing);
     verify(() => mockRepo.addMessage(any(), notifyListeners: true)).called(1);
   });
 }

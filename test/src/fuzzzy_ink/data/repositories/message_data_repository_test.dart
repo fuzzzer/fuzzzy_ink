@@ -368,12 +368,31 @@ void main() {
       );
     });
 
-    test('a locked store still stores the blob, without a seal', () async {
+    test(
+        'a text row is never written without a seal: a locked store refuses '
+        'it instead of storing it unreadable', () async {
       await service.close();
-      final id = await repository.addMessage(_text('hello', isSent: false));
+      await expectLater(
+        repository.addMessage(_text('hello', isSent: false)),
+        throwsA(isA<MessageNotSealed>()),
+      );
+      expect(dataSource.rows, isEmpty);
+    });
+
+    test(
+        'a seal made by the core with the message is stored as it is, with '
+        'no second core call (a lock in between changes nothing)', () async {
+      final message = _text('hello', isSent: false);
+      final seal = (await service.sealLocal(
+        chatId: _chatId,
+        row: Uint8List.fromList([0, ...utf8.encode(message.encryptedMessage)]),
+        bytes: Uint8List.fromList(utf8.encode('hello')),
+      ) as CryptoCoreSuccess<Uint8List>)
+          .data;
+      await service.close();
+      final id = await repository.addMessage(message, seal: seal);
       expect(id, 1);
-      expect(dataSource.rows.single.encryptedMessage, 'blob-of-hello');
-      expect(dataSource.rows.single.sealedPlaintext, isNull);
+      expect(dataSource.rows.single.sealedPlaintext, base64Encode(seal));
     });
 
     test('unicode plaintext round-trips through the seal', () async {

@@ -45,8 +45,10 @@ void main() {
       chat.androidPromptInfo.subtitle,
       "Confirm it's you to unlock Fuzzzy Ink",
     );
-    expect(chat.iosPromptInfo.saveTitle,
-        "Confirm it's you to turn on quick unlock");
+    expect(
+      chat.iosPromptInfo.saveTitle,
+      "Confirm it's you to turn on quick unlock",
+    );
 
     final vault = biometricPromptInfo(BiometricScope.vault, en);
     expect(vault.androidPromptInfo.title, 'Open My safe');

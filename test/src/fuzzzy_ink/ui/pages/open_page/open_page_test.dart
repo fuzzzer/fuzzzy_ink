@@ -485,6 +485,25 @@ void main() {
             'Nino, compare your numbers, best in person.',
         'Back',
       ),
+      // A well-formed protected blob no chat can place: neutral words, no
+      // person named, never "damaged" (security analysis round 1).
+      (
+        OpenProblem.unplaced,
+        null,
+        "Can't open this",
+        'It may be too old, already opened on this phone, or meant for '
+            'someone else.',
+        'Back',
+      ),
+      // A file whose key is spent but which did not finish opening is
+      // kept: it opens from the person's history, nothing is sent again.
+      (
+        OpenProblem.keptInHistory,
+        _nino,
+        'Not opened yet',
+        "It's kept safe. Open it from the person's history.",
+        'Go to Nino',
+      ),
     ];
 
     for (final (problem, chat, title, line, button) in cases) {
