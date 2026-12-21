@@ -2588,4 +2588,19 @@ class FuzzzyInkLocalizationsSw extends FuzzzyInkLocalizations {
   String openErrorDowngradedLine(String name) {
     return 'Huenda kuna mtu katikati. Usilitumie. Kama huna uhakika kuhusu $name, linganisheni nambari zenu, ikiwezekana ana kwa ana.';
   }
+
+  @override
+  String get openErrorUnplacedLine =>
+      'Huenda ni cha zamani mno, kimeshafunguliwa kwenye simu hii, au ni cha mtu mwingine.';
+
+  @override
+  String get historyNotSavedYet =>
+      'Haikuwezekana kuiongeza kwenye historia sasa. Imehifadhiwa salama na itaongezwa utakapofungua tena.';
+
+  @override
+  String get openErrorKeptTitle => 'Bado haijafunguliwa';
+
+  @override
+  String get fileKeptInHistory =>
+      'Imehifadhiwa salama. Ifungue kutoka kwenye historia na mtu huyo.';
 }

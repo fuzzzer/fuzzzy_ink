@@ -2583,4 +2583,19 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
   String openErrorDowngradedLine(String name) {
     return 'Mund të jetë dikush në mes. Mos e përdor. Nëse nuk je i sigurt për $name, krahasoni numrat, mundësisht ballë për ballë.';
   }
+
+  @override
+  String get openErrorUnplacedLine =>
+      'Mund të jetë shumë i vjetër, i hapur tashmë në këtë telefon ose për dikë tjetër.';
+
+  @override
+  String get historyNotSavedYet =>
+      'Nuk u shtua dot në historik tani. Ruhet i sigurt dhe do të shtohet herën tjetër që shkyç.';
+
+  @override
+  String get openErrorKeptTitle => 'Ende i pahapur';
+
+  @override
+  String get fileKeptInHistory =>
+      'Ruhet i sigurt. Hape nga historiku me atë person.';
 }

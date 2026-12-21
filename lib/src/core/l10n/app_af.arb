@@ -725,5 +725,9 @@
   "safetyProtectionUnknown": "Kon nie lees hoe hierdie klets beskerm word nie, so dit kan nie nou as nagegaan gemerk word nie. Gaan terug en maak hierdie skerm weer oop.",
   "replyDowngraded": "Hierdie antwoord is nie die beskermde soort waarvoor jou uitnodiging gevra het nie. Iemand kan dalk tussenin wees. Moenie dit gebruik nie; maak 'n nuwe uitnodiging, verkieslik persoonlik.",
   "openErrorDowngradedTitle": "Nie die beskermde antwoord waarvoor jou uitnodiging gevra het nie",
-  "openErrorDowngradedLine": "Iemand kan dalk tussenin wees. Moenie dit gebruik nie. As jy oor {name} onseker is, vergelyk julle nommers, verkieslik persoonlik."
+  "openErrorDowngradedLine": "Iemand kan dalk tussenin wees. Moenie dit gebruik nie. As jy oor {name} onseker is, vergelyk julle nommers, verkieslik persoonlik.",
+  "openErrorUnplacedLine": "Dit is dalk te oud, reeds op hierdie foon oopgemaak, of vir iemand anders bedoel.",
+  "historyNotSavedYet": "Kon dit nie nou by die geskiedenis voeg nie. Dit word veilig bewaar en word bygevoeg wanneer jy weer ontsluit.",
+  "openErrorKeptTitle": "Nog nie oopgemaak nie",
+  "fileKeptInHistory": "Dit word veilig bewaar. Maak dit oop uit die persoon se geskiedenis."
 }

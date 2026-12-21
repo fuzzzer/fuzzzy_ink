@@ -2602,4 +2602,19 @@ class FuzzzyInkLocalizationsFil extends FuzzzyInkLocalizations {
   String openErrorDowngradedLine(String name) {
     return 'Baka may nasa gitna ninyo. Huwag itong gamitin. Kung hindi ka sigurado kay $name, ikumpara ang mga numero ninyo, mas mabuti kung personal.';
   }
+
+  @override
+  String get openErrorUnplacedLine =>
+      'Baka masyado na itong luma, nabuksan na sa phone na ito, o para sa ibang tao.';
+
+  @override
+  String get historyNotSavedYet =>
+      'Hindi ito naidagdag sa kasaysayan ngayon. Ligtas itong nakatago at idadagdag sa susunod na pag-unlock mo.';
+
+  @override
+  String get openErrorKeptTitle => 'Hindi pa nabubuksan';
+
+  @override
+  String get fileKeptInHistory =>
+      'Ligtas itong nakatago. Buksan ito mula sa kasaysayan ninyo ng taong iyon.';
 }

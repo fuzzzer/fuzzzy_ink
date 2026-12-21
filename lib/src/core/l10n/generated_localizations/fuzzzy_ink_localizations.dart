@@ -4471,6 +4471,30 @@ abstract class FuzzzyInkLocalizations {
   /// In en, this message translates to:
   /// **'Someone may be in between. Don\'t use it. If you\'re unsure about {name}, compare your numbers, best in person.'**
   String openErrorDowngradedLine(String name);
+
+  /// Kept results: nothing the core spent a key for is lost before it is saved (security analysis round 1).
+  ///
+  /// In en, this message translates to:
+  /// **'It may be too old, already opened on this phone, or meant for someone else.'**
+  String get openErrorUnplacedLine;
+
+  /// Kept results: nothing the core spent a key for is lost before it is saved (security analysis round 1).
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t add it to the history right now. It\'s kept safe and will be added the next time you unlock.'**
+  String get historyNotSavedYet;
+
+  /// Kept results: nothing the core spent a key for is lost before it is saved (security analysis round 1).
+  ///
+  /// In en, this message translates to:
+  /// **'Not opened yet'**
+  String get openErrorKeptTitle;
+
+  /// Kept results: nothing the core spent a key for is lost before it is saved (security analysis round 1).
+  ///
+  /// In en, this message translates to:
+  /// **'It\'s kept safe. Open it from the person\'s history.'**
+  String get fileKeptInHistory;
 }
 
 class _FuzzzyInkLocalizationsDelegate

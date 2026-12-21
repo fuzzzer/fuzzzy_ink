@@ -725,5 +725,9 @@
   "safetyProtectionUnknown": "Nije moguće pročitati kako je ovaj razgovor zaštićen, pa se sada ne može označiti kao provjeren. Vratite se i ponovo otvorite ovaj ekran.",
   "replyDowngraded": "Ovaj odgovor nije zaštićena vrsta koju je vaša pozivnica tražila. Možda je neko između vas. Ne koristite ga; napravite novu pozivnicu, najbolje uživo.",
   "openErrorDowngradedTitle": "Nije zaštićeni odgovor koji je vaša pozivnica tražila",
-  "openErrorDowngradedLine": "Možda je neko između vas. Ne koristite ga. Ako niste sigurni u vezi s osobom {name}, uporedite brojeve, najbolje uživo."
+  "openErrorDowngradedLine": "Možda je neko između vas. Ne koristite ga. Ako niste sigurni u vezi s osobom {name}, uporedite brojeve, najbolje uživo.",
+  "openErrorUnplacedLine": "Možda je prestaro, već otvoreno na ovom telefonu ili je za nekog drugog.",
+  "historyNotSavedYet": "Sada se nije moglo dodati u historiju. Čuva se na sigurnom i bit će dodano kad sljedeći put otključate.",
+  "openErrorKeptTitle": "Još nije otvoreno",
+  "fileKeptInHistory": "Čuva se na sigurnom. Otvorite ga iz historije te osobe."
 }

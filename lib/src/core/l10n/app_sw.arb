@@ -725,5 +725,9 @@
   "safetyProtectionUnknown": "Haikuweza kusoma jinsi mazungumzo haya yanavyolindwa, kwa hivyo hayawezi kuwekwa alama ya kukaguliwa sasa. Rudi nyuma na ufungue skrini hii tena.",
   "replyDowngraded": "Jibu hili si aina iliyolindwa ambayo mwaliko wako uliomba. Huenda kuna mtu katikati. Usilitumie; tengeneza mwaliko mpya, ikiwezekana ana kwa ana.",
   "openErrorDowngradedTitle": "Si jibu lililolindwa ambalo mwaliko wako uliomba",
-  "openErrorDowngradedLine": "Huenda kuna mtu katikati. Usilitumie. Kama huna uhakika kuhusu {name}, linganisheni nambari zenu, ikiwezekana ana kwa ana."
+  "openErrorDowngradedLine": "Huenda kuna mtu katikati. Usilitumie. Kama huna uhakika kuhusu {name}, linganisheni nambari zenu, ikiwezekana ana kwa ana.",
+  "openErrorUnplacedLine": "Huenda ni cha zamani mno, kimeshafunguliwa kwenye simu hii, au ni cha mtu mwingine.",
+  "historyNotSavedYet": "Haikuwezekana kuiongeza kwenye historia sasa. Imehifadhiwa salama na itaongezwa utakapofungua tena.",
+  "openErrorKeptTitle": "Bado haijafunguliwa",
+  "fileKeptInHistory": "Imehifadhiwa salama. Ifungue kutoka kwenye historia na mtu huyo."
 }

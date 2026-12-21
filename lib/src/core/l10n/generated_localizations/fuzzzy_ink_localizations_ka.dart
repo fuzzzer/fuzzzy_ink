@@ -2571,4 +2571,19 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
   String openErrorDowngradedLine(String name) {
     return 'შეიძლება, შუაში ვინმე იყოს. ნუ გამოიყენებთ. თუ ეჭვი გაქვთ ($name), შეადარეთ ციფრები, სჯობს პირისპირ.';
   }
+
+  @override
+  String get openErrorUnplacedLine =>
+      'შეიძლება, ძალიან ძველია, ამ ტელეფონზე უკვე გაიხსნა ან სხვისთვისაა.';
+
+  @override
+  String get historyNotSavedYet =>
+      'ისტორიაში ახლა ვერ ჩაიწერა. უსაფრთხოდ ინახება და შემდეგი განბლოკვისას დაემატება.';
+
+  @override
+  String get openErrorKeptTitle => 'ჯერ არ გახსნილა';
+
+  @override
+  String get fileKeptInHistory =>
+      'უსაფრთხოდ ინახება. გახსენით ამ ადამიანის ისტორიიდან.';
 }

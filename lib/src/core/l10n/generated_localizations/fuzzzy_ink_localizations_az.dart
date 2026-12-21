@@ -2562,4 +2562,19 @@ class FuzzzyInkLocalizationsAz extends FuzzzyInkLocalizations {
   String openErrorDowngradedLine(String name) {
     return 'Arada kimsə ola bilər. Ondan istifadə etməyin. $name barədə əmin deyilsinizsə, nömrələrinizi müqayisə edin, ən yaxşısı üz-üzə.';
   }
+
+  @override
+  String get openErrorUnplacedLine =>
+      'Çox köhnə ola, bu telefonda artıq açılmış ola və ya başqası üçün ola bilər.';
+
+  @override
+  String get historyNotSavedYet =>
+      'İndi tarixçəyə əlavə etmək alınmadı. Təhlükəsiz saxlanılır və növbəti dəfə kilidi açanda əlavə olunacaq.';
+
+  @override
+  String get openErrorKeptTitle => 'Hələ açılmayıb';
+
+  @override
+  String get fileKeptInHistory =>
+      'Təhlükəsiz saxlanılır. Onu həmin şəxslə tarixçədən açın.';
 }

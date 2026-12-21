@@ -725,5 +725,9 @@
   "safetyProtectionUnknown": "Hindi mabasa kung paano protektado ang chat na ito, kaya hindi ito mamarkahang nasuri ngayon. Bumalik at buksan ulit ang screen na ito.",
   "replyDowngraded": "Hindi ito ang protektadong uri ng sagot na hiningi ng imbitasyon mo. Baka may nasa gitna ninyo. Huwag itong gamitin; gumawa ng bagong imbitasyon, mas mabuti kung personal.",
   "openErrorDowngradedTitle": "Hindi ang protektadong sagot na hiningi ng imbitasyon mo",
-  "openErrorDowngradedLine": "Baka may nasa gitna ninyo. Huwag itong gamitin. Kung hindi ka sigurado kay {name}, ikumpara ang mga numero ninyo, mas mabuti kung personal."
+  "openErrorDowngradedLine": "Baka may nasa gitna ninyo. Huwag itong gamitin. Kung hindi ka sigurado kay {name}, ikumpara ang mga numero ninyo, mas mabuti kung personal.",
+  "openErrorUnplacedLine": "Baka masyado na itong luma, nabuksan na sa phone na ito, o para sa ibang tao.",
+  "historyNotSavedYet": "Hindi ito naidagdag sa kasaysayan ngayon. Ligtas itong nakatago at idadagdag sa susunod na pag-unlock mo.",
+  "openErrorKeptTitle": "Hindi pa nabubuksan",
+  "fileKeptInHistory": "Ligtas itong nakatago. Buksan ito mula sa kasaysayan ninyo ng taong iyon."
 }

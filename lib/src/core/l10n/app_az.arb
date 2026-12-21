@@ -725,5 +725,9 @@
   "safetyProtectionUnknown": "Bu söhbətin necə qorunduğunu oxumaq mümkün olmadı, ona görə indi yoxlanılmış kimi qeyd etmək olmaz. Geri qayıdın və bu ekranı yenidən açın.",
   "replyDowngraded": "Bu cavab dəvətinizin istədiyi qorumalı növdən deyil. Arada kimsə ola bilər. Ondan istifadə etməyin; yeni dəvət yaradın, ən yaxşısı üz-üzə.",
   "openErrorDowngradedTitle": "Dəvətinizin istədiyi qorumalı cavab deyil",
-  "openErrorDowngradedLine": "Arada kimsə ola bilər. Ondan istifadə etməyin. {name} barədə əmin deyilsinizsə, nömrələrinizi müqayisə edin, ən yaxşısı üz-üzə."
+  "openErrorDowngradedLine": "Arada kimsə ola bilər. Ondan istifadə etməyin. {name} barədə əmin deyilsinizsə, nömrələrinizi müqayisə edin, ən yaxşısı üz-üzə.",
+  "openErrorUnplacedLine": "Çox köhnə ola, bu telefonda artıq açılmış ola və ya başqası üçün ola bilər.",
+  "historyNotSavedYet": "İndi tarixçəyə əlavə etmək alınmadı. Təhlükəsiz saxlanılır və növbəti dəfə kilidi açanda əlavə olunacaq.",
+  "openErrorKeptTitle": "Hələ açılmayıb",
+  "fileKeptInHistory": "Təhlükəsiz saxlanılır. Onu həmin şəxslə tarixçədən açın."
 }

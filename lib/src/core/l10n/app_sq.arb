@@ -725,5 +725,9 @@
   "safetyProtectionUnknown": "Nuk u lexua dot si mbrohet kjo bisedë, prandaj tani nuk mund të shënohet si e kontrolluar. Kthehu dhe hape sërish këtë ekran.",
   "replyDowngraded": "Kjo përgjigje nuk është lloji i mbrojtur që kërkonte ftesa jote. Mund të jetë dikush në mes. Mos e përdor; bëj një ftesë të re, mundësisht ballë për ballë.",
   "openErrorDowngradedTitle": "Nuk është përgjigjja e mbrojtur që kërkonte ftesa jote",
-  "openErrorDowngradedLine": "Mund të jetë dikush në mes. Mos e përdor. Nëse nuk je i sigurt për {name}, krahasoni numrat, mundësisht ballë për ballë."
+  "openErrorDowngradedLine": "Mund të jetë dikush në mes. Mos e përdor. Nëse nuk je i sigurt për {name}, krahasoni numrat, mundësisht ballë për ballë.",
+  "openErrorUnplacedLine": "Mund të jetë shumë i vjetër, i hapur tashmë në këtë telefon ose për dikë tjetër.",
+  "historyNotSavedYet": "Nuk u shtua dot në historik tani. Ruhet i sigurt dhe do të shtohet herën tjetër që shkyç.",
+  "openErrorKeptTitle": "Ende i pahapur",
+  "fileKeptInHistory": "Ruhet i sigurt. Hape nga historiku me atë person."
 }

@@ -2577,4 +2577,19 @@ class FuzzzyInkLocalizationsBs extends FuzzzyInkLocalizations {
   String openErrorDowngradedLine(String name) {
     return 'Možda je neko između vas. Ne koristite ga. Ako niste sigurni u vezi s osobom $name, uporedite brojeve, najbolje uživo.';
   }
+
+  @override
+  String get openErrorUnplacedLine =>
+      'Možda je prestaro, već otvoreno na ovom telefonu ili je za nekog drugog.';
+
+  @override
+  String get historyNotSavedYet =>
+      'Sada se nije moglo dodati u historiju. Čuva se na sigurnom i bit će dodano kad sljedeći put otključate.';
+
+  @override
+  String get openErrorKeptTitle => 'Još nije otvoreno';
+
+  @override
+  String get fileKeptInHistory =>
+      'Čuva se na sigurnom. Otvorite ga iz historije te osobe.';
 }

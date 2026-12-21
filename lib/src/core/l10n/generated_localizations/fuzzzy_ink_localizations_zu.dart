@@ -2591,4 +2591,19 @@ class FuzzzyInkLocalizationsZu extends FuzzzyInkLocalizations {
   String openErrorDowngradedLine(String name) {
     return 'Kungenzeka kukhona umuntu phakathi. Ungayisebenzisi. Uma ungaqinisekile ngo-$name, qhathanisani izinombolo zenu, kungcono ubuso nobuso.';
   }
+
+  @override
+  String get openErrorUnplacedLine =>
+      'Kungenzeka kudala kakhulu, sekuvuliwe kule foni, noma kungokomunye umuntu.';
+
+  @override
+  String get historyNotSavedYet =>
+      'Akukwazanga ukungezwa emlandweni manje. Kugcinwe kuphephile futhi kuzongezwa lapho uvula futhi.';
+
+  @override
+  String get openErrorKeptTitle => 'Akukavulwa';
+
+  @override
+  String get fileKeptInHistory =>
+      'Kugcinwe kuphephile. Kuvule emlandweni walowo muntu.';
 }

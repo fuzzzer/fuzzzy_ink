@@ -2584,4 +2584,19 @@ class FuzzzyInkLocalizationsAf extends FuzzzyInkLocalizations {
   String openErrorDowngradedLine(String name) {
     return 'Iemand kan dalk tussenin wees. Moenie dit gebruik nie. As jy oor $name onseker is, vergelyk julle nommers, verkieslik persoonlik.';
   }
+
+  @override
+  String get openErrorUnplacedLine =>
+      'Dit is dalk te oud, reeds op hierdie foon oopgemaak, of vir iemand anders bedoel.';
+
+  @override
+  String get historyNotSavedYet =>
+      'Kon dit nie nou by die geskiedenis voeg nie. Dit word veilig bewaar en word bygevoeg wanneer jy weer ontsluit.';
+
+  @override
+  String get openErrorKeptTitle => 'Nog nie oopgemaak nie';
+
+  @override
+  String get fileKeptInHistory =>
+      'Dit word veilig bewaar. Maak dit oop uit die persoon se geskiedenis.';
 }

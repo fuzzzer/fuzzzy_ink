@@ -1701,5 +1701,13 @@
   "openErrorDowngradedTitle": "ეს ის დაცული თანხმობა არ არის, რასაც მოწვევა ითხოვდა",
   "@openErrorDowngradedTitle": {},
   "openErrorDowngradedLine": "შეიძლება, შუაში ვინმე იყოს. ნუ გამოიყენებთ. თუ ეჭვი გაქვთ ({name}), შეადარეთ ციფრები, სჯობს პირისპირ.",
-  "@openErrorDowngradedLine": {}
+  "@openErrorDowngradedLine": {},
+  "openErrorUnplacedLine": "შეიძლება, ძალიან ძველია, ამ ტელეფონზე უკვე გაიხსნა ან სხვისთვისაა.",
+  "@openErrorUnplacedLine": {},
+  "historyNotSavedYet": "ისტორიაში ახლა ვერ ჩაიწერა. უსაფრთხოდ ინახება და შემდეგი განბლოკვისას დაემატება.",
+  "@historyNotSavedYet": {},
+  "openErrorKeptTitle": "ჯერ არ გახსნილა",
+  "@openErrorKeptTitle": {},
+  "fileKeptInHistory": "უსაფრთხოდ ინახება. გახსენით ამ ადამიანის ისტორიიდან.",
+  "@fileKeptInHistory": {}
 }

@@ -3013,5 +3013,21 @@
         "type": "String"
       }
     }
+  },
+  "openErrorUnplacedLine": "It may be too old, already opened on this phone, or meant for someone else.",
+  "@openErrorUnplacedLine": {
+    "description": "Kept results: nothing the core spent a key for is lost before it is saved (security analysis round 1)."
+  },
+  "historyNotSavedYet": "Couldn't add it to the history right now. It's kept safe and will be added the next time you unlock.",
+  "@historyNotSavedYet": {
+    "description": "Kept results: nothing the core spent a key for is lost before it is saved (security analysis round 1)."
+  },
+  "openErrorKeptTitle": "Not opened yet",
+  "@openErrorKeptTitle": {
+    "description": "Kept results: nothing the core spent a key for is lost before it is saved (security analysis round 1)."
+  },
+  "fileKeptInHistory": "It's kept safe. Open it from the person's history.",
+  "@fileKeptInHistory": {
+    "description": "Kept results: nothing the core spent a key for is lost before it is saved (security analysis round 1)."
   }
 }
