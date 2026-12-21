@@ -24,6 +24,10 @@ void main() {
   late MockFuzzyAuthStore store;
   late MockBiometricAuthRepository biometrics;
   const strong = 'quiet lantern river 58!';
+  final quickUnlock = CryptoCoreQuickUnlock(
+    secret: 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345-6789',
+    wrap: Uint8List.fromList([7, 8, 9]),
+  );
 
   final pending = CryptoCoreMasterKeySetup(
     passwordWrap: Uint8List(1),
@@ -35,6 +39,7 @@ void main() {
 
   setUpAll(() {
     registerFallbackValue(BiometricScope.chat);
+    registerFallbackValue(quickUnlock);
     registerFallbackValue(pending);
     registerFallbackValue(
       PendingRecoveryKey(
@@ -88,7 +93,9 @@ void main() {
   }
 
   test('password, key, fingerprint, ready; the app opens with it on', () async {
-    when(() => biometrics.enable(BiometricScope.chat, strong))
+    when(() => chatAuth.createQuickUnlock())
+        .thenAnswer((_) async => CryptoCoreSuccess(quickUnlock));
+    when(() => biometrics.enable(BiometricScope.chat, quickUnlock))
         .thenAnswer((_) async => BiometricEnableResult.enabled);
     final cubit = build();
     await cubit.checkQuickUnlock();
@@ -110,8 +117,12 @@ void main() {
     expect(cubit.state.recoveryKey, isNull, reason: 'shown once, then gone');
     verifyNever(() => store.onSetUpComplete());
 
-    await cubit.enableQuickUnlock(strong);
+    await cubit.enableQuickUnlock();
     expect(cubit.state.step, MasterPasswordSetupStep.ready);
+    // A random secret and the store key's wrap went behind the
+    // fingerprint, never the password just chosen.
+    verify(() => biometrics.enable(BiometricScope.chat, quickUnlock)).called(1);
+    expect(quickUnlock.secret, isNot(strong));
     verifyNever(() => store.onSetUpComplete());
 
     await cubit.finish();
@@ -173,14 +184,18 @@ void main() {
 
   blocTest<MasterPasswordSetupCubit, MasterPasswordSetupState>(
     'a refused fingerprint stays on its step and says why',
-    setUp: () => when(() => biometrics.enable(any(), any()))
-        .thenAnswer((_) async => BiometricEnableResult.notStrongEnough),
+    setUp: () {
+      when(() => chatAuth.createQuickUnlock())
+          .thenAnswer((_) async => CryptoCoreSuccess(quickUnlock));
+      when(() => biometrics.enable(any(), any()))
+          .thenAnswer((_) async => BiometricEnableResult.notStrongEnough);
+    },
     build: build,
     seed: () => const MasterPasswordSetupState(
       step: MasterPasswordSetupStep.quickUnlock,
       quickUnlockAvailable: true,
     ),
-    act: (cubit) => cubit.enableQuickUnlock(strong),
+    act: (cubit) => cubit.enableQuickUnlock(),
     skip: 1,
     expect: () => [
       isA<MasterPasswordSetupState>()

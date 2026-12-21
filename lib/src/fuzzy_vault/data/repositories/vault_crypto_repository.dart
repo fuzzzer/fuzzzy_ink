@@ -126,6 +126,53 @@ class VaultCryptoRepository {
     }
   }
 
+  /// Makes a quick-unlock copy of the unlocked vault [key] under a new
+  /// random secret (`PROTOCOL.md` §10.2a): what the safe's biometric
+  /// shortcut keeps in place of a password.
+  Future<VaultResponse<CryptoCoreQuickUnlock>> createQuickUnlock(
+    VaultKey key,
+  ) async {
+    try {
+      final res = await cryptoCoreService.vaultCreateQuickUnlock(key);
+      if (res is CryptoCoreFailure<CryptoCoreQuickUnlock>) {
+        return VaultFailure(_failureOf(res.type), message: res.type.name);
+      }
+      return VaultSuccess(
+        (res as CryptoCoreSuccess<CryptoCoreQuickUnlock>).data,
+      );
+    } catch (e) {
+      return VaultFailure(VaultFailureType.unknown, message: e.toString());
+    }
+  }
+
+  /// Opens the vault from its quick-unlock copy. A success without a key
+  /// means the copy no longer opens anything (a stale or broken wrap, a
+  /// secret that is not its own): it is to be dropped, and it is never a
+  /// wrong password. A failure is anything else, and leaves the copy.
+  Future<VaultResponse<VaultKey?>> unlockWithQuickUnlock({
+    required Uint8List wrap,
+    required String secret,
+  }) async {
+    try {
+      final res = await cryptoCoreService.vaultUnlockWithQuickUnlock(
+        wrap: wrap,
+        secret: secret,
+      );
+      if (res is CryptoCoreFailure<VaultKey>) {
+        return switch (res.type) {
+          CryptoCoreFailureType.wrongPassword ||
+          CryptoCoreFailureType.corrupt ||
+          CryptoCoreFailureType.unsupportedFormat =>
+            const VaultSuccess(null),
+          _ => VaultFailure(VaultFailureType.unknown, message: res.type.name),
+        };
+      }
+      return VaultSuccess((res as CryptoCoreSuccess<VaultKey>).data);
+    } catch (e) {
+      return VaultFailure(VaultFailureType.unknown, message: e.toString());
+    }
+  }
+
   /// Gives a vault the master password opens its own [newPassword] ("good"
   /// or better): the core draws a new vault key and a new recovery key
   /// (security review 2026-10-26). Nothing is stored here: the caller

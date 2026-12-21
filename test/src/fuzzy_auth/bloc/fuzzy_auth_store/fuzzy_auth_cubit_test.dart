@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:bloc_test/bloc_test.dart';
 import 'package:fake_async/fake_async.dart';
@@ -23,6 +24,13 @@ class MockBiometricAuthRepository extends Mock
 class MockAppLockThrottleRepository extends Mock
     implements AppLockThrottleRepository {}
 
+/// What the device releases after its fingerprint or face check: a random
+/// secret and the wrap it opens. Never a password.
+final quickUnlockRead = BiometricSecret(
+  secret: 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345-6789',
+  wrap: Uint8List.fromList([1, 2, 3]),
+);
+
 void main() {
   late MockChatAuthRepository mockChatAuth;
   late MockAppResetRepository mockReset;
@@ -32,6 +40,7 @@ void main() {
 
   setUpAll(() {
     registerFallbackValue(BiometricScope.chat);
+    registerFallbackValue(Uint8List(0));
     registerFallbackValue(AppLockThrottleData.none);
   });
 
@@ -562,17 +571,26 @@ void main() {
 
     test('a biometric unlock during the wait gets in and clears the count', () {
       fakeAsync((async) {
-        when(() => mockBiometricRepo.readPassword(BiometricScope.chat))
-            .thenAnswer((_) async => const BiometricPassword('pw'));
+        when(() => mockBiometricRepo.readSecret(BiometricScope.chat))
+            .thenAnswer((_) async => quickUnlockRead);
+        when(
+          () => mockChatAuth.unlockWithQuickUnlock(
+            wrap: quickUnlockRead.wrap,
+            secret: quickUnlockRead.secret,
+          ),
+        ).thenAnswer((_) async => const CryptoCoreSuccess(null));
         final store = buildTimedStore(async);
         failTimes(store, async, 5);
         expect(store.state.isLockedOut, isTrue);
+        clearInteractions(mockChatAuth);
 
         store.unlockWithBiometrics();
         async.flushMicrotasks();
         expect(store.state.status, AuthStateStatus.authenticated);
         expect(store.state.isLockedOut, isFalse);
         expect(stored(async), AppLockThrottleData.none);
+        // No password was involved.
+        verifyNever(() => mockChatAuth.unlock(any()));
 
         store.close();
         async.flushMicrotasks();
@@ -598,8 +616,6 @@ void main() {
         'tried counts once, and the fifth tried starts the wait', () {
       fakeAsync((async) {
         final checks = holdWrongChecks();
-        when(() => mockBiometricRepo.readPassword(BiometricScope.chat))
-            .thenAnswer((_) async => const BiometricPassword('bad'));
         final store = buildTimedStore(async);
 
         for (var round = 1; round <= 5; round++) {
@@ -610,6 +626,8 @@ void main() {
           async.flushMicrotasks();
           expect(checks, hasLength(round), reason: 'round $round');
           expect(store.state.status, AuthStateStatus.unlocking);
+          // The biometric submit was ignored too: nothing was read.
+          verifyNever(() => mockBiometricRepo.readSecret(any()));
 
           checks.last.complete(wrong);
           async.flushMicrotasks();
@@ -680,7 +698,7 @@ void main() {
     blocTest<FuzzyAuthStore, FuzzyAuthState>(
       'a cancelled prompt or a locked-out sensor keeps biometrics on',
       setUp: () {
-        when(() => mockBiometricRepo.readPassword(BiometricScope.chat))
+        when(() => mockBiometricRepo.readSecret(BiometricScope.chat))
             .thenAnswer((_) async => const BiometricNotRead());
       },
       build: buildStore,
@@ -707,7 +725,7 @@ void main() {
     blocTest<FuzzyAuthStore, FuzzyAuthState>(
       'a copy that is gone (new enrolment) turns biometrics off and says so',
       setUp: () {
-        when(() => mockBiometricRepo.readPassword(BiometricScope.chat))
+        when(() => mockBiometricRepo.readSecret(BiometricScope.chat))
             .thenAnswer((_) async => const BiometricCopyGone());
       },
       build: buildStore,
@@ -725,6 +743,130 @@ void main() {
       ],
       verify: (_) {
         verify(() => mockBiometricRepo.disable(BiometricScope.chat)).called(1);
+      },
+    );
+
+    void quickUnlockAnswers(CryptoCoreResponse<void> answer) {
+      when(() => mockBiometricRepo.readSecret(BiometricScope.chat))
+          .thenAnswer((_) async => quickUnlockRead);
+      when(
+        () => mockChatAuth.unlockWithQuickUnlock(
+          wrap: any(named: 'wrap'),
+          secret: any(named: 'secret'),
+        ),
+      ).thenAnswer((_) async => answer);
+    }
+
+    blocTest<FuzzyAuthStore, FuzzyAuthState>(
+      'the secret the device released opens the store: no password is read, '
+      'tried or counted',
+      setUp: () => quickUnlockAnswers(const CryptoCoreSuccess(null)),
+      build: buildStore,
+      seed: () => const FuzzyAuthState.initial().copyWith(
+        status: AuthStateStatus.locked,
+        biometricEnabled: true,
+      ),
+      act: (store) => store.unlockWithBiometrics(),
+      skip: 1,
+      expect: () => [
+        isA<FuzzyAuthState>()
+            .having((s) => s.status, 'status', AuthStateStatus.authenticated)
+            .having((s) => s.biometricEnabled, 'biometricEnabled', true),
+      ],
+      verify: (_) {
+        verify(
+          () => mockChatAuth.unlockWithQuickUnlock(
+            wrap: quickUnlockRead.wrap,
+            secret: quickUnlockRead.secret,
+          ),
+        ).called(1);
+        verifyNever(() => mockChatAuth.unlock(any()));
+        verifyNever(() => mockThrottleRepo.save(any()));
+        verifyNever(() => mockBiometricRepo.disable(any()));
+      },
+    );
+
+    for (final type in [
+      CryptoCoreFailureType.wrongPassword,
+      CryptoCoreFailureType.corrupt,
+      CryptoCoreFailureType.unsupportedFormat,
+    ]) {
+      blocTest<FuzzyAuthStore, FuzzyAuthState>(
+        'a copy that no longer opens the store (${type.name}) is dropped and '
+        'says so; it is no wrong password and counts nothing toward the wait',
+        setUp: () => quickUnlockAnswers(CryptoCoreFailure(type)),
+        build: buildStore,
+        seed: () => const FuzzyAuthState.initial().copyWith(
+          status: AuthStateStatus.locked,
+          biometricEnabled: true,
+        ),
+        act: (store) => store.unlockWithBiometrics(),
+        skip: 1,
+        expect: () => [
+          isA<FuzzyAuthState>()
+              .having((s) => s.status, 'status', AuthStateStatus.locked)
+              .having((s) => s.biometricEnabled, 'biometricEnabled', false)
+              .having((s) => s.biometricInvalidated, 'invalidated', true)
+              .having((s) => s.verificationFailed, 'verificationFailed', false)
+              .having((s) => s.isLockedOut, 'isLockedOut', false),
+        ],
+        verify: (_) {
+          verify(() => mockBiometricRepo.disable(BiometricScope.chat))
+              .called(1);
+          verifyNever(() => mockThrottleRepo.save(any()));
+          verifyNever(() => mockChatAuth.unlock(any()));
+        },
+      );
+    }
+
+    blocTest<FuzzyAuthStore, FuzzyAuthState>(
+      'a store that cannot be reached keeps the copy',
+      setUp: () => quickUnlockAnswers(
+        const CryptoCoreFailure(CryptoCoreFailureType.io),
+      ),
+      build: buildStore,
+      seed: () => const FuzzyAuthState.initial().copyWith(
+        status: AuthStateStatus.locked,
+        biometricEnabled: true,
+      ),
+      act: (store) => store.unlockWithBiometrics(),
+      skip: 1,
+      expect: () => [
+        isA<FuzzyAuthState>()
+            .having(
+              (s) => s.status,
+              'status',
+              AuthStateStatus.storageUnavailable,
+            )
+            .having((s) => s.biometricEnabled, 'biometricEnabled', true),
+      ],
+      verify: (_) {
+        verifyNever(() => mockBiometricRepo.disable(any()));
+        verifyNever(() => mockThrottleRepo.save(any()));
+      },
+    );
+
+    blocTest<FuzzyAuthStore, FuzzyAuthState>(
+      'any other failure stays locked with the copy kept',
+      setUp: () => quickUnlockAnswers(
+        const CryptoCoreFailure(CryptoCoreFailureType.internal),
+      ),
+      build: buildStore,
+      seed: () => const FuzzyAuthState.initial().copyWith(
+        status: AuthStateStatus.locked,
+        biometricEnabled: true,
+      ),
+      act: (store) => store.unlockWithBiometrics(),
+      skip: 1,
+      expect: () => [
+        isA<FuzzyAuthState>()
+            .having((s) => s.status, 'status', AuthStateStatus.locked)
+            .having((s) => s.biometricEnabled, 'biometricEnabled', true)
+            .having((s) => s.biometricInvalidated, 'invalidated', false),
+      ],
+      verify: (_) {
+        verifyNever(() => mockBiometricRepo.disable(any()));
+        verifyNever(() => mockThrottleRepo.save(any()));
       },
     );
   });

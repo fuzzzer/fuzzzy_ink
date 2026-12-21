@@ -23,6 +23,11 @@ class ChangeMasterPasswordPage extends StatelessWidget {
         appLockThrottleRepository: sl.get<AppLockThrottleRepository>(),
         vaultPasswordThrottleRepository:
             sl.get<VaultPasswordThrottleRepository>(),
+        // Awaited inside the change itself, before success is said: a safe
+        // the master password opens loses its quick-unlock copy with it
+        // (security analysis round 1, 2026-12-21).
+        onPasswordChanged: () async =>
+            context.read<VaultAuthCubit?>()?.onMasterPasswordChanged(),
       ),
       child: const ChangeMasterPasswordView(),
     );
@@ -88,7 +93,6 @@ class _ChangeMasterPasswordViewState extends State<ChangeMasterPasswordView> {
     final localizations = context.fuzzzyInkLocalizations;
     if (state.lastAction != AuthPreferencesAction.changePassword) return;
     if (state.activationStatus == StateStatus.success) {
-      unawaited(context.read<VaultAuthCubit?>()?.onMasterPasswordChanged());
       unawaited(InkHaptics.light());
       showInkToast(context, message: localizations.accessMasterPasswordChanged);
       leaveAccessPage(context);

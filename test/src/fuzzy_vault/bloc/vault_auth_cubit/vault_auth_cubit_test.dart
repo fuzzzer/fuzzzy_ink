@@ -35,6 +35,19 @@ final _metadata = VaultMetadata(
   lastUnlockedAt: DateTime(2026),
 );
 
+/// What the core makes for the safe's biometric shortcut: a random secret
+/// and the vault key's wrap under it. Never a password.
+final _quickUnlock = CryptoCoreQuickUnlock(
+  secret: 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345-6789',
+  wrap: Uint8List.fromList([7, 8, 9]),
+);
+
+/// The same, as the device gives it back after its biometric check.
+final _quickUnlockRead = BiometricSecret(
+  secret: _quickUnlock.secret,
+  wrap: _quickUnlock.wrap,
+);
+
 void main() {
   late MockVaultCryptoRepository mockCryptoRepo;
   late MockVaultRepository mockVaultRepo;
@@ -46,6 +59,8 @@ void main() {
   setUpAll(() {
     registerFallbackValue(_metadata);
     registerFallbackValue(BiometricScope.vault);
+    registerFallbackValue(_quickUnlock);
+    registerFallbackValue(Uint8List(0));
     registerFallbackValue(AppLockThrottleData.none);
   });
 
@@ -787,7 +802,9 @@ void main() {
       when(verifyKey.dispose).thenReturn(null);
       when(() => mockCryptoRepo.unlock('pw', _metadata))
           .thenAnswer((_) async => VaultSuccess(verifyKey));
-      when(() => mockBiometricRepo.enable(BiometricScope.vault, 'pw'))
+      when(() => mockCryptoRepo.createQuickUnlock(verifyKey))
+          .thenAnswer((_) async => VaultSuccess(_quickUnlock));
+      when(() => mockBiometricRepo.enable(BiometricScope.vault, _quickUnlock))
           .thenAnswer((_) async => BiometricEnableResult.enabled);
 
       final cubit = buildCubit();
@@ -797,11 +814,37 @@ void main() {
       );
       expect(cubit.state.biometricEnabled, isTrue);
       expect(cubit.state.masterKey, isNull);
+      // The copy is made from the unlocked key, the handle is dropped, and
+      // what is kept is the random secret and its wrap: never 'pw'.
       verifyInOrder([
+        () => mockCryptoRepo.createQuickUnlock(verifyKey),
         verifyKey.close,
         verifyKey.dispose,
-        () => mockBiometricRepo.enable(BiometricScope.vault, 'pw'),
+        () => mockBiometricRepo.enable(BiometricScope.vault, _quickUnlock),
       ]);
+      expect(_quickUnlock.secret, isNot('pw'));
+      await cubit.close();
+    });
+
+    test('no copy from the core: nothing is kept, the handle is dropped',
+        () async {
+      final verifyKey = MockVaultKey();
+      when(verifyKey.close).thenAnswer((_) async {});
+      when(verifyKey.dispose).thenReturn(null);
+      when(() => mockCryptoRepo.unlock('pw', _metadata))
+          .thenAnswer((_) async => VaultSuccess(verifyKey));
+      when(() => mockCryptoRepo.createQuickUnlock(verifyKey)).thenAnswer(
+        (_) async => const VaultFailure(VaultFailureType.unknown),
+      );
+
+      final cubit = buildCubit();
+      expect(
+        await cubit.enableBiometric('pw'),
+        BiometricEnableResult.failed,
+      );
+      expect(cubit.state.biometricEnabled, isFalse);
+      verify(verifyKey.close).called(1);
+      verifyNever(() => mockBiometricRepo.enable(any(), any()));
       await cubit.close();
     });
 
@@ -831,7 +874,7 @@ void main() {
     });
 
     test('a cancelled prompt keeps vault biometrics on', () async {
-      when(() => mockBiometricRepo.readPassword(BiometricScope.vault))
+      when(() => mockBiometricRepo.readSecret(BiometricScope.vault))
           .thenAnswer((_) async => const BiometricNotRead());
       final cubit = buildCubit()
         ..emit(const VaultAuthState().copyWith(biometricEnabled: true));
@@ -846,7 +889,7 @@ void main() {
     });
 
     test('a copy that is gone turns vault biometrics off', () async {
-      when(() => mockBiometricRepo.readPassword(BiometricScope.vault))
+      when(() => mockBiometricRepo.readSecret(BiometricScope.vault))
           .thenAnswer((_) async => const BiometricCopyGone());
       final cubit = buildCubit()
         ..emit(const VaultAuthState().copyWith(biometricEnabled: true));
@@ -859,6 +902,130 @@ void main() {
       await cubit.close();
     });
 
+    void quickUnlockAnswers(VaultResponse<VaultKey?> answer) {
+      when(() => mockBiometricRepo.readSecret(BiometricScope.vault))
+          .thenAnswer((_) async => _quickUnlockRead);
+      when(
+        () => mockCryptoRepo.unlockWithQuickUnlock(
+          wrap: any(named: 'wrap'),
+          secret: any(named: 'secret'),
+        ),
+      ).thenAnswer((_) async => answer);
+    }
+
+    test(
+        'the secret the device released opens the safe: no password is '
+        'read, tried or counted', () async {
+      quickUnlockAnswers(VaultSuccess<VaultKey?>(key));
+      final cubit = buildCubit()
+        ..emit(const VaultAuthState().copyWith(biometricEnabled: true));
+
+      await cubit.unlockWithBiometrics();
+
+      expect(cubit.state.authState, VaultAuthEnum.unlocked);
+      expect(cubit.state.masterKey, same(key));
+      expect(cubit.state.biometricEnabled, isTrue);
+      verify(
+        () => mockCryptoRepo.unlockWithQuickUnlock(
+          wrap: _quickUnlock.wrap,
+          secret: _quickUnlock.secret,
+        ),
+      ).called(1);
+      verifyNever(() => mockCryptoRepo.unlock(any(), any()));
+      verifyNever(() => mockThrottle.save(any()));
+      verify(() => mockVaultRepo.saveMetadata(any())).called(1);
+      await cubit.close();
+    });
+
+    test(
+        'a copy that no longer opens the safe is dropped and says so; it is '
+        'no wrong password and counts nothing toward any wait', () async {
+      quickUnlockAnswers(const VaultSuccess<VaultKey?>(null));
+      final cubit = buildCubit()
+        ..emit(const VaultAuthState().copyWith(biometricEnabled: true));
+
+      await cubit.unlockWithBiometrics();
+
+      expect(cubit.state.authState, VaultAuthEnum.locked);
+      expect(cubit.state.masterKey, isNull);
+      expect(cubit.state.biometricEnabled, isFalse);
+      expect(cubit.state.biometricInvalidated, isTrue);
+      expect(throttle, AppLockThrottleData.none);
+      verify(() => mockBiometricRepo.disable(BiometricScope.vault)).called(1);
+      verifyNever(() => mockThrottle.save(any()));
+      verifyNever(() => mockCryptoRepo.unlock(any(), any()));
+      await cubit.close();
+    });
+
+    test('any other failure keeps the copy and the safe locked', () async {
+      quickUnlockAnswers(
+        const VaultFailure<VaultKey?>(VaultFailureType.unknown),
+      );
+      final cubit = buildCubit()
+        ..emit(const VaultAuthState().copyWith(biometricEnabled: true));
+
+      await cubit.unlockWithBiometrics();
+
+      expect(cubit.state.authState, VaultAuthEnum.locked);
+      expect(cubit.state.biometricEnabled, isTrue);
+      expect(cubit.state.biometricInvalidated, isFalse);
+      verifyNever(() => mockBiometricRepo.disable(any()));
+      verifyNever(() => mockThrottle.save(any()));
+      await cubit.close();
+    });
+
+    test(
+        'a lock while the biometric unlock runs: the new key is closed, the '
+        'safe stays locked', () async {
+      final gate = Completer<VaultResponse<VaultKey?>>();
+      when(() => mockBiometricRepo.readSecret(BiometricScope.vault))
+          .thenAnswer((_) async => _quickUnlockRead);
+      when(
+        () => mockCryptoRepo.unlockWithQuickUnlock(
+          wrap: any(named: 'wrap'),
+          secret: any(named: 'secret'),
+        ),
+      ).thenAnswer((_) => gate.future);
+      final cubit = buildCubit();
+      final unlocking = cubit.unlockWithBiometrics();
+      await pumpEventQueue();
+      await cubit.lock();
+      gate.complete(VaultSuccess<VaultKey?>(key));
+      await unlocking;
+
+      verify(() => key.close()).called(1);
+      expect(cubit.state.masterKey, isNull);
+      expect(cubit.state.authState, isNot(VaultAuthEnum.unlocked));
+      await cubit.close();
+    });
+
+    test('the app locked meanwhile: the key from the biometric unlock closes',
+        () async {
+      var appOpen = true;
+      when(() => mockBiometricRepo.readSecret(BiometricScope.vault))
+          .thenAnswer((_) async => _quickUnlockRead);
+      when(
+        () => mockCryptoRepo.unlockWithQuickUnlock(
+          wrap: any(named: 'wrap'),
+          secret: any(named: 'secret'),
+        ),
+      ).thenAnswer((_) async {
+        appOpen = false;
+        return VaultSuccess<VaultKey?>(key);
+      });
+      final cubit = VaultAuthCubit(
+        cryptoRepository: mockCryptoRepo,
+        vaultRepository: mockVaultRepo,
+        biometricAuthRepository: mockBiometricRepo,
+        appLockThrottleRepository: mockThrottle,
+        appHasAccess: () => appOpen,
+      );
+      await cubit.unlockWithBiometrics();
+      verify(() => key.close()).called(1);
+      expect(cubit.state.masterKey, isNull);
+      await cubit.close();
+    });
+
     test('weak biometrics: the result says so and nothing is enabled',
         () async {
       final verifyKey = MockVaultKey();
@@ -866,7 +1033,9 @@ void main() {
       when(verifyKey.dispose).thenReturn(null);
       when(() => mockCryptoRepo.unlock('pw', _metadata))
           .thenAnswer((_) async => VaultSuccess(verifyKey));
-      when(() => mockBiometricRepo.enable(BiometricScope.vault, 'pw'))
+      when(() => mockCryptoRepo.createQuickUnlock(verifyKey))
+          .thenAnswer((_) async => VaultSuccess(_quickUnlock));
+      when(() => mockBiometricRepo.enable(BiometricScope.vault, _quickUnlock))
           .thenAnswer((_) async => BiometricEnableResult.notStrongEnough);
 
       final cubit = buildCubit();

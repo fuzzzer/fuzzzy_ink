@@ -275,7 +275,7 @@ class _MasterPasswordSetupViewState extends State<MasterPasswordSetupView> {
           onPressed: isLoading
               ? null
               : () async {
-                  await cubit.enableQuickUnlock(_passwordController.text);
+                  await cubit.enableQuickUnlock();
                   if (cubit.state.quickUnlockOn) {
                     unawaited(InkHaptics.light());
                   }

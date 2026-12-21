@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:bloc_test/bloc_test.dart';
@@ -34,12 +35,20 @@ void main() {
     recoveryLock: recoveryLock,
   );
 
+  // What the core makes for the biometric shortcut: a random secret and
+  // the store key's wrap under it. Never the password.
+  final quickUnlock = CryptoCoreQuickUnlock(
+    secret: 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345-6789',
+    wrap: Uint8List.fromList([7, 8, 9]),
+  );
+
   late MockChatAuthRepository chatAuthRepository;
   late MockFuzzyAuthStore store;
   late MockBiometricAuthRepository biometricRepository;
 
   setUpAll(() {
     registerFallbackValue(BiometricScope.chat);
+    registerFallbackValue(quickUnlock);
     registerFallbackValue(Uint8List(0));
     registerFallbackValue(pending);
   });
@@ -56,6 +65,8 @@ void main() {
         newPassword: any(named: 'newPassword'),
       ),
     ).thenAnswer((_) async => const CryptoCoreSuccess(null));
+    when(() => chatAuthRepository.createQuickUnlock())
+        .thenAnswer((_) async => CryptoCoreSuccess(quickUnlock));
     when(() => store.setBiometricEnabled(enabled: any(named: 'enabled')))
         .thenAnswer((_) async {});
     when(() => biometricRepository.disable(any())).thenAnswer((_) async {});
@@ -104,9 +115,121 @@ void main() {
     );
   }
 
+  test(
+      'a password change drops the copy of the chats, then of the safe, both '
+      'awaited before success is said', () async {
+    final order = <String>[];
+    final safeDropped = Completer<void>();
+    when(() => biometricRepository.disable(BiometricScope.chat))
+        .thenAnswer((_) async => order.add('chat copy dropped'));
+    final cubit = FuzzyUserAuthPreferencesCubit(
+      chatAuthRepository: chatAuthRepository,
+      fuzzyAuthStore: store,
+      biometricAuthRepository: biometricRepository,
+      passwordStrengthService: PasswordStrengthService(),
+      onPasswordChanged: () {
+        order.add('safe copy asked');
+        return safeDropped.future;
+      },
+    );
+
+    final change = cubit.changePassword(oldPassword: weak, newPassword: good);
+    await pumpEventQueue();
+    expect(order, ['chat copy dropped', 'safe copy asked']);
+    // Not done until the safe's copy is gone.
+    expect(cubit.state.activationStatus, StateStatus.loading);
+
+    safeDropped.complete();
+    await change;
+    expect(cubit.state.activationStatus, StateStatus.success);
+    verify(() => store.setBiometricEnabled(enabled: false)).called(1);
+    await cubit.close();
+  });
+
+  test('a wrong old password drops no copy', () async {
+    var asked = false;
+    when(
+      () => chatAuthRepository.changePassword(
+        oldPassword: any(named: 'oldPassword'),
+        newPassword: any(named: 'newPassword'),
+      ),
+    ).thenAnswer(
+      (_) async => const CryptoCoreFailure(CryptoCoreFailureType.wrongPassword),
+    );
+    final cubit = FuzzyUserAuthPreferencesCubit(
+      chatAuthRepository: chatAuthRepository,
+      fuzzyAuthStore: store,
+      biometricAuthRepository: biometricRepository,
+      passwordStrengthService: PasswordStrengthService(),
+      onPasswordChanged: () async => asked = true,
+    );
+    await cubit.changePassword(oldPassword: 'nope', newPassword: good);
+    expect(asked, isFalse);
+    verifyNever(() => biometricRepository.disable(any()));
+    await cubit.close();
+  });
+
+  test('a copy that cannot be dropped after the change is said, not passed',
+      () async {
+    when(() => biometricRepository.disable(BiometricScope.chat))
+        .thenThrow(Exception('secure storage'));
+    final cubit = buildCubit();
+    await cubit.changePassword(oldPassword: weak, newPassword: good);
+    expect(cubit.state.activationStatus, StateStatus.failed);
+    verify(() => store.setBiometricEnabled(enabled: false)).called(1);
+    await cubit.close();
+  });
+
+  blocTest<FuzzyUserAuthPreferencesCubit, FuzzyUserAuthPreferencesState>(
+    'turning biometrics on keeps a new random secret and its wrap, made '
+    'from the open store: the password is checked and never stored',
+    setUp: () {
+      when(() => biometricRepository.enable(any(), any()))
+          .thenAnswer((_) async => BiometricEnableResult.enabled);
+    },
+    build: buildCubit,
+    act: (cubit) => cubit.enableBiometric(good),
+    skip: 1,
+    expect: () => [
+      isA<FuzzyUserAuthPreferencesState>()
+          .having((s) => s.activationStatus, 'status', StateStatus.success),
+    ],
+    verify: (_) {
+      verifyInOrder([
+        () => chatAuthRepository.unlock(good),
+        () => chatAuthRepository.createQuickUnlock(),
+        () => biometricRepository.enable(BiometricScope.chat, quickUnlock),
+        () => store.setBiometricEnabled(enabled: true),
+      ]);
+      expect(quickUnlock.secret, isNot(good));
+    },
+  );
+
+  blocTest<FuzzyUserAuthPreferencesCubit, FuzzyUserAuthPreferencesState>(
+    'no copy from the core: biometrics stay off and nothing is stored',
+    setUp: () {
+      when(() => chatAuthRepository.createQuickUnlock()).thenAnswer(
+        (_) async => const CryptoCoreFailure(CryptoCoreFailureType.storeLocked),
+      );
+    },
+    build: buildCubit,
+    act: (cubit) => cubit.enableBiometric(good),
+    skip: 1,
+    expect: () => [
+      isA<FuzzyUserAuthPreferencesState>()
+          .having((s) => s.activationStatus, 'status', StateStatus.failed),
+    ],
+    verify: (_) {
+      verifyNever(() => biometricRepository.enable(any(), any()));
+      verifyNever(
+        () => store.setBiometricEnabled(enabled: any(named: 'enabled')),
+      );
+    },
+  );
+
   blocTest<FuzzyUserAuthPreferencesCubit, FuzzyUserAuthPreferencesState>(
     'changing from a weak old password to a good one re-wraps the master key '
-    'and drops the biometric copy of the old password',
+    'and drops the quick-unlock copy of the chats',
     build: buildCubit,
     act: (cubit) => cubit.changePassword(oldPassword: weak, newPassword: good),
     expect: () => [
@@ -412,7 +535,7 @@ void main() {
       'turning biometrics on that ends "${result.name}" shows a plain message '
       'and leaves them off',
       setUp: () {
-        when(() => biometricRepository.enable(BiometricScope.chat, good))
+        when(() => biometricRepository.enable(BiometricScope.chat, quickUnlock))
             .thenAnswer((_) async => result);
       },
       build: buildCubit,

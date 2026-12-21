@@ -168,14 +168,19 @@ class MasterPasswordSetupCubit extends Cubit<MasterPasswordSetupState> {
     );
   }
 
-  /// "Use fingerprint or face": keeps [password] behind the device's strong
-  /// biometrics, as Settings does. On a refusal the step stays, so "Not
-  /// now" is still there.
-  Future<void> enableQuickUnlock(String password) async {
+  /// "Use fingerprint or face": the store [create] opened gives a
+  /// quick-unlock copy of its key under a new random secret, and that
+  /// secret — never the password — goes behind the device's strong
+  /// biometrics, as in Settings. On a refusal the step stays, so "Not now"
+  /// is still there.
+  Future<void> enableQuickUnlock() async {
     final biometrics = _biometricAuthRepository;
     if (biometrics == null || state.status.isLoading) return;
     emit(state.copyWith(status: StateStatus.loading));
-    final result = await biometrics.enable(BiometricScope.chat, password);
+    final copyRes = await _chatAuthRepository.createQuickUnlock();
+    final result = copyRes is CryptoCoreSuccess<CryptoCoreQuickUnlock>
+        ? await biometrics.enable(BiometricScope.chat, copyRes.data)
+        : BiometricEnableResult.failed;
     if (result != BiometricEnableResult.enabled) {
       emit(
         state.copyWith(

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fuzzzy_ink/src/src.dart';
@@ -227,7 +229,15 @@ void main() {
     );
     when(() => harness.chatAuth.unlock('pw'))
         .thenAnswer((_) async => const CryptoCoreSuccess(null));
-    when(() => harness.biometrics.enable(BiometricScope.chat, 'pw'))
+    // What goes behind the fingerprint is a random secret the core made
+    // and its key wrap, never the password just typed.
+    final quickUnlock = CryptoCoreQuickUnlock(
+      secret: 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345-6789',
+      wrap: Uint8List.fromList([7, 8, 9]),
+    );
+    when(() => harness.chatAuth.createQuickUnlock())
+        .thenAnswer((_) async => CryptoCoreSuccess(quickUnlock));
+    when(() => harness.biometrics.enable(BiometricScope.chat, quickUnlock))
         .thenAnswer((_) async => BiometricEnableResult.enabled);
     when(
       () =>
@@ -253,7 +263,7 @@ void main() {
     await tester.tap(find.byKey(const Key('btn.biometric.submit')));
     await tester.pumpAndSettle();
     expect(find.text(l10n.accessTurnOnBioTitle('other')), findsNothing);
-    verify(() => harness.biometrics.enable(BiometricScope.chat, 'pw'))
+    verify(() => harness.biometrics.enable(BiometricScope.chat, quickUnlock))
         .called(1);
     verify(() => harness.authStore.setBiometricEnabled(enabled: true))
         .called(1);

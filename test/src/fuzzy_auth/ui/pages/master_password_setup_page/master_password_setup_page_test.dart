@@ -54,7 +54,7 @@ void main() {
     when(() => cubit.create(any())).thenAnswer((_) async {});
     when(() => cubit.confirmRecoveryKeySaved()).thenAnswer((_) async {});
     when(() => cubit.skipRecoveryKey()).thenAnswer((_) async {});
-    when(() => cubit.enableQuickUnlock(any())).thenAnswer((_) async {});
+    when(() => cubit.enableQuickUnlock()).thenAnswer((_) async {});
     when(() => cubit.skipQuickUnlock()).thenReturn(null);
     when(() => cubit.finish()).thenAnswer((_) async {});
   });
@@ -317,7 +317,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('btn.setup.useBio')));
       await tester.pump();
-      verify(() => cubit.enableQuickUnlock(any())).called(1);
+      verify(() => cubit.enableQuickUnlock()).called(1);
 
       await tester.tap(find.byKey(const Key('btn.setup.notNow')));
       verify(() => cubit.skipQuickUnlock()).called(1);

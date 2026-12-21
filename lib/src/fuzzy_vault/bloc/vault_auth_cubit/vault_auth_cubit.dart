@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fuzzzy_ink/lib.dart';
 
@@ -156,7 +157,12 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
     }
   }
 
+  /// No password is involved: the device releases a random secret that
+  /// opens the safe's quick-unlock wrap. A copy that no longer opens is
+  /// dropped and never counts as a wrong password; the lock rules are those
+  /// of [unlock] (a key that arrives after a lock is closed).
   Future<void> unlockWithBiometrics() async {
+    final epoch = _lockEpoch;
     emit(
       state.copyWith(
         status: StateStatus.loading,
@@ -165,12 +171,12 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
     );
     try {
       // A cancel or a locked-out sensor keeps biometric unlock on; only a
-      // copy that is gone turns it off.
+      // copy that is gone, or that no longer opens, turns it off.
       final read =
-          await biometricAuthRepository.readPassword(BiometricScope.vault);
+          await biometricAuthRepository.readSecret(BiometricScope.vault);
       switch (read) {
-        case BiometricPassword(:final password):
-          await unlock(password);
+        case BiometricSecret(:final secret, :final wrap):
+          await _openWithQuickUnlock(secret: secret, wrap: wrap, epoch: epoch);
         case BiometricCopyGone():
           logger.w('Vault biometric copy is gone');
           await _handleBiometricInvalidation();
@@ -186,6 +192,50 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
       logger.e('Vault biometric unlock failed', error: e, stackTrace: stack);
       await _handleBiometricInvalidation();
     }
+  }
+
+  Future<void> _openWithQuickUnlock({
+    required String secret,
+    required Uint8List wrap,
+    required int epoch,
+  }) async {
+    final keyRes = await cryptoRepository.unlockWithQuickUnlock(
+      wrap: wrap,
+      secret: secret,
+    );
+    if (keyRes is VaultFailure<VaultKey?>) {
+      emit(
+        state.copyWith(
+          status: StateStatus.failed,
+          failureType: keyRes.type,
+          authState: VaultAuthEnum.locked,
+        ),
+      );
+      return;
+    }
+    final masterKey = (keyRes as VaultSuccess<VaultKey?>).data;
+    if (masterKey == null) {
+      logger.w('Vault biometric copy no longer opens the vault');
+      await _handleBiometricInvalidation();
+      return;
+    }
+
+    final metaRes = await vaultRepository.getMetadata();
+    if (metaRes is VaultSuccess<VaultMetadata>) {
+      await vaultRepository.saveMetadata(
+        metaRes.data.copyWith(lastUnlockedAt: DateTime.now()),
+      );
+    }
+
+    await _open(
+      masterKey,
+      epoch,
+      (state) => state.copyWith(
+        status: StateStatus.success,
+        authState: VaultAuthEnum.unlocked,
+        masterKey: masterKey,
+      ),
+    );
   }
 
   Future<void> _handleBiometricInvalidation() async {
@@ -218,11 +268,18 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
       return BiometricEnableResult.wrongPassword;
     }
     await throttle?.clear();
-    await _closeKey((keyRes as VaultSuccess<VaultKey>).data);
+    // The copy is the vault key under a new random secret: the password
+    // that just proved the request is never stored.
+    final key = (keyRes as VaultSuccess<VaultKey>).data;
+    final copyRes = await cryptoRepository.createQuickUnlock(key);
+    await _closeKey(key);
+    if (copyRes is! VaultSuccess<CryptoCoreQuickUnlock>) {
+      return BiometricEnableResult.failed;
+    }
 
     final result = await biometricAuthRepository.enable(
       BiometricScope.vault,
-      currentPassword,
+      copyRes.data,
     );
     if (result == BiometricEnableResult.enabled) {
       emit(state.copyWith(biometricEnabled: true));
@@ -235,8 +292,9 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
     emit(state.copyWith(biometricEnabled: false));
   }
 
-  /// The master password changed: a vault it opens loses its biometric
-  /// copy, which held the old password.
+  /// The master password changed: a vault it opens loses its quick-unlock
+  /// copy, so only the new password opens it until biometrics are turned
+  /// on again. Awaited by the password change itself.
   Future<void> onMasterPasswordChanged() async {
     if (state.usesOwnPassword) return;
     await disableBiometric();

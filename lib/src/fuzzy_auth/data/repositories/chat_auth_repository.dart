@@ -177,6 +177,21 @@ class ChatAuthRepository {
     );
   }
 
+  /// Makes a quick-unlock copy of the open store's key under a new random
+  /// secret (`PROTOCOL.md` §10.2a): what the biometric shortcut keeps in
+  /// place of the password. The store must be open.
+  Future<CryptoCoreResponse<CryptoCoreQuickUnlock>> createQuickUnlock() =>
+      _cryptoCoreService.createQuickUnlock();
+
+  /// Opens the store from a quick-unlock copy and leaves it open. A copy
+  /// that no longer opens answers `wrongPassword`, `corrupt` or
+  /// `unsupportedFormat`: the copy is unusable, never a wrong password.
+  Future<CryptoCoreResponse<void>> unlockWithQuickUnlock({
+    required Uint8List wrap,
+    required String secret,
+  }) =>
+      _cryptoCoreService.openStoreWithQuickUnlock(wrap: wrap, secret: secret);
+
   /// Re-wraps the master key under [newPassword]: one blob, one write;
   /// every key below the master key stays as it is.
   Future<CryptoCoreResponse<void>> changePassword({

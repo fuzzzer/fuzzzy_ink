@@ -25,6 +25,11 @@ class FuzzyUserAuthPreferencesCubit
   final VaultPasswordThrottleRepository? _vaultCount;
   final DateTime Function() _now;
 
+  /// Run inside [changePassword], after the new wrap is written and before
+  /// success is said: drops the safe's quick-unlock copy when the master
+  /// password opens the safe (`VaultAuthCubit.onMasterPasswordChanged`).
+  final Future<void> Function()? _onPasswordChanged;
+
   FuzzyUserAuthPreferencesCubit({
     required ChatAuthRepository chatAuthRepository,
     required FuzzyAuthStore fuzzyAuthStore,
@@ -33,8 +38,10 @@ class FuzzyUserAuthPreferencesCubit
     VaultRepository? vaultRepository,
     AppLockThrottleRepository? appLockThrottleRepository,
     VaultPasswordThrottleRepository? vaultPasswordThrottleRepository,
+    Future<void> Function()? onPasswordChanged,
     DateTime Function()? now,
   })  : _chatAuthRepository = chatAuthRepository,
+        _onPasswordChanged = onPasswordChanged,
         _fuzzyAuthStore = fuzzyAuthStore,
         _biometricAuthRepository = biometricAuthRepository,
         _passwordStrengthService = passwordStrengthService,
@@ -102,8 +109,11 @@ class FuzzyUserAuthPreferencesCubit
     return true;
   }
 
-  /// Re-wraps the master key only; the biometric copy held the old password
-  /// and is dropped.
+  /// Re-wraps the master key only. Every quick-unlock copy the master
+  /// password stands behind is dropped before success is said — the chat's,
+  /// and the safe's when the master password opens it — so after a change
+  /// only the new password opens anything until biometrics are turned on
+  /// again (awaited here, not left to a page).
   Future<void> changePassword({
     required String oldPassword,
     required String newPassword,
@@ -132,15 +142,26 @@ class FuzzyUserAuthPreferencesCubit
       return;
     }
     await _counted(_masterCount, wrong: false);
-    await _biometricAuthRepository.disable(BiometricScope.chat);
+    try {
+      await _biometricAuthRepository.disable(BiometricScope.chat);
+      await _onPasswordChanged?.call();
+    } catch (error) {
+      // The password is changed; a copy that could not be dropped is said,
+      // never passed over.
+      logger.e('Quick-unlock copies not dropped: ${error.runtimeType}');
+      await _fuzzyAuthStore.setBiometricEnabled(enabled: false);
+      _emitFailed(action, _messageOf(CryptoCoreFailureType.io));
+      return;
+    }
     await _fuzzyAuthStore.setBiometricEnabled(enabled: false);
     emit(
       state.copyWith(activationStatus: StateStatus.success, lastAction: action),
     );
   }
 
-  /// The master password is checked by opening the store with it before
-  /// the copy is made.
+  /// The master password is checked by opening the store with it; the copy
+  /// is then made from the open store's key under a new random secret —
+  /// the password itself is never stored.
   Future<void> enableBiometric(String currentPassword) async {
     const action = AuthPreferencesAction.enableBiometric;
     if (await _isWaiting(_masterCount)) {
@@ -159,9 +180,14 @@ class FuzzyUserAuthPreferencesCubit
       return;
     }
     await _counted(_masterCount, wrong: false);
+    final copyRes = await _chatAuthRepository.createQuickUnlock();
+    if (copyRes is CryptoCoreFailure<CryptoCoreQuickUnlock>) {
+      _emitFailed(action, currentContextLocalization.biometricNotTurnedOn);
+      return;
+    }
     final result = await _biometricAuthRepository.enable(
       BiometricScope.chat,
-      currentPassword,
+      (copyRes as CryptoCoreSuccess<CryptoCoreQuickUnlock>).data,
     );
     if (result != BiometricEnableResult.enabled) {
       _emitFailed(

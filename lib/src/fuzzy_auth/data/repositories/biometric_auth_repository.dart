@@ -1,5 +1,7 @@
 // ignore_for_file: avoid_redundant_argument_values
 
+import 'dart:convert';
+
 import 'package:biometric_storage/biometric_storage.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -14,30 +16,35 @@ extension on BiometricScope {
   /// Written with every copy made under [biometricKeyVersion].
   String get _versionKey => 'biometric_key_version_$name';
 
-  /// Android derives the Keystore key alias from this name, and a key keeps
-  /// the parameters it was made with: the per-use biometric-only copies use a
-  /// new name so they can never reuse an old key. iOS/macOS keep the old
-  /// name — their Keychain item was already biometric-only.
-  String get _storageName => _androidKeysOutdated
-      ? 'fuzzy_biometric_password_v2_$name'
-      : _legacyStorageName;
+  /// Where the quick-unlock wrap is kept (base64), beside the other key
+  /// wraps: the store's key (chat) or the safe's key (vault) under the
+  /// random secret the biometric storage holds (`PROTOCOL.md` §10.2a).
+  /// Deleting it ends the copy, with no biometric prompt.
+  String get _wrapKey => 'quick_unlock_wrap_$name';
 
-  String get _legacyStorageName => 'fuzzy_biometric_password_$name';
+  /// The biometric-gated item that holds the quick-unlock secret. A name no
+  /// older build used: the items of older builds held a password and are
+  /// never read again, only deleted ([_legacyStorageNames]).
+  String get _storageName => 'fuzzy_quick_unlock_secret_$name';
 
-  /// Set while the old Android copy still has to be deleted; cleared once it
-  /// is gone, so a failed delete is tried again at the next start.
+  /// The items older builds kept a password in.
+  List<String> get _legacyStorageNames => [
+        'fuzzy_biometric_password_$name',
+        'fuzzy_biometric_password_v2_$name',
+      ];
+
+  /// Set while old copies still have to be deleted; cleared once they are
+  /// gone, so a failed delete is tried again at the next start.
   String get _legacyCleanupKey => 'biometric_legacy_cleanup_$name';
 }
 
-/// Copies written before this version sit, on Android, under a Keystore key
-/// that also accepts the device PIN and stays usable for 30 s after any
-/// unlock, with no prompt (security review 2026-10-22, item 2).
+/// Copies written before this version held the master or the safe's
+/// password itself (and before version 2, on Android, sat under a key that
+/// also accepted the device PIN). From this version on the biometric
+/// storage holds a random secret that opens one key wrap on this device and
+/// nothing else (security analysis round 1, 2026-12-21).
 @visibleForTesting
-const biometricKeyVersion = '2';
-
-/// Only Android copies made before [biometricKeyVersion] are weaker than the
-/// current ones; iOS/macOS items had the same access control then.
-bool get _androidKeysOutdated => _isAndroid;
+const biometricKeyVersion = '3';
 
 bool get _isAndroid => defaultTargetPlatform == TargetPlatform.android;
 
@@ -136,11 +143,12 @@ class BiometricAuthRepository {
     return value == 'true';
   }
 
-  /// One-time upgrade: deletes an Android copy made before
-  /// [biometricKeyVersion] (its key cannot be changed in place) and turns the
-  /// scope off, so the user turns biometrics on again once. Returns whether a
-  /// copy was dropped. An old copy whose delete failed is deleted on a later
-  /// call (the next start). Never throws.
+  /// One-time upgrade, on every platform: a copy made before
+  /// [biometricKeyVersion] held a password. It is never read again: the
+  /// scope is turned off, the old items are deleted, and the user turns
+  /// biometrics on again once. Returns whether a copy was dropped. Old
+  /// items whose delete failed are deleted on a later call (the next
+  /// start). Never throws.
   Future<bool> discardOutdatedCopy(BiometricScope scope) async {
     await _retryLegacyCleanup(scope);
     try {
@@ -151,14 +159,7 @@ class BiometricAuthRepository {
           biometricKeyVersion) {
         return false;
       }
-      if (!_androidKeysOutdated) {
-        await _secureStorage.write(
-          key: scope._versionKey,
-          value: biometricKeyVersion,
-        );
-        return false;
-      }
-      logger.i('Biometric copy predates biometric-only keys: scope=$scope');
+      logger.i('Biometric copy predates the quick-unlock secret: $scope');
       // Noted before the flag goes, so the clean-up is never forgotten.
       await _secureStorage.write(key: scope._legacyCleanupKey, value: 'true');
       await _secureStorage.deleteIfPresent(scope._flagKey);
@@ -168,7 +169,7 @@ class BiometricAuthRepository {
     }
     // The flag is gone, so the old copy is never read again; deleting its
     // file and key is clean-up.
-    await _deleteLegacyCopy(scope);
+    await _deleteLegacyCopies(scope);
     return true;
   }
 
@@ -181,39 +182,57 @@ class BiometricAuthRepository {
       logger.w('Outdated biometric clean-up not checked: scope=$scope, $e');
       return;
     }
-    await _deleteLegacyCopy(scope);
+    await _deleteLegacyCopies(scope);
   }
 
-  /// Deletes the old copy's file and key, then the pending note; on failure
-  /// the note stays for the next try.
-  Future<void> _deleteLegacyCopy(BiometricScope scope) async {
+  /// Deletes the old copies' files and keys, then the pending note; on
+  /// failure the note stays for the next try.
+  Future<void> _deleteLegacyCopies(BiometricScope scope) async {
     try {
-      final legacy = await _biometricStorage.getStorage(
-        scope._legacyStorageName,
-        options: storageOptions,
-      );
-      await legacy.delete();
+      for (final name in scope._legacyStorageNames) {
+        final legacy = await _biometricStorage.getStorage(
+          name,
+          options: storageOptions,
+        );
+        await legacy.delete();
+      }
       await _secureStorage.deleteIfPresent(scope._legacyCleanupKey);
     } catch (e) {
       logger.w('Outdated biometric copy not deleted: scope=$scope, $e');
     }
   }
 
-  /// Never throws. On Android a key that needs strong biometrics on every
-  /// use cannot be made while none is enrolled — the case of a device with
-  /// only weak (class 2) biometrics, which `canAuthenticate` still reports
-  /// as available — so a failure there that is not the prompt's own error is
-  /// [BiometricEnableResult.notStrongEnough].
+  /// Keeps the quick-unlock [copy] the core just made: its wrap beside the
+  /// other key wraps, its secret behind the device's biometrics. Never a
+  /// password. Never throws. On Android a key that needs strong biometrics
+  /// on every use cannot be made while none is enrolled — the case of a
+  /// device with only weak (class 2) biometrics, which `canAuthenticate`
+  /// still reports as available — so a failure there that is not the
+  /// prompt's own error is [BiometricEnableResult.notStrongEnough]. A copy
+  /// that was not fully kept leaves no wrap behind.
   Future<BiometricEnableResult> enable(
     BiometricScope scope,
-    String password,
+    CryptoCoreQuickUnlock copy,
   ) async {
     logger.i('Biometric enable: scope=$scope');
     try {
+      // The flag goes first: a half-made copy is never offered.
+      await _secureStorage.deleteIfPresent(scope._flagKey);
+      await _secureStorage.write(
+        key: scope._wrapKey,
+        value: base64Encode(copy.wrap),
+      );
+    } catch (e) {
+      logger.w('Quick-unlock wrap not saved: scope=$scope, $e');
+      await _dropWrap(scope);
+      return BiometricEnableResult.failed;
+    }
+    try {
       final storage = await _openStorage(scope);
-      await storage.write(password);
+      await storage.write(copy.secret);
     } on AuthException catch (e) {
       logger.w('Biometric enable refused: scope=$scope, ${e.code}');
+      await _dropWrap(scope);
       return switch (e.code) {
         AuthExceptionCode.userCanceled ||
         AuthExceptionCode.canceled ||
@@ -223,6 +242,7 @@ class BiometricAuthRepository {
       };
     } catch (e) {
       logger.w('Biometric enable failed: scope=$scope, $e');
+      await _dropWrap(scope);
       return _isAndroid
           ? BiometricEnableResult.notStrongEnough
           : BiometricEnableResult.failed;
@@ -235,32 +255,55 @@ class BiometricAuthRepository {
       await _secureStorage.write(key: scope._flagKey, value: 'true');
     } catch (e) {
       logger.w('Biometric flag not saved: scope=$scope, $e');
+      await _dropWrap(scope);
       return BiometricEnableResult.failed;
     }
     logger.i('Biometric enabled: scope=$scope');
     return BiometricEnableResult.enabled;
   }
 
-  /// Never throws. Only a missing copy — the plugin deletes one whose key a
-  /// new enrolment invalidated (Android), or the Keychain no longer returns
-  /// it (`biometryCurrentSet`, iOS/macOS) — is [BiometricCopyGone]; a
-  /// cancel, a sensor lockout or any other error is [BiometricNotRead].
-  Future<BiometricRead> readPassword(BiometricScope scope) async {
+  Future<void> _dropWrap(BiometricScope scope) async {
+    try {
+      await _secureStorage.deleteIfPresent(scope._wrapKey);
+    } catch (e) {
+      logger.w('Quick-unlock wrap not deleted: scope=$scope, $e');
+    }
+  }
+
+  /// Never throws. A missing wrap (no prompt is shown then), or a missing
+  /// secret — the plugin deletes one whose key a new enrolment invalidated
+  /// (Android), or the Keychain no longer returns it (`biometryCurrentSet`,
+  /// iOS/macOS) — is [BiometricCopyGone]; a cancel, a sensor lockout or any
+  /// other error is [BiometricNotRead].
+  Future<BiometricRead> readSecret(BiometricScope scope) async {
     logger.i('Biometric read: scope=$scope');
     try {
+      final stored = await _secureStorage.read(key: scope._wrapKey);
+      if (stored == null) return const BiometricCopyGone();
+      final Uint8List wrap;
+      try {
+        wrap = base64Decode(stored);
+      } on FormatException {
+        return const BiometricCopyGone();
+      }
       final storage = await _openStorage(scope);
       final value = await storage.read();
       logger.i('Biometric read done: scope=$scope, hasValue=${value != null}');
       return value == null
           ? const BiometricCopyGone()
-          : BiometricPassword(value);
+          : BiometricSecret(secret: value, wrap: wrap);
     } catch (e) {
       logger.w('Biometric read did not unlock: scope=$scope, $e');
       return const BiometricNotRead();
     }
   }
 
+  /// Ends the copy. The wrap goes first and its delete is awaited (it needs
+  /// no biometric prompt and its failure is the caller's to see): without
+  /// the wrap the secret opens nothing, so a biometric item that cannot be
+  /// deleted afterwards is no usable copy.
   Future<void> disable(BiometricScope scope) async {
+    await _secureStorage.deleteIfPresent(scope._wrapKey);
     await _secureStorage.deleteIfPresent(scope._flagKey);
     try {
       final storage = await _openStorage(scope);

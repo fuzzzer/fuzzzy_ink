@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fuzzzy_ink/lib.dart';
@@ -90,18 +91,21 @@ class FuzzyAuthStore extends Cubit<FuzzyAuthState> {
   }
 
   /// A cancelled prompt or a locked-out sensor leaves biometric unlock on;
-  /// only a copy that is gone turns it off.
+  /// only a copy that is gone, or that no longer opens the store, turns it
+  /// off. No password is involved: the device releases a random secret that
+  /// opens the store's quick-unlock wrap, so nothing here ever counts as a
+  /// wrong master password.
   Future<void> unlockWithBiometrics() async {
     if (_attemptRunning) return;
     _attemptRunning = true;
     try {
       emit(state.copyWith(status: AuthStateStatus.unlocking));
       final read =
-          await biometricAuthRepository.readPassword(BiometricScope.chat);
+          await biometricAuthRepository.readSecret(BiometricScope.chat);
       switch (read) {
-        case BiometricPassword(:final password):
+        case BiometricSecret(:final secret, :final wrap):
           // A biometric prompt is a second factor: it may end a running wait.
-          await _verify(password);
+          await _openWithQuickUnlock(secret: secret, wrap: wrap);
         case BiometricCopyGone():
           logger.w('Biometric copy is gone (new enrolment or never stored)');
           await _handleBiometricInvalidation();
@@ -110,6 +114,40 @@ class FuzzyAuthStore extends Cubit<FuzzyAuthState> {
       }
     } finally {
       _attemptRunning = false;
+    }
+  }
+
+  Future<void> _openWithQuickUnlock({
+    required String secret,
+    required Uint8List wrap,
+  }) async {
+    final unlockRes = await chatAuthRepository.unlockWithQuickUnlock(
+      wrap: wrap,
+      secret: secret,
+    );
+    if (unlockRes is CryptoCoreSuccess<void>) {
+      await appLockThrottleRepository.clear();
+      emit(
+        state.copyWith(
+          status: AuthStateStatus.authenticated,
+          lockoutRemaining: _startWait(Duration.zero),
+          lockedByUser: false,
+        ),
+      );
+      return;
+    }
+    final type = (unlockRes as CryptoCoreFailure<void>).type;
+    if (type == CryptoCoreFailureType.wrongPassword ||
+        type == CryptoCoreFailureType.corrupt ||
+        type == CryptoCoreFailureType.unsupportedFormat) {
+      // The copy does not open this store any more. It is dropped; the
+      // person typed nothing, so no wrong password is counted.
+      logger.w('Biometric copy no longer opens the store');
+      await _handleBiometricInvalidation();
+    } else if (type == CryptoCoreFailureType.io) {
+      emit(state.copyWith(status: AuthStateStatus.storageUnavailable));
+    } else {
+      emit(state.copyWith(status: AuthStateStatus.locked));
     }
   }
 
@@ -240,7 +278,8 @@ class FuzzyAuthStore extends Cubit<FuzzyAuthState> {
   }
 
   /// A recovery key set a new master password and opened the store. Every
-  /// biometric copy holds the old password, so they are dropped, and the
+  /// quick-unlock copy is dropped (its wrap first), so the new password is
+  /// the only way in until the person turns biometrics on again, and the
   /// wrong-password count starts again.
   Future<void> onRecovered() async {
     for (final scope in BiometricScope.values) {

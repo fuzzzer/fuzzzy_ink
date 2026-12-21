@@ -1,16 +1,22 @@
-/// What reading a biometric copy of a password gave.
+import 'dart:typed_data';
+
+/// What reading a quick-unlock copy gave.
 sealed class BiometricRead {
   const BiometricRead();
 }
 
-final class BiometricPassword extends BiometricRead {
-  const BiometricPassword(this.password);
+/// The random [secret] the device released after its fingerprint or face
+/// check and the key [wrap] it opens. Never a password.
+final class BiometricSecret extends BiometricRead {
+  const BiometricSecret({required this.secret, required this.wrap});
 
-  final String password;
+  final String secret;
+  final Uint8List wrap;
 }
 
 /// The copy no longer exists: a new fingerprint or face invalidated its key,
-/// or nothing was stored. Only this turns biometric unlock off.
+/// its wrap is gone, or nothing was stored. Only this — and a copy that no
+/// longer opens — turns biometric unlock off.
 final class BiometricCopyGone extends BiometricRead {
   const BiometricCopyGone();
 }

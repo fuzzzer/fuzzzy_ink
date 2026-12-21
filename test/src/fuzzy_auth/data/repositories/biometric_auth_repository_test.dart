@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:biometric_storage/biometric_storage.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -40,7 +42,7 @@ class _FakeStorageFile extends Fake implements BiometricStorageFile {
 class _FakeBiometricStorage extends Fake implements BiometricStorage {
   _FakeBiometricStorage({this.failDelete = false});
 
-  final bool failDelete;
+  bool failDelete;
   final Map<String, _FakeStorageFile> files = {};
   final List<StorageFileInitOptions?> options = [];
   CanAuthenticateResponse canAuthenticateAnswer =
@@ -68,14 +70,24 @@ class _FakeBiometricStorage extends Fake implements BiometricStorage {
 }
 
 /// Biometric copies are read with a prompt every time, strong biometrics
-/// only; an Android copy made under the old settings is dropped once
-/// (security review 2026-10-22, item 2).
+/// only. What sits behind the prompt is a random quick-unlock secret, never
+/// a password; its key wrap sits in the ordinary secure storage. A copy an
+/// older build made (it held a password) is dropped once, on every platform
+/// (security analysis round 1, 2026-12-21).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   const flag = 'biometric_enabled_chat';
   const version = 'biometric_key_version_chat';
+  const wrapKey = 'quick_unlock_wrap_chat';
   const legacyName = 'fuzzy_biometric_password_chat';
+  const legacyV2Name = 'fuzzy_biometric_password_v2_chat';
+  const secretName = 'fuzzy_quick_unlock_secret_chat';
+  const password = 'the master password';
+  final copy = CryptoCoreQuickUnlock(
+    secret: 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345-6789',
+    wrap: Uint8List.fromList(List.generate(89, (i) => i)),
+  );
 
   late _FakeBiometricStorage biometricStorage;
   late BiometricAuthRepository repository;
@@ -100,163 +112,215 @@ void main() {
     expect(options.authenticationRequired, isTrue);
   });
 
-  group('on Android', () {
-    setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.android);
+  for (final platform in [
+    TargetPlatform.android,
+    TargetPlatform.iOS,
+    TargetPlatform.macOS,
+  ]) {
+    group('on ${platform.name}', () {
+      setUp(() => debugDefaultTargetPlatformOverride = platform);
 
-    test('an old copy is dropped once: off, file and key deleted', () async {
-      build({flag: 'true'});
+      for (final oldVersion in [null, '2']) {
+        test(
+            'a copy of version $oldVersion held a password: it is dropped '
+            'once, never read, and both old items are deleted', () async {
+          build({
+            flag: 'true',
+            if (oldVersion != null) version: oldVersion,
+          });
+          biometricStorage.files[legacyName] = _FakeStorageFile(legacyName)
+            ..value = password;
+          biometricStorage.files[legacyV2Name] = _FakeStorageFile(legacyV2Name)
+            ..value = password;
 
-      expect(await repository.discardOutdatedCopy(BiometricScope.chat), isTrue);
-      expect(await secure(flag), isNull);
-      expect(biometricStorage.files[legacyName]!.calls, ['delete']);
-      expect(
-        biometricStorage.options.single,
-        BiometricAuthRepository.storageOptions,
-      );
+          expect(
+            await repository.discardOutdatedCopy(BiometricScope.chat),
+            isTrue,
+          );
+          expect(await secure(flag), isNull);
+          expect(biometricStorage.files[legacyName]!.calls, ['delete']);
+          expect(biometricStorage.files[legacyV2Name]!.calls, ['delete']);
+          expect(
+            biometricStorage.options,
+            everyElement(BiometricAuthRepository.storageOptions),
+          );
 
-      expect(
-        await repository.discardOutdatedCopy(BiometricScope.chat),
-        isFalse,
-      );
-      expect(await repository.isEnabled(BiometricScope.chat), isFalse);
-    });
+          expect(
+            await repository.discardOutdatedCopy(BiometricScope.chat),
+            isFalse,
+          );
+          expect(await repository.isEnabled(BiometricScope.chat), isFalse);
+          // Off, and with no wrap: reading shows no prompt and finds nothing.
+          expect(
+            await repository.readSecret(BiometricScope.chat),
+            isA<BiometricCopyGone>(),
+          );
+          expect(biometricStorage.files.keys, isNot(contains(secretName)));
+        });
+      }
 
-    test('isEnabled drops an old copy too (the vault reads only this)',
-        () async {
-      build({'biometric_enabled_vault': 'true'});
+      test('isEnabled drops an old copy too (the vault reads only this)',
+          () async {
+        build({'biometric_enabled_vault': 'true', version: '2'});
 
-      expect(await repository.isEnabled(BiometricScope.vault), isFalse);
-      expect(
-        biometricStorage.files['fuzzy_biometric_password_vault']!.calls,
-        ['delete'],
-      );
-    });
+        expect(await repository.isEnabled(BiometricScope.vault), isFalse);
+        expect(
+          biometricStorage.files['fuzzy_biometric_password_vault']!.calls,
+          ['delete'],
+        );
+        expect(
+          biometricStorage.files['fuzzy_biometric_password_v2_vault']!.calls,
+          ['delete'],
+        );
+      });
 
-    test('the copy is dropped even when deleting the old file fails', () async {
-      build({flag: 'true'}, failDelete: true);
+      test('the copy is dropped even when deleting the old file fails',
+          () async {
+        build({flag: 'true'}, failDelete: true);
 
-      expect(await repository.discardOutdatedCopy(BiometricScope.chat), isTrue);
-      expect(await repository.isEnabled(BiometricScope.chat), isFalse);
-    });
+        expect(
+          await repository.discardOutdatedCopy(BiometricScope.chat),
+          isTrue,
+        );
+        expect(await repository.isEnabled(BiometricScope.chat), isFalse);
+      });
 
-    test(
-        'a failed delete of the old copy is tried again at the next start '
-        'until it succeeds; the notice still shows only once', () async {
-      const cleanup = 'biometric_legacy_cleanup_chat';
-      build({flag: 'true'}, failDelete: true);
-
-      expect(await repository.discardOutdatedCopy(BiometricScope.chat), isTrue);
-      expect(await secure(flag), isNull);
-      expect(await secure(cleanup), 'true');
-      final legacy = biometricStorage.files[legacyName]!;
-      expect(legacy.calls, ['delete']);
-
-      // Next start: the delete fails again and stays pending.
-      expect(
-        await repository.discardOutdatedCopy(BiometricScope.chat),
-        isFalse,
-      );
-      expect(legacy.calls, ['delete', 'delete']);
-      expect(await secure(cleanup), 'true');
-
-      // The start after that: it succeeds, and nothing more is tried.
-      legacy.failDelete = false;
-      expect(await repository.isEnabled(BiometricScope.chat), isFalse);
-      expect(legacy.calls, ['delete', 'delete', 'delete']);
-      expect(await secure(cleanup), isNull);
-
-      expect(
-        await repository.discardOutdatedCopy(BiometricScope.chat),
-        isFalse,
-      );
-      expect(legacy.calls, hasLength(3));
-    });
-
-    test('a copy made under the current settings is kept', () async {
-      build({flag: 'true', version: biometricKeyVersion});
-
-      expect(await repository.isEnabled(BiometricScope.chat), isTrue);
-      expect(biometricStorage.files, isEmpty);
-    });
-
-    test('nothing happens while biometrics are off', () async {
-      build({});
-
-      expect(
-        await repository.discardOutdatedCopy(BiometricScope.chat),
-        isFalse,
-      );
-      expect(biometricStorage.files, isEmpty);
-    });
-
-    test('enabling writes under a new name, so no old key is ever reused',
-        () async {
-      build({});
-
-      await repository.enable(BiometricScope.chat, 'pw');
-
-      expect(
-        biometricStorage.files.keys,
-        ['fuzzy_biometric_password_v2_chat'],
-      );
-      expect(
-        biometricStorage.files.values.single.calls,
-        ['write'],
-      );
-      expect(await secure(flag), 'true');
-      expect(await secure(version), biometricKeyVersion);
-      expect(await repository.isEnabled(BiometricScope.chat), isTrue);
-    });
-  });
-
-  group('on iOS and macOS', () {
-    for (final platform in [TargetPlatform.iOS, TargetPlatform.macOS]) {
       test(
-          '${platform.name}: an old copy was already biometric-only and is '
-          'kept, under its old name', () async {
-        debugDefaultTargetPlatformOverride = platform;
-        build({flag: 'true'});
+          'a failed delete of the old copy is tried again at the next start '
+          'until it succeeds; the notice still shows only once', () async {
+        const cleanup = 'biometric_legacy_cleanup_chat';
+        build({flag: 'true'}, failDelete: true);
+
+        expect(
+          await repository.discardOutdatedCopy(BiometricScope.chat),
+          isTrue,
+        );
+        expect(await secure(flag), isNull);
+        expect(await secure(cleanup), 'true');
+        final legacy = biometricStorage.files[legacyName]!;
+        expect(legacy.calls, ['delete']);
+
+        // Next start: the delete fails again and stays pending.
+        expect(
+          await repository.discardOutdatedCopy(BiometricScope.chat),
+          isFalse,
+        );
+        expect(legacy.calls, ['delete', 'delete']);
+        expect(await secure(cleanup), 'true');
+
+        // The start after that: it succeeds, and nothing more is tried.
+        legacy.failDelete = false;
+        biometricStorage.failDelete = false;
+        expect(await repository.isEnabled(BiometricScope.chat), isFalse);
+        expect(legacy.calls, ['delete', 'delete', 'delete']);
+        expect(biometricStorage.files[legacyV2Name]!.calls, ['delete']);
+        expect(await secure(cleanup), isNull);
 
         expect(
           await repository.discardOutdatedCopy(BiometricScope.chat),
           isFalse,
         );
-        expect(await secure(version), biometricKeyVersion);
+        expect(legacy.calls, hasLength(3));
+      });
+
+      test('a copy made under the current version is kept', () async {
+        build({flag: 'true', version: biometricKeyVersion});
+
         expect(await repository.isEnabled(BiometricScope.chat), isTrue);
         expect(biometricStorage.files, isEmpty);
-
-        await repository.enable(BiometricScope.chat, 'pw');
-        expect(biometricStorage.files.keys, [legacyName]);
       });
-    }
+
+      test('nothing happens while biometrics are off', () async {
+        build({});
+
+        expect(
+          await repository.discardOutdatedCopy(BiometricScope.chat),
+          isFalse,
+        );
+        expect(biometricStorage.files, isEmpty);
+      });
+
+      test(
+          'enabling keeps the secret behind biometrics under a name no old '
+          'build used, and the wrap in the secure storage: no password',
+          () async {
+        build({});
+
+        expect(
+          await repository.enable(BiometricScope.chat, copy),
+          BiometricEnableResult.enabled,
+        );
+
+        expect(biometricStorage.files.keys, [secretName]);
+        final file = biometricStorage.files.values.single;
+        expect(file.calls, ['write']);
+        expect(file.value, copy.secret);
+        expect(file.value, isNot(password));
+        expect(await secure(wrapKey), base64Encode(copy.wrap));
+        expect(await secure(flag), 'true');
+        expect(await secure(version), biometricKeyVersion);
+        expect(await repository.isEnabled(BiometricScope.chat), isTrue);
+
+        final read = await repository.readSecret(BiometricScope.chat);
+        expect(read, isA<BiometricSecret>());
+        expect((read as BiometricSecret).secret, copy.secret);
+        expect(read.wrap, copy.wrap);
+      });
+    });
+  }
+
+  test('the version is the one that stopped storing passwords', () {
+    expect(biometricKeyVersion, '3');
   });
 
   group('reading the copy', () {
-    const v2Name = 'fuzzy_biometric_password_v2_chat';
-
     setUp(() {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
-      build({flag: 'true', version: biometricKeyVersion});
+      build({
+        flag: 'true',
+        version: biometricKeyVersion,
+        wrapKey: base64Encode(copy.wrap),
+      });
     });
 
     _FakeStorageFile file() => biometricStorage.files.putIfAbsent(
-          v2Name,
-          () => _FakeStorageFile(v2Name),
+          secretName,
+          () => _FakeStorageFile(secretName),
         );
 
-    test('a stored password comes back', () async {
-      file().value = 'pw';
-      final read = await repository.readPassword(BiometricScope.chat);
-      expect(read, isA<BiometricPassword>());
-      expect((read as BiometricPassword).password, 'pw');
+    test('a stored secret comes back with its wrap', () async {
+      file().value = copy.secret;
+      final read = await repository.readSecret(BiometricScope.chat);
+      expect(read, isA<BiometricSecret>());
+      expect((read as BiometricSecret).secret, copy.secret);
+      expect(read.wrap, copy.wrap);
     });
 
-    test('no copy (the plugin deleted an invalidated key) is "gone"', () async {
+    test('no secret (the plugin deleted an invalidated key) is "gone"',
+        () async {
       file();
       expect(
-        await repository.readPassword(BiometricScope.chat),
+        await repository.readSecret(BiometricScope.chat),
         isA<BiometricCopyGone>(),
       );
+    });
+
+    test('a missing wrap is "gone", and no prompt is shown for it', () async {
+      build({flag: 'true', version: biometricKeyVersion});
+      expect(
+        await repository.readSecret(BiometricScope.chat),
+        isA<BiometricCopyGone>(),
+      );
+      expect(biometricStorage.files, isEmpty);
+    });
+
+    test('a wrap that is not base64 is "gone"', () async {
+      build({flag: 'true', version: biometricKeyVersion, wrapKey: '%%%'});
+      expect(
+        await repository.readSecret(BiometricScope.chat),
+        isA<BiometricCopyGone>(),
+      );
+      expect(biometricStorage.files, isEmpty);
     });
 
     for (final error in <Exception>[
@@ -267,26 +331,78 @@ void main() {
       test('$error is "not read" and keeps the setting', () async {
         file().readError = error;
         expect(
-          await repository.readPassword(BiometricScope.chat),
+          await repository.readSecret(BiometricScope.chat),
           isA<BiometricNotRead>(),
         );
         expect(await secure(flag), 'true');
+        expect(await secure(wrapKey), isNotNull);
       });
     }
   });
 
-  group('turning biometrics on fails plainly', () {
-    const v2Name = 'fuzzy_biometric_password_v2_chat';
+  group('turning biometrics off', () {
+    setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.android);
 
+    test('deletes the wrap, the flag and the secret', () async {
+      build({});
+      await repository.enable(BiometricScope.chat, copy);
+
+      await repository.disable(BiometricScope.chat);
+
+      expect(await secure(wrapKey), isNull);
+      expect(await secure(flag), isNull);
+      expect(biometricStorage.files[secretName]!.calls, ['write', 'delete']);
+      expect(
+        await repository.readSecret(BiometricScope.chat),
+        isA<BiometricCopyGone>(),
+      );
+    });
+
+    test(
+        'a secret that cannot be deleted is no usable copy: the wrap is gone '
+        'first', () async {
+      build({}, failDelete: true);
+      await repository.enable(BiometricScope.chat, copy);
+      final file = biometricStorage.files[secretName]!;
+
+      await repository.disable(BiometricScope.chat);
+
+      // The secret is still behind the biometric prompt…
+      expect(file.value, copy.secret);
+      // …but nothing it could open is left, and nothing asks for it.
+      expect(await secure(wrapKey), isNull);
+      expect(await secure(flag), isNull);
+      file.calls.clear();
+      expect(
+        await repository.readSecret(BiometricScope.chat),
+        isA<BiometricCopyGone>(),
+      );
+      expect(file.calls, isEmpty);
+    });
+
+    test('each scope has its own wrap', () async {
+      build({});
+      await repository.enable(BiometricScope.chat, copy);
+      await repository.enable(BiometricScope.vault, copy);
+
+      await repository.disable(BiometricScope.vault);
+
+      expect(await secure('quick_unlock_wrap_vault'), isNull);
+      expect(await secure(wrapKey), isNotNull);
+      expect(await repository.isEnabled(BiometricScope.chat), isTrue);
+    });
+  });
+
+  group('turning biometrics on fails plainly', () {
     Future<BiometricEnableResult> enableWith(
       Exception error,
       TargetPlatform platform,
     ) async {
       debugDefaultTargetPlatformOverride = platform;
       build({});
-      final name = platform == TargetPlatform.android ? v2Name : legacyName;
-      biometricStorage.files[name] = _FakeStorageFile(name)..writeError = error;
-      return repository.enable(BiometricScope.chat, 'pw');
+      biometricStorage.files[secretName] = _FakeStorageFile(secretName)
+        ..writeError = error;
+      return repository.enable(BiometricScope.chat, copy);
     }
 
     test('a cancelled prompt is "cancelled" and enables nothing', () async {
@@ -298,6 +414,7 @@ void main() {
         BiometricEnableResult.cancelled,
       );
       expect(await secure(flag), isNull);
+      expect(await secure(wrapKey), isNull, reason: 'no wrap is left behind');
     });
 
     test('Android cannot make a strong-biometric key: "not strong enough"',
@@ -314,6 +431,7 @@ void main() {
         BiometricEnableResult.notStrongEnough,
       );
       expect(await secure(flag), isNull);
+      expect(await secure(wrapKey), isNull);
     });
 
     test('a prompt error other than cancel is "failed"', () async {
@@ -324,6 +442,7 @@ void main() {
         ),
         BiometricEnableResult.failed,
       );
+      expect(await secure(wrapKey), isNull);
     });
 
     test('the same storage error on iOS is "failed"', () async {
@@ -334,6 +453,21 @@ void main() {
         ),
         BiometricEnableResult.failed,
       );
+    });
+
+    test('turning it on again replaces the copy and stays on', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      build({});
+      await repository.enable(BiometricScope.chat, copy);
+      final second = CryptoCoreQuickUnlock(
+        secret: 'ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ',
+        wrap: Uint8List.fromList([9, 9, 9]),
+      );
+      await repository.enable(BiometricScope.chat, second);
+
+      final read = await repository.readSecret(BiometricScope.chat);
+      expect((read as BiometricSecret).secret, second.secret);
+      expect(read.wrap, second.wrap);
     });
   });
 
