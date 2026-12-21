@@ -5,8 +5,11 @@ import 'package:fuzzzy_ink/lib.dart';
 import 'package:fuzzzy_ink/rust_bridge/api/core.dart' as rust_core;
 import 'package:fuzzzy_ink/rust_bridge/api/files.dart' as rust_files;
 import 'package:fuzzzy_ink/rust_bridge/api/formats.dart' as rust_formats;
+import 'package:fuzzzy_ink/rust_bridge/api/pairing.dart' as rust_pairing;
 import 'package:fuzzzy_ink/rust_bridge/api/passwords.dart' as rust_passwords;
+import 'package:fuzzzy_ink/rust_bridge/api/pending.dart' as rust_pending;
 import 'package:fuzzzy_ink/rust_bridge/api/pq.dart' as rust_pq;
+import 'package:fuzzzy_ink/rust_bridge/api/quick_unlock.dart' as rust_quick;
 import 'package:fuzzzy_ink/rust_bridge/api/safety.dart' as rust_safety;
 import 'package:fuzzzy_ink/rust_bridge/api/vault.dart' as rust_vault;
 import 'package:fuzzzy_ink/rust_bridge/error.dart';
@@ -122,6 +125,36 @@ class CryptoCoreService {
       );
       await _closeNow();
       _core = core;
+    });
+  }
+
+  /// Opens the store from a quick-unlock copy: the [wrap] the app keeps and
+  /// the [secret] the device released after its fingerprint or face check.
+  /// One Argon2id run, queued; the handle is swapped as in [openStore]. A
+  /// copy that does not open is `wrongPassword` (also `corrupt` /
+  /// `unsupportedFormat` for a broken wrap): the copy is unusable, never a
+  /// wrong password of the person's.
+  Future<CryptoCoreResponse<void>> openStoreWithQuickUnlock({
+    required Uint8List wrap,
+    required String secret,
+  }) {
+    return _serialized(() async {
+      final core = await rust_quick.openStoreWithQuickUnlock(
+        storeDir: _storeDirectoryPath,
+        wrap: wrap,
+        secret: secret,
+      );
+      await _closeNow();
+      _core = core;
+    });
+  }
+
+  /// Makes a quick-unlock copy of the open store's key under a new random
+  /// secret (one Argon2id run, queued). A closed store is `storeLocked`.
+  Future<CryptoCoreResponse<CryptoCoreQuickUnlock>> createQuickUnlock() {
+    return _serializedWithCore((core) async {
+      final copy = await core.createQuickUnlock();
+      return CryptoCoreQuickUnlock(secret: copy.secret, wrap: copy.wrap);
     });
   }
 
@@ -305,6 +338,9 @@ class CryptoCoreService {
       },
       chatId: chatId != null && _chatIdShape.hasMatch(chatId) ? chatId : null,
       isTextFile: peek.isTextFile,
+      // `replay` or `tooOld` read from the clear header when no chat could
+      // place the blob: unauthenticated, so only "not damaged" is taken.
+      isUnplaced: peek.unplaced != null,
     );
   }
 
@@ -366,6 +402,20 @@ class CryptoCoreService {
     );
   }
 
+  /// [completeHandshake] that also keeps the reply in the chat's state, in
+  /// the same core write, until [acknowledge]: an app killed before it
+  /// marked the chat connected finishes that at the next unlock
+  /// (`PROTOCOL.md` §10.3a). The answer is the receipt.
+  Future<CryptoCoreResponse<String>> completeHandshakeKept({
+    required String chatId,
+    required String acceptance,
+  }) {
+    return _withCore(
+      (core) =>
+          core.completeHandshakeKept(chatId: chatId, acceptance: acceptance),
+    );
+  }
+
   /// Read-only: success when [acceptance] really answers the invitation the
   /// chat [chatId] made (signed for this chat, built on its one-time key).
   /// Asked before the "someone else answered" warning; any failure means
@@ -406,6 +456,108 @@ class CryptoCoreService {
     return _withCore((core) => core.decryptText(chatId: chatId, blob: blob));
   }
 
+  /// [encryptText] that also keeps the result until the app has saved it:
+  /// in the same core write that spends the counter and the keys, the text
+  /// is sealed for its history row and kept with the blob
+  /// (`PROTOCOL.md` §10.3a). The app writes the row from the answer, then
+  /// calls [acknowledge]. A chat with too many unsaved results is `io`,
+  /// with nothing spent.
+  Future<CryptoCoreResponse<CryptoCoreSentText>> encryptTextKept({
+    required String chatId,
+    required String text,
+  }) {
+    return _withCore((core) async {
+      final sent = await core.encryptTextKept(chatId: chatId, text: text);
+      return CryptoCoreSentText(
+        blob: sent.blob,
+        encryptedMessage: _blobTextOf(sent.row),
+        seal: sent.seal,
+        receipt: sent.receipt,
+      );
+    });
+  }
+
+  /// [decryptText] that also keeps the result until the app has saved it:
+  /// the text comes back with its history seal, made in the same core write
+  /// that spent the message's key, so no kill, lock or database error after
+  /// it can lose the message. Failures are those of [decryptText], plus
+  /// `io` for a chat with too many unsaved results (nothing spent).
+  Future<CryptoCoreResponse<CryptoCoreOpenedText>> decryptTextKept({
+    required String chatId,
+    required String blob,
+  }) {
+    return _withCore((core) async {
+      final opened = await core.decryptTextKept(chatId: chatId, blob: blob);
+      return CryptoCoreOpenedText(
+        text: opened.text,
+        encryptedMessage: _blobTextOf(opened.row),
+        seal: opened.seal,
+        receipt: opened.receipt,
+      );
+    });
+  }
+
+  /// A history row without its direction byte: the blob text.
+  static String _blobTextOf(Uint8List row) =>
+      String.fromCharCodes(row.sublist(1));
+
+  /// The results the core still keeps for [chatId], oldest first; nothing is
+  /// written. A chat the store does not know is `unknownChat`.
+  Future<CryptoCoreResponse<List<CryptoCorePendingItem>>> pendingItems(
+    String chatId,
+  ) {
+    return _withCore((core) async {
+      final items = await core.pendingItems(chatId: chatId);
+      return [
+        for (final item in items)
+          CryptoCorePendingItem(
+            receipt: item.receipt,
+            kind: switch (item.kind) {
+              rust_pending.PendingKind.receivedText =>
+                CryptoCorePendingKind.receivedText,
+              rust_pending.PendingKind.sentText =>
+                CryptoCorePendingKind.sentText,
+              rust_pending.PendingKind.receivedFile =>
+                CryptoCorePendingKind.receivedFile,
+              rust_pending.PendingKind.paired => CryptoCorePendingKind.paired,
+            },
+            row: item.row,
+            seal: item.seal,
+            name: item.name,
+          ),
+      ];
+    });
+  }
+
+  /// The app has saved the result of [receipt]: the core drops its copy. A
+  /// receipt already acknowledged and a deleted chat are success, so this
+  /// may be called any number of times.
+  Future<CryptoCoreResponse<void>> acknowledge({
+    required String chatId,
+    required String receipt,
+  }) {
+    return _withCore(
+      (core) => core.acknowledge(chatId: chatId, receipt: receipt),
+    );
+  }
+
+  /// Every chat the store holds a state file for, with its handshake status
+  /// and its number of unsaved results. A state that does not open is left
+  /// out.
+  Future<CryptoCoreResponse<List<CryptoCoreStoredChat>>> storedChats() {
+    return _withCore((core) async {
+      final chats = await core.storedChats();
+      return [
+        for (final chat in chats)
+          CryptoCoreStoredChat(
+            chatId: chat.chatId,
+            isConnected: chat.status == rust_pairing.ChatStatus.connected,
+            pending: chat.pending,
+          ),
+      ];
+    });
+  }
+
   /// Fuzzes the file at [inputPath] for [chatId] into the chat-mode container
   /// at [outputPath]. The file key rides in one Olm message — one ratchet
   /// step, taken under the core lock and persisted before this returns — and
@@ -435,37 +587,55 @@ class CryptoCoreService {
   /// file is never replaced (`UserFileNames.uniqueOutputPath`). The
   /// container's key message is consumed here (a second attempt is `replay`;
   /// `wrongChat`, `tooOld`, and `corrupt` for a truncated or tampered header
-  /// leave nothing consumed), so a run failure after a success here is
-  /// terminal for that container — the sender has to send it again. Never
-  /// call this on a file that is still being written.
+  /// leave nothing consumed). Never call this on a file that is still being
+  /// written.
   ///
-  /// The answer carries [CryptoCoreReceivedFile.keptKey]: the file key sealed
-  /// under the chat's history key (`PROTOCOL.md` §9.6), with which
-  /// [openKeptFileForChat] opens the same container again — the app keeps
-  /// the container, never the plaintext.
+  /// In the same core write that spends the key, the file key is sealed
+  /// under the chat's history key and kept with [keptTag] — the app's stored
+  /// path of the container — until [acknowledge] (`PROTOCOL.md` §9.6,
+  /// §10.3a). The answer carries that seal
+  /// ([CryptoCoreReceivedFile.keptKey]), with which [openKeptFileForChat]
+  /// opens the same container again, and the receipt. Once the key is
+  /// spent this always succeeds: when the first run cannot start, the
+  /// answer has no handler and the container is kept for history.
   Future<CryptoCoreResponse<CryptoCoreReceivedFile>> decryptFileForChat({
     required String chatId,
     required String inputPath,
     required String outputDirectoryPath,
+    required String keptTag,
   }) {
     return _withCore((core) async {
-      final ticket =
-          await core.prepareFileReceive(chatId: chatId, input: inputPath);
-      // Before the run: a running job holds the ticket's write lock, and the
-      // run consumes the key.
-      final keptKey =
-          await core.keepReceivedFile(chatId: chatId, ticket: ticket);
-      final outputPath = await UserFileNames.uniqueOutputPath(
-        path.join(outputDirectoryPath, await ticket.originalName()),
+      final ticket = await core.prepareFileReceiveKept(
+        chatId: chatId,
+        input: inputPath,
+        tag: keptTag,
       );
-      final handler = await _startFileJob(
-        (job) =>
-            rust_files.runFileJob(ticket: ticket, output: outputPath, job: job),
-      );
+      final keptKey = await ticket.keptKey();
+      final receipt = await ticket.receipt();
+      if (keptKey == null || receipt == null) {
+        return Future<CryptoCoreReceivedFile>.error(CoreError.internal);
+      }
+      final originalName = await ticket.originalName();
+      String? outputPath;
+      FileProcessingHandler? handler;
+      try {
+        final output = await UserFileNames.uniqueOutputPath(
+          path.join(outputDirectoryPath, originalName),
+        );
+        handler = await _startFileJob(
+          (job) =>
+              rust_files.runFileJob(ticket: ticket, output: output, job: job),
+        );
+        outputPath = output;
+      } catch (error) {
+        logger.w('The first opening of a received file did not start: $error');
+      }
       return CryptoCoreReceivedFile(
         outputPath: outputPath,
         handler: handler,
         keptKey: keptKey,
+        receipt: receipt,
+        originalName: originalName,
       );
     });
   }
@@ -835,6 +1005,29 @@ class CryptoCoreService {
     return _serialized(
       () => rust_vault.vaultUnlock(password: password, wrapped: wrapped),
     );
+  }
+
+  /// Unlocks a vault from its quick-unlock copy ([openStoreWithQuickUnlock]
+  /// for a vault key); failures mean the copy is unusable.
+  Future<CryptoCoreResponse<VaultKey>> vaultUnlockWithQuickUnlock({
+    required Uint8List wrap,
+    required String secret,
+  }) {
+    return _serialized(
+      () => rust_quick.vaultUnlockWithQuickUnlock(wrap: wrap, secret: secret),
+    );
+  }
+
+  /// Makes a quick-unlock copy of the unlocked vault [key] under a new
+  /// random secret (one Argon2id run, queued). A closed key is
+  /// `storeLocked`.
+  Future<CryptoCoreResponse<CryptoCoreQuickUnlock>> vaultCreateQuickUnlock(
+    VaultKey key,
+  ) {
+    return _serialized(() async {
+      final copy = await key.createQuickUnlock();
+      return CryptoCoreQuickUnlock(secret: copy.secret, wrap: copy.wrap);
+    });
   }
 
   /// Unwraps a vault key wrapped under the master key with the master

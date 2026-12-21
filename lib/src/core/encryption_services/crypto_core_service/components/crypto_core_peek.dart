@@ -37,10 +37,17 @@ class CryptoCorePeek {
     required this.kind,
     this.chatId,
     this.isTextFile = false,
+    this.isUnplaced = false,
   });
 
   final CryptoCorePeekKind kind;
   final String? chatId;
+
+  /// A well-formed protected message or chat file that no chat here can
+  /// place: too old, already opened here, or not for this phone. Never
+  /// authenticated (a stranger's blob can read this way), so it only
+  /// chooses neutral wording over "damaged".
+  final bool isUnplaced;
 
   /// A file that holds locked text (a `.fuzz` file made by "Send as a
   /// file"): it opens like a paste of its text.
@@ -51,12 +58,13 @@ class CryptoCorePeek {
       other is CryptoCorePeek &&
       other.kind == kind &&
       other.chatId == chatId &&
-      other.isTextFile == isTextFile;
+      other.isTextFile == isTextFile &&
+      other.isUnplaced == isUnplaced;
 
   @override
-  int get hashCode => Object.hash(kind, chatId, isTextFile);
+  int get hashCode => Object.hash(kind, chatId, isTextFile, isUnplaced);
 
   @override
-  String toString() =>
-      'CryptoCorePeek($kind, chatId: $chatId, isTextFile: $isTextFile)';
+  String toString() => 'CryptoCorePeek($kind, chatId: $chatId, '
+      'isTextFile: $isTextFile, isUnplaced: $isUnplaced)';
 }

@@ -172,6 +172,7 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
           chatId: fileData.chatId,
           inputPath: keptContainerPath,
           outputDirectoryPath: await userFileStore.newHandoffFolder(),
+          keptTag: userFileStore.storedPathOf(keptContainerPath),
         );
         if (res is CryptoCoreFailure<CryptoCoreReceivedFile>) {
           await _deleteKeptContainer(keptContainerPath);
@@ -180,7 +181,7 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
         }
         final received =
             (res as CryptoCoreSuccess<CryptoCoreReceivedFile>).data;
-        handler = received.handler;
+        handler = received.handler!;
         job = (
           keptPath: keptContainerPath,
           plainPath: received.outputPath,
