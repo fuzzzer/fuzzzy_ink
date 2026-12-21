@@ -132,6 +132,9 @@ abstract class FuzzyCryptoCoreLibApiImplPlatform
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  CoreError dco_decode_box_autoadd_core_error(dynamic raw);
+
+  @protected
   ChatStatus dco_decode_chat_status(dynamic raw);
 
   @protected
@@ -166,6 +169,9 @@ abstract class FuzzyCryptoCoreLibApiImplPlatform
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  CoreError? dco_decode_opt_box_autoadd_core_error(dynamic raw);
 
   @protected
   Peek dco_decode_peek(dynamic raw);
@@ -304,6 +310,9 @@ abstract class FuzzyCryptoCoreLibApiImplPlatform
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
+  CoreError sse_decode_box_autoadd_core_error(SseDeserializer deserializer);
+
+  @protected
   ChatStatus sse_decode_chat_status(SseDeserializer deserializer);
 
   @protected
@@ -338,6 +347,10 @@ abstract class FuzzyCryptoCoreLibApiImplPlatform
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  CoreError? sse_decode_opt_box_autoadd_core_error(
+      SseDeserializer deserializer);
 
   @protected
   Peek sse_decode_peek(SseDeserializer deserializer);
@@ -478,6 +491,10 @@ abstract class FuzzyCryptoCoreLibApiImplPlatform
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_core_error(
+      CoreError self, SseSerializer serializer);
+
+  @protected
   void sse_encode_chat_status(ChatStatus self, SseSerializer serializer);
 
   @protected
@@ -515,6 +532,10 @@ abstract class FuzzyCryptoCoreLibApiImplPlatform
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_core_error(
+      CoreError? self, SseSerializer serializer);
 
   @protected
   void sse_encode_peek(Peek self, SseSerializer serializer);

@@ -306,32 +306,65 @@ pub(crate) fn is_for_chat(state: &ChatState, olm_type: OlmType, olm_body: &[u8])
     }
 }
 
-/// Whether a protected message (or `0x0A` header) was sent in `state`'s chat
-/// (PQ_LAYER.md §9.6): checks 2 to 6 of §9.2 on copies — the chain (or the
-/// epoch an own offer would create), the outer window, the outer AEAD. Nothing
-/// is written and no Olm step runs; an already opened message (its key is
-/// gone) is not attributed.
-pub(crate) fn is_for_chat_protected(
+/// Where a protected message (or `0x0A` header) stands for one chat during a
+/// peek (PQ_LAYER.md §9.6).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Placement {
+    /// Its outer layer opens here: it is this chat's and unopened.
+    Opens,
+    /// This exact blob was accepted here before (its fingerprint): this
+    /// chat's, already opened. Authenticated by the earlier acceptance.
+    AlreadyOpened,
+    /// Not placed here; the clear header alone says `TooOld` or `Replay`
+    /// for this chat. Nothing is authenticated: any well-formed protected
+    /// blob, another chat's included, can read so.
+    Refused(CoreError),
+    /// Not this chat's (the AEAD failed, or nothing to try it with).
+    NotHere,
+}
+
+/// Where a protected message (or `0x0A` header) stands in `state`'s chat
+/// (PQ_LAYER.md §9.6): its fingerprint among the blobs accepted here, then
+/// checks 2 to 6 of §9.2 on copies — the chain (or the epoch an own offer
+/// would create), the outer window, the outer AEAD. Nothing is written and
+/// no Olm step runs.
+pub(crate) fn placement_protected(
     state: &ChatState,
     slot: &PqSlot,
     aad: &[u8],
     sealed: &[u8],
-) -> bool {
+) -> Placement {
     let Ok(Some(_)) = state.session() else {
-        return false;
+        return Placement::NotHere;
     };
-    let Ok(Ok(mut pq)) = state.pq().map(PqState::try_clone_zeroizing) else {
-        return false;
+    let Ok(stored) = state.pq() else {
+        return Placement::NotHere;
     };
-    let Ok((mut chain, _)) = locate_chain(state, &mut pq, slot) else {
-        return false;
+    if stored.was_opened(&pq::opened_fingerprint(aad, sealed)) {
+        return Placement::AlreadyOpened;
+    }
+    let Ok(mut pq) = stored.try_clone_zeroizing() else {
+        return Placement::NotHere;
     };
-    let Ok(mk) = pq::recv_slot(chain.get(&mut pq), slot.n) else {
-        return false;
+    let refused = |error: CoreError| match error {
+        CoreError::TooOld | CoreError::Replay => Placement::Refused(error),
+        _ => Placement::NotHere,
     };
-    pq::open_outer(&mk, &slot.nonce, aad, sealed)
-        .map(|mut plaintext| plaintext.zeroize())
-        .is_ok()
+    let (mut chain, _) = match locate_chain(state, &mut pq, slot) {
+        Ok(found) => found,
+        Err(error) => return refused(error),
+    };
+    let mk = match pq::recv_slot(chain.get(&mut pq), slot.n) {
+        Ok(mk) => mk,
+        Err(error) => return refused(error),
+    };
+    match pq::open_outer(&mk, &slot.nonce, aad, sealed) {
+        Ok(mut plaintext) => {
+            plaintext.zeroize();
+            Placement::Opens
+        }
+        Err(_) => Placement::NotHere,
+    }
 }
 
 /// Test-only: an attacker who holds a copy of this device's state and follows
@@ -671,6 +704,7 @@ pub(crate) fn decrypt_protected<T>(
     }
     pq.peer_since = Some(inner_slot.since);
     pq.peer_capable = true;
+    pq.remember_opened(pq::opened_fingerprint(aad, sealed));
     if pq
         .answer
         .as_ref()

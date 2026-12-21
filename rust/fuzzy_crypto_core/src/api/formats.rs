@@ -12,7 +12,7 @@ use crate::formats::{
     Message, OlmType, PasswordSealed, PqSlot, ProtectedMessage, ENVELOPE_LEN, MAGIC,
     PQ_INVITATION_TYPE, PROTECTED_FILE_TYPE, TEXT_PREFIX,
 };
-use crate::messages;
+use crate::messages::{self, Placement};
 use crate::store::validate_chat_id;
 
 /// What a pasted `Fuzz/` string is, judged by its outer envelope alone.
@@ -145,10 +145,25 @@ pub enum PeekKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Peek {
     pub kind: PeekKind,
+    /// The chat a message or chat file routes to. For a protected one
+    /// (`0x07`, `0x0A`) also the chat that already opened exactly these
+    /// bytes: the receive there then answers `Replay` (or `TooOld`) — the
+    /// "already opened" case (PQ_LAYER.md §9.6).
     pub chat_id: Option<String>,
     /// For a file: it holds sealed **text** (a `Fuzz/` blob saved as a
     /// `.fuzz` file), which opens like a paste of that text.
     pub is_text_file: bool,
+    /// A well-formed protected message or chat file that no given chat can
+    /// place (`chat_id` none): `Replay` when, for some chat, its clear header
+    /// names an index already used, else `TooOld` when it names one too old
+    /// (an epoch dropped, or behind the window), else none (no chat's keys
+    /// could have made it: damaged, or someone else's). Read from the clear
+    /// header only, never authenticated: any protected blob, another chat's
+    /// included, can read so, and the wording must not say the blob is
+    /// genuine or whose it is (§9.2) — "too old or already opened, or not for
+    /// this phone", never "damaged" for these. Always none for every other
+    /// kind.
+    pub unplaced: Option<CoreError>,
 }
 
 impl Peek {
@@ -157,6 +172,17 @@ impl Peek {
             kind,
             chat_id: None,
             is_text_file: false,
+            unplaced: None,
+        }
+    }
+
+    /// A protected message or chat file, routed or not (§9.6).
+    fn protected(kind: PeekKind, (chat_id, unplaced): (Option<String>, Option<CoreError>)) -> Self {
+        Self {
+            kind,
+            chat_id,
+            is_text_file: false,
+            unplaced,
         }
     }
 }
@@ -218,6 +244,7 @@ impl CryptoCore {
                     kind: PeekKind::Invitation,
                     chat_id: pairing_chat_id(invitation.chat_id),
                     is_text_file: false,
+                    unplaced: None,
                 },
                 Err(_) => Peek::of(PeekKind::Damaged),
             },
@@ -226,6 +253,7 @@ impl CryptoCore {
                     kind: PeekKind::Acceptance,
                     chat_id: pairing_chat_id(acceptance.chat_id),
                     is_text_file: false,
+                    unplaced: None,
                 },
                 Err(_) => Peek::of(PeekKind::Damaged),
             },
@@ -238,20 +266,15 @@ impl CryptoCore {
                     kind: PeekKind::Message,
                     chat_id: self.chat_of(message.olm_type, &message.olm_body, &chat_ids)?,
                     is_text_file: false,
+                    unplaced: None,
                 },
                 Err(_) => Peek::of(PeekKind::Damaged),
             },
             BlobKind::ProtectedMessage => match ProtectedMessage::decode(&blob) {
-                Ok((message, aad)) => Peek {
-                    kind: PeekKind::Message,
-                    chat_id: self.chat_of_protected(
-                        &message.slot,
-                        &aad,
-                        &message.sealed,
-                        &chat_ids,
-                    )?,
-                    is_text_file: false,
-                },
+                Ok((message, aad)) => Peek::protected(
+                    PeekKind::Message,
+                    self.chat_of_protected(&message.slot, &aad, &message.sealed, &chat_ids)?,
+                ),
                 Err(_) => Peek::of(PeekKind::Damaged),
             },
             // Containers are files, never text (§2); the storage kinds were
@@ -293,6 +316,7 @@ impl CryptoCore {
                     kind: PeekKind::ChatFile,
                     chat_id: self.chat_of(olm_type, &olm_body, &chat_ids)?,
                     is_text_file: false,
+                    unplaced: None,
                 },
                 FileKeyMode::Protected {
                     ref slot,
@@ -300,11 +324,10 @@ impl CryptoCore {
                 } => {
                     let aad =
                         FileHeader::protected_aad(header.chunk_size, &header.nonce_prefix, slot)?;
-                    Peek {
-                        kind: PeekKind::ChatFile,
-                        chat_id: self.chat_of_protected(slot, &aad, sealed, &chat_ids)?,
-                        is_text_file: false,
-                    }
+                    Peek::protected(
+                        PeekKind::ChatFile,
+                        self.chat_of_protected(slot, &aad, sealed, &chat_ids)?,
+                    )
                 }
             });
         }
@@ -343,26 +366,45 @@ impl CryptoCore {
     }
 
     /// The first of `chat_ids` in which this protected message's outer layer
-    /// opens, read-only (PQ_LAYER.md §9.6).
+    /// opens, or else the first that already accepted exactly these bytes,
+    /// read-only (PQ_LAYER.md §9.6). With no chat: the strongest refusal the
+    /// clear header gave for any of them (`Replay` over `TooOld`), see
+    /// [`Peek::unplaced`].
     fn chat_of_protected(
         &mut self,
         slot: &PqSlot,
         aad: &[u8],
         sealed: &[u8],
         chat_ids: &[String],
-    ) -> Result<Option<String>, CoreError> {
+    ) -> Result<(Option<String>, Option<CoreError>), CoreError> {
         let store = self.opened_mut()?;
+        let mut opened_in = None;
+        let mut unplaced = None;
         for chat_id in chat_ids {
             if validate_chat_id(chat_id).is_err() {
                 continue;
             }
-            if let Ok(true) = store.with_state(chat_id, |state| {
-                messages::is_for_chat_protected(state, slot, aad, sealed)
-            }) {
-                return Ok(Some(chat_id.clone()));
+            let Ok(placement) = store.with_state(chat_id, |state| {
+                messages::placement_protected(state, slot, aad, sealed)
+            }) else {
+                continue;
+            };
+            match placement {
+                Placement::Opens => return Ok((Some(chat_id.clone()), None)),
+                Placement::AlreadyOpened => {
+                    opened_in.get_or_insert_with(|| chat_id.clone());
+                }
+                Placement::Refused(CoreError::Replay) => unplaced = Some(CoreError::Replay),
+                Placement::Refused(error) => {
+                    unplaced.get_or_insert(error);
+                }
+                Placement::NotHere => {}
             }
         }
-        Ok(None)
+        Ok(match opened_in {
+            Some(chat_id) => (Some(chat_id), None),
+            None => (None, unplaced),
+        })
     }
 }
 
@@ -596,6 +638,7 @@ mod peek_tests {
             kind,
             chat_id: chat_id.map(str::to_string),
             is_text_file: false,
+            unplaced: None,
         }
     }
 
@@ -646,12 +689,13 @@ mod peek_tests {
         assert_eq!(a.core.decrypt_text(CHAT_Y.into(), from_c).unwrap(), "c1");
 
         // Already opened: a protected message's outer key is gone and its
-        // header names no chat, so the core cannot attribute it (PQ_LAYER.md
-        // §9.6); the app finds the text in its own rows to say "Already
-        // opened". (A classical message still routes: `messages::is_for_chat`.)
+        // header names no chat, but the chat that accepted exactly these
+        // bytes remembers their fingerprint (PQ_LAYER.md §9.6), so it still
+        // routes there and the receive answers `Replay`. (A classical message
+        // routes through `messages::is_for_chat`.)
         assert_eq!(
             a.peek(&from_b, &[CHAT_Y, CHAT_X]),
-            routed(PeekKind::Message, None)
+            routed(PeekKind::Message, Some(CHAT_X))
         );
         assert_eq!(
             a.core.decrypt_text(CHAT_X.into(), from_b),
@@ -878,6 +922,7 @@ mod peek_tests {
                 kind: PeekKind::Message,
                 chat_id: Some(CHAT_X.into()),
                 is_text_file: true,
+                unplaced: None,
             }
         );
         let invitation = Device::new().core.create_invitation(CHAT_Y.into()).unwrap();
@@ -888,6 +933,7 @@ mod peek_tests {
                 kind: PeekKind::Invitation,
                 chat_id: Some(CHAT_Y.into()),
                 is_text_file: true,
+                unplaced: None,
             }
         );
         let note = a.write("note.txt", b"just a note");

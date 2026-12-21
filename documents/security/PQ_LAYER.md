@@ -876,10 +876,30 @@ the file key under the history key, and reopening only needs the header bytes fo
 
 `peek_pasted` answers `Message` for `0x03` and `0x07`, `peek_file` answers `ChatFile` for `0x04` chat mode
 and `0x0A`. For a protected blob the chat is found by running checks 2 to 6 of §9.2 on copies for each chat
-id the app passes: a chat matches when the outer AEAD opens. Nothing is written and no Olm step runs. A
-protected message that was already opened cannot be attributed by the core (its key is gone and the outer
-header names no chat): the answer is `Message` with no chat, and the app looks the blob's text up in its own
-message rows, which keep the text of every opened blob (P§10.5), to say "Already opened".
+id the app passes: a chat matches when the outer AEAD opens. Nothing is written and no Olm step runs.
+
+**Already opened** (security analysis round 1). An opened protected blob's key is gone and its outer header
+names no chat, so checks 2 to 6 can no longer place it. Each chat therefore keeps `opened`, the fingerprints
+of the last 64 protected blobs it accepted:
+
+```
+fingerprint = SHA-256( "FUZZZYINK_PQ_OPENED_V1" ‖ 0x00 ‖ u32(len aad) ‖ aad ‖ sealed )[0..16]
+```
+
+(`aad` = the header through the slot, `sealed` = the sealed part with its tag), added in the commit of every
+accepted protected message or file header. Peek answers the first chat whose outer layer opens, or else the
+first chat that holds the blob's fingerprint: the receive there answers `Replay` (or `TooOld`), which the app
+shows as "already opened". Only bytes that passed every check are ever remembered, so a match is
+authenticated by that earlier acceptance; a changed header or tag does not match.
+
+**Unplaced** (security analysis round 1). When no chat is named, `Peek.unplaced` carries what the clear
+header alone said for the given chats: `Replay` if any chat has that index already used, else `TooOld` if
+any has it too old (an epoch dropped, behind the window, more than `PQ_MAX_SUBCHAIN_JUMP` sub-chains ahead),
+else none. This is never authenticated: any well-formed protected blob, another person's included, can read
+so (a fresh chat's small indexes are "used" in every chat that has read as many). The app therefore uses it
+only to choose neutral wording ("too old or already opened here, or not for this phone") instead of
+"damaged", and keeps "damaged" for `unplaced` none and for blobs that do not decode (§9.2: the texts must not
+promise that the blob was genuine). The app's own history-row lookup for texts stays as it was.
 
 ---
 
@@ -1063,6 +1083,8 @@ pub struct PqState {                       // ZeroizeOnDrop; neither Debug nor C
     pub verified_pq: bool,                 // the check was made on safety version 3 or 4
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answered: Option<PqAnswered>,      // { epoch, ek_hash: [u8; 32], rk_prev: Option<[u8; 32]>, th_prev: Option<Vec<u8>> } (§4.6)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub opened: Vec<[u8; 16]>,             // fingerprints of the last 64 accepted protected blobs (§9.6)
 }
 ```
 
@@ -1072,7 +1094,7 @@ implementation above 32; each length is checked on load (`Corrupt` if wrong). In
 `Corrupt` when broken: `epoch ≥ 1` exactly when `rk`, `th`, `bind`, `send`, `my_since` are present and
 `send.epoch == epoch`; `recv` strictly ascending, at most 5, every epoch `≤ epoch`; `offer.epoch == epoch + 1`;
 `answer.epoch == epoch`; `answered.epoch == epoch`, with `rk_prev` and a 64-byte `th_prev` present exactly when
-`answered.epoch ≥ 2`; `pairing_seed` only for an inviter without a session; `commit_ctx` only for an
+`answered.epoch ≥ 2`; at most 64 `opened`; `pairing_seed` only for an inviter without a session; `commit_ctx` only for an
 accepter of a chat born protected.
 
 `verified_pq` and the version the user compared (review finding M3). `mark_verified` takes the version that
@@ -1465,7 +1487,7 @@ fn decrypt_protected(state, slot, aad, sealed, expected_type, parse_body) -> T:
     state.session, recv_highest, recv_seen_bitmap, reveal outcome  as today
     if installing: install(pq, state.send_counter, installing, Some(chain))   // deletes the seed; since_epoch = 0
     else if slot.epoch == pq.epoch: pq.since_epoch += 1 (saturating)          // §8.1: current epoch only
-    pq.peer_since = h.pq_since;  pq.peer_capable = true
+    pq.peer_since = h.pq_since;  pq.peer_capable = true;  remember fingerprint(aad, sealed) in pq.opened (§9.6)
     if pq.answer is Some(a) and slot.epoch >= a.epoch: pq.answer = None
     if OFFER: apply_offer(pq, state, h.offer_epoch, h.offer_ek)               // may install (and prune)
     prune(pq)                                                                 // last
@@ -1519,8 +1541,10 @@ fn unwrap_file_key(state, header):
     0x04 chat mode -> decrypt_classical(..., FileKeyEnvelope, parse file-key body)
     0x0A           -> decrypt_protected(slot, aad = header[0..h], sealed, FileKeyEnvelope, parse file-key body)
 
-fn is_for_chat_protected(state, slot, aad, sealed) -> bool:          // read-only, copies only
-    steps of decrypt_protected up to and including the AEAD-open; true iff it opens
+fn placement_protected(state, slot, aad, sealed) -> Placement:      // read-only, copies only
+    fingerprint(aad, sealed) in pq.opened                -> AlreadyOpened
+    steps of decrypt_protected up to and including the AEAD-open:
+        opens -> Opens;  TooOld / Replay before it -> Refused(that);  anything else -> NotHere
 
 fn safety_number(state):
     peer key or UnknownChat

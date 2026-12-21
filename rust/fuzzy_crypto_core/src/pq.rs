@@ -321,6 +321,24 @@ pub(crate) fn open_outer(
     store::open(mk, nonce, aad, sealed)
 }
 
+/// `SHA-256("FUZZZYINK_PQ_OPENED_V1" ‖ 0x00 ‖ u32(len aad) ‖ aad ‖ sealed)`,
+/// first 16 bytes: names one exact protected blob (its header through the
+/// slot, and the sealed part with its tag). Only a blob that passed every
+/// check is remembered, so a match proves the pasted bytes are one this
+/// device already opened — a changed header or body does not match (§9.6).
+pub(crate) fn opened_fingerprint(aad: &[u8], sealed: &[u8]) -> [u8; 16] {
+    let mut hasher = Sha256::new();
+    hasher.update(b"FUZZZYINK_PQ_OPENED_V1");
+    hasher.update([0u8]);
+    hasher.update(u32::try_from(aad.len()).unwrap_or(u32::MAX).to_be_bytes());
+    hasher.update(aad);
+    hasher.update(sealed);
+    let digest: [u8; 32] = hasher.finalize().into();
+    let mut out = [0u8; 16];
+    out.copy_from_slice(&digest[..16]);
+    out
+}
+
 /// `SHA-256(kem_ct)`, the `answer_ct_hash` of the inner header.
 pub(crate) fn ct_hash(ct: &[u8]) -> [u8; 32] {
     Sha256::digest(ct).into()
@@ -441,6 +459,12 @@ pub struct PqState {
     /// See [`PqAnswered`]; absent from the file while `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answered: Option<PqAnswered>,
+    /// Fingerprints ([`opened_fingerprint`]) of the last [`PQ_WINDOW`]
+    /// protected messages and file headers this device accepted, oldest
+    /// first: what lets peek name the chat of one pasted again (§9.6).
+    /// Absent from the file while empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub opened: Vec<[u8; 16]>,
 }
 
 impl Default for PqState {
@@ -466,6 +490,7 @@ impl Default for PqState {
             answer: None,
             verified_pq: false,
             answered: None,
+            opened: Vec::new(),
         }
     }
 }
@@ -692,6 +717,7 @@ impl PqState {
                 rk_prev: answered.rk_prev,
                 th_prev: answered.th_prev.as_deref().map(exact),
             }),
+            opened: self.opened.clone(),
         })
     }
 
@@ -756,6 +782,9 @@ impl PqState {
             {
                 return bad;
             }
+        }
+        if self.opened.len() > PQ_WINDOW as usize {
+            return bad;
         }
         if self.pairing_seed.is_some() && (role != Role::Inviter || has_session) {
             return bad;
@@ -830,6 +859,22 @@ impl PqState {
         while self.recv.len() > PQ_MAX_RECV_EPOCHS {
             self.recv.remove(0);
         }
+    }
+
+    /// Remembers an accepted protected blob (§9.6), dropping the oldest
+    /// beyond [`PQ_WINDOW`].
+    pub(crate) fn remember_opened(&mut self, fingerprint: [u8; 16]) {
+        if self.opened.len() >= PQ_WINDOW as usize {
+            self.opened.remove(0);
+        }
+        self.opened.push(fingerprint);
+    }
+
+    /// Whether this device accepted exactly this blob (§9.6).
+    pub(crate) fn was_opened(&self, fingerprint: &[u8; 16]) -> bool {
+        self.opened
+            .iter()
+            .any(|seen| bool::from(seen.ct_eq(fingerprint)))
     }
 
     /// The receiving chain of `epoch`, if kept.

@@ -157,3 +157,115 @@ fn old_types_still_peek_and_decode() {
         Err(CoreError::UnsupportedFormat)
     );
 }
+
+/// A protected file container made by `from` on `chat`, as a path.
+fn protected_file(from: &mut Device, chat: &str, name: &str) -> String {
+    let input = from.dir.join(name);
+    fs::write(&input, b"pixels").unwrap();
+    let mut ticket = from
+        .core
+        .prepare_file_send(chat.into(), input.to_string_lossy().into_owned())
+        .unwrap();
+    let container = from.dir.join(format!("{name}.fuzz"));
+    crate::api::files::run_ticket(
+        &mut ticket,
+        &container,
+        &std::sync::atomic::AtomicU8::new(crate::files::JOB_RUNNING),
+        &mut |_| {},
+    )
+    .unwrap();
+    container.to_string_lossy().into_owned()
+}
+
+/// Security analysis round 1: a protected message or file that was already
+/// opened, or is too old, read as "damaged" because peek named no chat.
+#[test]
+fn peek_names_the_chat_of_a_protected_blob_opened_before() {
+    let mut a = Device::new();
+    let mut b = Device::new();
+    let mut c = Device::new();
+    pair_devices(&mut a, &mut b, CHAT_X);
+    pair_devices(&mut a, &mut c, CHAT_Y);
+    let chats = vec![CHAT_Y.to_string(), CHAT_X.to_string()];
+    let from_b = b.send(CHAT_X, "opened once");
+    assert_eq!(a.recv(CHAT_X, &from_b).as_deref(), Ok("opened once"));
+    let peek = a.core.peek_pasted(from_b.clone(), chats.clone()).unwrap();
+    assert_eq!(
+        (peek.kind, peek.chat_id.as_deref(), peek.unplaced),
+        (PeekKind::Message, Some(CHAT_X), None)
+    );
+    assert_eq!(a.recv(CHAT_X, &from_b), Err(CoreError::Replay));
+    // Survives a lock and unlock (the fingerprint is in the state file).
+    a.reopen();
+    let peek = a.core.peek_pasted(from_b.clone(), chats.clone()).unwrap();
+    assert_eq!(peek.chat_id.as_deref(), Some(CHAT_X));
+
+    // A protected file received once, chosen again.
+    let path = protected_file(&mut b, CHAT_X, "photo.jpg");
+    a.core
+        .prepare_file_receive(CHAT_X.into(), path.clone())
+        .unwrap();
+    let peek = a.core.peek_file(path.clone(), chats.clone()).unwrap();
+    assert_eq!(
+        (peek.kind, peek.chat_id.as_deref(), peek.unplaced),
+        (PeekKind::ChatFile, Some(CHAT_X), None)
+    );
+    assert_eq!(
+        a.core.prepare_file_receive(CHAT_X.into(), path).map(|_| ()),
+        Err(CoreError::Replay)
+    );
+}
+
+#[test]
+fn peek_only_names_a_chat_for_the_exact_bytes_it_opened() {
+    let mut a = Device::new();
+    let mut b = Device::new();
+    pair_devices(&mut a, &mut b, CHAT_X);
+    let chats = vec![CHAT_X.to_string()];
+    let from_b = b.send(CHAT_X, "opened once");
+    a.recv(CHAT_X, &from_b).unwrap();
+    let mut blob = crate::formats::decode_text(&from_b).unwrap();
+    let last = blob.len() - 1;
+    blob[last] ^= 1; // the tag
+    let changed = crate::formats::encode_text(&blob);
+    let peek = a.core.peek_pasted(changed, chats.clone()).unwrap();
+    assert_eq!(peek.chat_id, None, "not attributed");
+    assert_eq!(
+        peek.unplaced,
+        Some(CoreError::Replay),
+        "the clear index is used"
+    );
+    // A blob of a chat nobody here has, at a fresh index, places nowhere.
+    let mut d = Device::new();
+    let mut e = Device::new();
+    pair_devices(&mut d, &mut e, CHAT_X);
+    let mut foreign = String::new();
+    for _ in 0..5 {
+        foreign = e.send(CHAT_X, "someone else's, at a fresh index");
+    }
+    let fresh = b.send(CHAT_X, "fresh, unread");
+    let peek = a.core.peek_pasted(foreign, chats.clone()).unwrap();
+    assert_eq!((peek.chat_id, peek.unplaced), (None, None));
+    let peek = a.core.peek_pasted(fresh, chats).unwrap();
+    assert_eq!(peek.chat_id.as_deref(), Some(CHAT_X));
+}
+
+#[test]
+fn peek_says_too_old_for_a_protected_message_behind_the_window() {
+    let mut a = Device::new();
+    let mut b = Device::new();
+    pair_devices(&mut a, &mut b, CHAT_X);
+    let chats = vec![CHAT_X.to_string()];
+    let old = b.send(CHAT_X, "never opened");
+    let mut newest = String::new();
+    for _ in 0..70 {
+        newest = b.send(CHAT_X, "newer");
+    }
+    a.recv(CHAT_X, &newest).unwrap();
+    let peek = a.core.peek_pasted(old.clone(), chats).unwrap();
+    assert_eq!(
+        (peek.kind, peek.chat_id, peek.unplaced),
+        (PeekKind::Message, None, Some(CoreError::TooOld))
+    );
+    assert_eq!(a.recv(CHAT_X, &old), Err(CoreError::TooOld));
+}

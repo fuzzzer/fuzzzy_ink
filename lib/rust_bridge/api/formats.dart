@@ -7,7 +7,7 @@ import '../error.dart';
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `chat_of_protected`, `chat_of`, `envelope_of`, `of`, `pairing_chat_id`, `read_up_to`
+// These functions are ignored because they are not marked as `pub`: `chat_of_protected`, `chat_of`, `envelope_of`, `of`, `pairing_chat_id`, `protected`, `read_up_to`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Envelope`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`
 
@@ -74,20 +74,39 @@ enum BlobType {
 /// The answer of a peek: the kind, and the chat it routes to when there is one.
 class Peek {
   final PeekKind kind;
+
+  /// The chat a message or chat file routes to. For a protected one
+  /// (`0x07`, `0x0A`) also the chat that already opened exactly these
+  /// bytes: the receive there then answers `Replay` (or `TooOld`) — the
+  /// "already opened" case (PQ_LAYER.md §9.6).
   final String? chatId;
 
   /// For a file: it holds sealed **text** (a `Fuzz/` blob saved as a
   /// `.fuzz` file), which opens like a paste of that text.
   final bool isTextFile;
 
+  /// A well-formed protected message or chat file that no given chat can
+  /// place (`chat_id` none): `Replay` when, for some chat, its clear header
+  /// names an index already used, else `TooOld` when it names one too old
+  /// (an epoch dropped, or behind the window), else none (no chat's keys
+  /// could have made it: damaged, or someone else's). Read from the clear
+  /// header only, never authenticated: any protected blob, another chat's
+  /// included, can read so, and the wording must not say the blob is
+  /// genuine or whose it is (§9.2) — "too old or already opened, or not for
+  /// this phone", never "damaged" for these. Always none for every other
+  /// kind.
+  final CoreError? unplaced;
+
   const Peek({
     required this.kind,
     this.chatId,
     required this.isTextFile,
+    this.unplaced,
   });
 
   @override
-  int get hashCode => kind.hashCode ^ chatId.hashCode ^ isTextFile.hashCode;
+  int get hashCode =>
+      kind.hashCode ^ chatId.hashCode ^ isTextFile.hashCode ^ unplaced.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -96,7 +115,8 @@ class Peek {
           runtimeType == other.runtimeType &&
           kind == other.kind &&
           chatId == other.chatId &&
-          isTextFile == other.isTextFile;
+          isTextFile == other.isTextFile &&
+          unplaced == other.unplaced;
 }
 
 /// What a pasted text or a chosen file is, as Open needs to know it before it

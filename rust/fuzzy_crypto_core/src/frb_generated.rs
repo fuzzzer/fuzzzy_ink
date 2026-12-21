@@ -3804,16 +3804,29 @@ impl SseDecode for Option<String> {
     }
 }
 
+impl SseDecode for Option<crate::error::CoreError> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::error::CoreError>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for crate::api::formats::Peek {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_kind = <crate::api::formats::PeekKind>::sse_decode(deserializer);
         let mut var_chatId = <Option<String>>::sse_decode(deserializer);
         let mut var_isTextFile = <bool>::sse_decode(deserializer);
+        let mut var_unplaced = <Option<crate::error::CoreError>>::sse_decode(deserializer);
         return crate::api::formats::Peek {
             kind: var_kind,
             chat_id: var_chatId,
             is_text_file: var_isTextFile,
+            unplaced: var_unplaced,
         };
     }
 }
@@ -4435,6 +4448,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::formats::Peek {
             self.kind.into_into_dart().into_dart(),
             self.chat_id.into_into_dart().into_dart(),
             self.is_text_file.into_into_dart().into_dart(),
+            self.unplaced.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -4922,12 +4936,23 @@ impl SseEncode for Option<String> {
     }
 }
 
+impl SseEncode for Option<crate::error::CoreError> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::error::CoreError>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for crate::api::formats::Peek {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <crate::api::formats::PeekKind>::sse_encode(self.kind, serializer);
         <Option<String>>::sse_encode(self.chat_id, serializer);
         <bool>::sse_encode(self.is_text_file, serializer);
+        <Option<crate::error::CoreError>>::sse_encode(self.unplaced, serializer);
     }
 }
 

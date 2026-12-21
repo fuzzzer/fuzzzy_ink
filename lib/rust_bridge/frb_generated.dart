@@ -2713,6 +2713,12 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
   }
 
   @protected
+  CoreError dco_decode_box_autoadd_core_error(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_core_error(raw);
+  }
+
+  @protected
   ChatStatus dco_decode_chat_status(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return ChatStatus.values[raw as int];
@@ -2812,15 +2818,22 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
   }
 
   @protected
+  CoreError? dco_decode_opt_box_autoadd_core_error(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_core_error(raw);
+  }
+
+  @protected
   Peek dco_decode_peek(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return Peek(
       kind: dco_decode_peek_kind(arr[0]),
       chatId: dco_decode_opt_String(arr[1]),
       isTextFile: dco_decode_bool(arr[2]),
+      unplaced: dco_decode_opt_box_autoadd_core_error(arr[3]),
     );
   }
 
@@ -3139,6 +3152,12 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
   }
 
   @protected
+  CoreError sse_decode_box_autoadd_core_error(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_core_error(deserializer));
+  }
+
+  @protected
   ChatStatus sse_decode_chat_status(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
@@ -3255,12 +3274,29 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
   }
 
   @protected
+  CoreError? sse_decode_opt_box_autoadd_core_error(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_core_error(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   Peek sse_decode_peek(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_kind = sse_decode_peek_kind(deserializer);
     var var_chatId = sse_decode_opt_String(deserializer);
     var var_isTextFile = sse_decode_bool(deserializer);
-    return Peek(kind: var_kind, chatId: var_chatId, isTextFile: var_isTextFile);
+    var var_unplaced = sse_decode_opt_box_autoadd_core_error(deserializer);
+    return Peek(
+        kind: var_kind,
+        chatId: var_chatId,
+        isTextFile: var_isTextFile,
+        unplaced: var_unplaced);
   }
 
   @protected
@@ -3570,6 +3606,13 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
   }
 
   @protected
+  void sse_encode_box_autoadd_core_error(
+      CoreError self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_core_error(self, serializer);
+  }
+
+  @protected
   void sse_encode_chat_status(ChatStatus self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
@@ -3667,11 +3710,23 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_core_error(
+      CoreError? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_core_error(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_peek(Peek self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_peek_kind(self.kind, serializer);
     sse_encode_opt_String(self.chatId, serializer);
     sse_encode_bool(self.isTextFile, serializer);
+    sse_encode_opt_box_autoadd_core_error(self.unplaced, serializer);
   }
 
   @protected
