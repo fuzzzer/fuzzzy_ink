@@ -43,6 +43,31 @@ All notable changes to Fuzzzy Ink are documented here. The format follows
   - The new invites and acceptances are longer, so they go as a link, a file or text, no longer as a QR code.
   - Going back to an older version of the app afterwards is not supported: chats this version has used will not
     open there until you install it again.
+- **Fixes from the first independent security review of this version:**
+  - On Android, a hiccup in the phone's secure key storage can no longer erase your chats and safe. The app used to
+    read such an error as "nothing set up yet" and start over; it now says it can't read the keys and offers Try
+    again. If the keys are really gone while your chats or safe are still there, it tells you so and erases only if
+    you choose to.
+  - New passwords (master password, safe password, password-locked texts, files and history files) need at least 12
+    characters; short passwords and repeated words no longer pass as "good". Your current passwords keep working;
+    the new rule applies the next time you change one.
+  - "Different numbers" on a checked person now marks them as not checked before showing what to do. The new-number
+    check after a chat turns on quantum protection is offered only once the other phone can show the new number,
+    and a chat whose protection could not be read is never shown as checked.
+  - People appear as checked only when the app could confirm it.
+  - A reply to a protected invite that is not protected is named as such ("someone may be in between") instead of
+    "damaged".
+  - Files in a person's history are marked "Not quantum-protected" like messages, and choosing a protected file
+    you already opened says "Already opened" instead of "damaged".
+  - The app locks when you leave it even if you left while it was still unlocking, and a safe that was still
+    opening when the app locked stays locked.
+  - The wait after wrong passwords is no longer ended by restarting the app after changing the phone's clock (time
+    with the app closed no longer counts towards the wait), and a wait that can't be read counts as a wait.
+  - Making a new recovery key no longer deletes the old one first: the old key works until you save or skip the
+    new one.
+  - Linux: the app's files are readable by your user account only.
+  - The Android release key is used only in a separate signing step, and the post-quantum known-answer tests also
+    run on 64-bit and 32-bit ARM.
 - **Crypto library security update.** The library that runs chats and pairing (vodozemac) moves from 0.10.0 to
   0.11.2, with the curve, JSON and hashing libraries under it, which closes six published security advisories,
   the most important about keys that were not fully wiped from memory. Messages look exactly as before: chats,
