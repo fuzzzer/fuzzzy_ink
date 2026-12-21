@@ -27,7 +27,9 @@ class AppLockThrottleLocalDataSource {
 
   final FlutterSecureStorage _secureStorage;
 
-  /// `<failed attempts>;<locked-until milliseconds since epoch, or empty>`.
+  /// `<failed attempts>;<locked-until milliseconds since epoch, or
+  /// empty>;<served milliseconds>` (the last part is absent in what older
+  /// builds wrote: nothing served).
   Future<AppLockThrottleData> read() async {
     final value = await _secureStorage.read(key: key);
     if (value == null) return AppLockThrottleData.none;
@@ -35,10 +37,14 @@ class AppLockThrottleLocalDataSource {
     final attempts = int.tryParse(parts.first);
     if (attempts == null || attempts < 0) return AppLockThrottleData.none;
     final untilMs = parts.length > 1 ? int.tryParse(parts[1]) : null;
+    final servedMs = parts.length > 2 ? int.tryParse(parts[2]) : null;
     return AppLockThrottleData(
       failedAttempts: attempts,
       lockedUntil:
           untilMs == null ? null : DateTime.fromMillisecondsSinceEpoch(untilMs),
+      served: Duration(
+        milliseconds: servedMs == null || servedMs < 0 ? 0 : servedMs,
+      ),
     );
   }
 
@@ -46,7 +52,8 @@ class AppLockThrottleLocalDataSource {
     final untilMs = data.lockedUntil?.millisecondsSinceEpoch;
     return _secureStorage.write(
       key: key,
-      value: '${data.failedAttempts};${untilMs ?? ''}',
+      value: '${data.failedAttempts};${untilMs ?? ''};'
+          '${data.served.inMilliseconds}',
     );
   }
 

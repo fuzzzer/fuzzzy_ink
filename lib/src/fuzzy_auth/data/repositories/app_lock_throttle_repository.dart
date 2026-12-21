@@ -1,16 +1,21 @@
 import 'package:fuzzzy_ink/src/src.dart';
 
-/// Never throws. When the secure storage cannot be read the app cannot be
-/// unlocked either (the wrapped store key lives there too), so a read failure
-/// answers "no wait" and a write failure is logged.
+/// Never throws, and never answers "no wait" when it cannot tell: a count
+/// that cannot be read is a wait ([AppLockThrottleData.unreadable]); a write
+/// failure is logged.
 ///
 /// The wait is kept on the wall clock (so it survives a restart) and, while
 /// the app runs, on a monotonic clock as well (security review 2026-10-26):
 /// moving the device clock forward does not end a wait in the running app;
 /// [read] answers whichever end is later. A clock moved back never makes a
-/// wait longer than its step ([AppLockThrottleData.remainingAt]). A restart
-/// after moving the clock forward still ends it: the stored end is all a new
-/// process has.
+/// wait longer than its step ([AppLockThrottleData.remainingAt]).
+///
+/// Across a restart the wall clock alone is not trusted either (security
+/// analysis round 1, 2026-12-21): the part of the wait a running app has
+/// measured is stored with it ([AppLockThrottleData.served], updated at
+/// every read), and a new process waits out the rest on its own monotonic
+/// clock. So a restart after moving the clock forward does not end a wait;
+/// the cost is that time with the app closed does not count either.
 class AppLockThrottleRepository {
   AppLockThrottleRepository({
     required AppLockThrottleLocalDataSource localDataSource,
@@ -31,19 +36,43 @@ class AppLockThrottleRepository {
       data = await _localDataSource.read();
     } catch (e) {
       logger.w('App-lock throttle could not be read: $e');
-      return AppLockThrottleData.none;
+      return AppLockThrottleData.unreadable(_now());
     }
-    final end = _monotonicEnd;
-    if (end == null || data.failedAttempts == 0) return data;
+    final wait = AppLockThrottleData.waitAfter(data.failedAttempts);
+    if (data.failedAttempts == 0 ||
+        data.lockedUntil == null ||
+        wait == Duration.zero) {
+      return data;
+    }
+    var end = _monotonicEnd;
+    if (end == null) {
+      // A new process: what no running app measured yet is waited out now.
+      final unserved = wait - data.served;
+      if (unserved <= Duration.zero) return data;
+      end = _monotonicEnd = _monotonic.elapsed + unserved;
+    }
     final left = end - _monotonic.elapsed;
     if (left <= Duration.zero) return data;
+    await _keepServed(data, wait - left);
     final monotonicUntil = _now().add(left);
     final until = data.lockedUntil;
     if (until != null && !until.isBefore(monotonicUntil)) return data;
     return AppLockThrottleData(
       failedAttempts: data.failedAttempts,
       lockedUntil: monotonicUntil,
+      served: data.served,
     );
+  }
+
+  /// Stores how much of the wait was measured, when it moved by a second
+  /// or more since it was last stored.
+  Future<void> _keepServed(AppLockThrottleData data, Duration served) async {
+    if (served - data.served < const Duration(seconds: 1)) return;
+    try {
+      await _localDataSource.write(data.withServed(served));
+    } catch (e) {
+      logger.w('App-lock throttle progress could not be saved: $e');
+    }
   }
 
   Future<void> save(AppLockThrottleData data) async {

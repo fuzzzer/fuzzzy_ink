@@ -68,4 +68,64 @@ void main() {
     expect((await vault.read()).failedAttempts, 2);
     expect((await repository.read()).failedAttempts, 0);
   });
+
+  group('security analysis round 1 (2026-12-21)', () {
+    test(
+        'a restart after moving the clock forward does not end the wait: '
+        'the new process waits out what was not measured', () async {
+      await fail(master(), AppLockThrottleData.freeAttempts);
+
+      wall = wall.add(const Duration(days: 1));
+      final restarted = master();
+      final remaining = (await restarted.read()).remainingAt(wall);
+      expect(remaining, greaterThan(const Duration(seconds: 25)));
+      expect(remaining, lessThanOrEqualTo(const Duration(seconds: 30)));
+    });
+
+    test('progress measured in a running app is kept across a restart',
+        () async {
+      await const FlutterSecureStorage().write(
+        key: AppLockThrottleLocalDataSource.storageKey,
+        value: '5;${wall.millisecondsSinceEpoch + 5000};20000',
+      );
+      final remaining = (await master().read()).remainingAt(wall);
+      expect(remaining, greaterThan(const Duration(seconds: 5)));
+      expect(remaining, lessThanOrEqualTo(const Duration(seconds: 10)));
+    });
+
+    test('a count written by an older build (no progress) still waits',
+        () async {
+      await const FlutterSecureStorage().write(
+        key: AppLockThrottleLocalDataSource.storageKey,
+        value: '5;${wall.millisecondsSinceEpoch - 1000}',
+      );
+      expect(
+        (await master().read()).remainingAt(wall),
+        greaterThan(const Duration(seconds: 25)),
+      );
+    });
+
+    test('a wait fully measured ends', () async {
+      await const FlutterSecureStorage().write(
+        key: AppLockThrottleLocalDataSource.storageKey,
+        value: '5;${wall.millisecondsSinceEpoch - 1000};30000',
+      );
+      expect((await master().read()).remainingAt(wall), Duration.zero);
+    });
+
+    test('a count that cannot be read is a wait, never "none"', () async {
+      final repository = AppLockThrottleRepository(
+        localDataSource: _UnreadableThrottle(),
+        now: () => wall,
+      );
+      final data = await repository.read();
+      expect(data.remainingAt(wall), const Duration(seconds: 30));
+    });
+  });
+}
+
+class _UnreadableThrottle extends AppLockThrottleLocalDataSource {
+  @override
+  Future<AppLockThrottleData> read() async =>
+      throw Exception('storage unreadable');
 }
