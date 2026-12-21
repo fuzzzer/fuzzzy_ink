@@ -475,6 +475,16 @@ void main() {
             "wasn't opened. Ask Nino to lock it again.",
         'Go to Nino',
       ),
+      // An unprotected reply to a protected invite: a possible downgrade,
+      // never "damaged" (security analysis round 1).
+      (
+        OpenProblem.downgradedReply,
+        _nino,
+        'Not the protected reply your invite asked for',
+        "Someone may be in between. Don't use it. If you're unsure about "
+            'Nino, compare your numbers, best in person.',
+        'Back',
+      ),
     ];
 
     for (final (problem, chat, title, line, button) in cases) {

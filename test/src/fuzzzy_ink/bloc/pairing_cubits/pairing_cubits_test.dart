@@ -646,10 +646,11 @@ void main() {
         CryptoCoreFailureType.corrupt,
         ChatCreationFailureType.invalidAcceptance
       ),
-      // An unprotected reply to a protected invite (PQ_LAYER.md §6).
+      // An unprotected reply to a protected invite (PQ_LAYER.md §6, §9.4):
+      // said as a possible downgrade (security analysis round 1).
       (
         CryptoCoreFailureType.unprotected,
-        ChatCreationFailureType.invalidAcceptance
+        ChatCreationFailureType.downgradedReply
       ),
       (CryptoCoreFailureType.storeLocked, ChatCreationFailureType.unknown),
       (CryptoCoreFailureType.unknownChat, ChatCreationFailureType.unknown),

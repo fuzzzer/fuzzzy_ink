@@ -2575,4 +2575,17 @@ class FuzzzyInkLocalizationsSw extends FuzzzyInkLocalizations {
   @override
   String get safetyProtectionUnknown =>
       'Haikuweza kusoma jinsi mazungumzo haya yanavyolindwa, kwa hivyo hayawezi kuwekwa alama ya kukaguliwa sasa. Rudi nyuma na ufungue skrini hii tena.';
+
+  @override
+  String get replyDowngraded =>
+      'Jibu hili si aina iliyolindwa ambayo mwaliko wako uliomba. Huenda kuna mtu katikati. Usilitumie; tengeneza mwaliko mpya, ikiwezekana ana kwa ana.';
+
+  @override
+  String get openErrorDowngradedTitle =>
+      'Si jibu lililolindwa ambalo mwaliko wako uliomba';
+
+  @override
+  String openErrorDowngradedLine(String name) {
+    return 'Huenda kuna mtu katikati. Usilitumie. Kama huna uhakika kuhusu $name, linganisheni nambari zenu, ikiwezekana ana kwa ana.';
+  }
 }

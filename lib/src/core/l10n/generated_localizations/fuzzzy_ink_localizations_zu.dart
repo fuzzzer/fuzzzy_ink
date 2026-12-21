@@ -2578,4 +2578,17 @@ class FuzzzyInkLocalizationsZu extends FuzzzyInkLocalizations {
   @override
   String get safetyProtectionUnknown =>
       'Akukwazanga ukufunda ukuthi le ngxoxo ivikelwe kanjani, ngakho ayikwazi ukumakwa njengehloliwe manje. Buyela emuva bese uvula lesi sikrini futhi.';
+
+  @override
+  String get replyDowngraded =>
+      'Le mpendulo akulona uhlobo oluvikelwe olwalucelwa yisimemo sakho. Kungenzeka kukhona umuntu phakathi. Ungayisebenzisi; yenza isimemo esisha, kungcono ubuso nobuso.';
+
+  @override
+  String get openErrorDowngradedTitle =>
+      'Akuyona impendulo evikelwe eyayicelwa yisimemo sakho';
+
+  @override
+  String openErrorDowngradedLine(String name) {
+    return 'Kungenzeka kukhona umuntu phakathi. Ungayisebenzisi. Uma ungaqinisekile ngo-$name, qhathanisani izinombolo zenu, kungcono ubuso nobuso.';
+  }
 }

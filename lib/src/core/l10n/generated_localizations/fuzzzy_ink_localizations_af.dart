@@ -2571,4 +2571,17 @@ class FuzzzyInkLocalizationsAf extends FuzzzyInkLocalizations {
   @override
   String get safetyProtectionUnknown =>
       'Kon nie lees hoe hierdie klets beskerm word nie, so dit kan nie nou as nagegaan gemerk word nie. Gaan terug en maak hierdie skerm weer oop.';
+
+  @override
+  String get replyDowngraded =>
+      'Hierdie antwoord is nie die beskermde soort waarvoor jou uitnodiging gevra het nie. Iemand kan dalk tussenin wees. Moenie dit gebruik nie; maak \'n nuwe uitnodiging, verkieslik persoonlik.';
+
+  @override
+  String get openErrorDowngradedTitle =>
+      'Nie die beskermde antwoord waarvoor jou uitnodiging gevra het nie';
+
+  @override
+  String openErrorDowngradedLine(String name) {
+    return 'Iemand kan dalk tussenin wees. Moenie dit gebruik nie. As jy oor $name onseker is, vergelyk julle nommers, verkieslik persoonlik.';
+  }
 }

@@ -77,11 +77,13 @@ class HandshakeCubit extends Cubit<HandshakeState> {
       CryptoCoreFailureType.wrongChat => ChatCreationFailureType.wrongChat,
       CryptoCoreFailureType.newerVersion => ChatCreationFailureType.newerApp,
       // An unprotected reply to a protected invite: no honest app sends
-      // one (PQ_LAYER.md §6), so it is treated as a bad reply.
+      // one (PQ_LAYER.md §6, §9.4), so it is said as a possible downgrade,
+      // never hidden among damaged replies (security analysis round 1).
+      CryptoCoreFailureType.unprotected =>
+        ChatCreationFailureType.downgradedReply,
       CryptoCoreFailureType.unsupportedFormat ||
       CryptoCoreFailureType.invalidSignature ||
-      CryptoCoreFailureType.corrupt ||
-      CryptoCoreFailureType.unprotected =>
+      CryptoCoreFailureType.corrupt =>
         ChatCreationFailureType.invalidAcceptance,
       _ => ChatCreationFailureType.unknown,
     };

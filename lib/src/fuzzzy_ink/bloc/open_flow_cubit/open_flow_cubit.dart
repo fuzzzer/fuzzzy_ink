@@ -228,8 +228,12 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
           chatId: chatId,
           acceptance: text,
         );
-        return checkRes is CryptoCoreSuccess<void>
-            ? _leave(OpenRouteSecondReply(chat))
+        if (checkRes is CryptoCoreSuccess<void>) {
+          return _leave(OpenRouteSecondReply(chat));
+        }
+        return (checkRes as CryptoCoreFailure<void>).type ==
+                CryptoCoreFailureType.unprotected
+            ? _problem(OpenProblem.downgradedReply, chat: chat)
             : _problem(OpenProblem.damaged);
       case CryptoCorePeekKind.message:
         if (text == null) return _problem(OpenProblem.damaged);

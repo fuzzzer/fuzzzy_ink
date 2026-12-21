@@ -2549,4 +2549,17 @@ class FuzzzyInkLocalizationsAz extends FuzzzyInkLocalizations {
   @override
   String get safetyProtectionUnknown =>
       'Bu söhbətin necə qorunduğunu oxumaq mümkün olmadı, ona görə indi yoxlanılmış kimi qeyd etmək olmaz. Geri qayıdın və bu ekranı yenidən açın.';
+
+  @override
+  String get replyDowngraded =>
+      'Bu cavab dəvətinizin istədiyi qorumalı növdən deyil. Arada kimsə ola bilər. Ondan istifadə etməyin; yeni dəvət yaradın, ən yaxşısı üz-üzə.';
+
+  @override
+  String get openErrorDowngradedTitle =>
+      'Dəvətinizin istədiyi qorumalı cavab deyil';
+
+  @override
+  String openErrorDowngradedLine(String name) {
+    return 'Arada kimsə ola bilər. Ondan istifadə etməyin. $name barədə əmin deyilsinizsə, nömrələrinizi müqayisə edin, ən yaxşısı üz-üzə.';
+  }
 }

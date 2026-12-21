@@ -4453,6 +4453,24 @@ abstract class FuzzzyInkLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t read how this chat is protected, so it can\'t be marked checked now. Go back and open this screen again.'**
   String get safetyProtectionUnknown;
+
+  /// Toast when a reply to this phone's quantum-protected invite is the older, unprotected kind (security analysis round 1, 2026-12-21; PQ_LAYER.md 9.4). No honest app sends one.
+  ///
+  /// In en, this message translates to:
+  /// **'This reply isn\'t the protected kind your invite asked for. Someone may be in between. Don\'t use it; make a new invite, best in person.'**
+  String get replyDowngraded;
+
+  /// Open problem screen title: a second, unprotected reply to a quantum-protected invite (security analysis round 1, 2026-12-21).
+  ///
+  /// In en, this message translates to:
+  /// **'Not the protected reply your invite asked for'**
+  String get openErrorDowngradedTitle;
+
+  /// Open problem screen line under openErrorDowngradedTitle. {name} is the person the invite was for.
+  ///
+  /// In en, this message translates to:
+  /// **'Someone may be in between. Don\'t use it. If you\'re unsure about {name}, compare your numbers, best in person.'**
+  String openErrorDowngradedLine(String name);
 }
 
 class _FuzzzyInkLocalizationsDelegate

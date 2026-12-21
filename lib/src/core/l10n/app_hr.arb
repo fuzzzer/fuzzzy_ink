@@ -722,5 +722,8 @@
   "accessKeysMissing": "Ključevi aplikacije Fuzzzy Ink nedostaju u sigurnoj pohrani ključeva ovog uređaja, ali tvoji razgovori ili sef još su ovdje. Ništa nije obrisano. Pokušaj ponovno ili ponovno pokreni uređaj. Ako ključevi i dalje nedostaju, ovdje se ništa ne može otvoriti, pa možeš odabrati da sve obrišeš i kreneš ispočetka.",
   "accessStrengthHintShort": "Upotrijebi najmanje {count} znakova. Nekoliko nasumičnih riječi dobar je izbor.",
   "safetyQuantumWaiting": "Telefon osobe {name} prikazuje novi broj tek kad otvori jednu od tvojih novih poruka. Usporedi tada; do tada bi se brojevi razlikovali.",
-  "safetyProtectionUnknown": "Nije moguće pročitati kako je ovaj razgovor zaštićen, pa se sada ne može označiti kao provjeren. Vrati se i ponovno otvori ovaj zaslon."
+  "safetyProtectionUnknown": "Nije moguće pročitati kako je ovaj razgovor zaštićen, pa se sada ne može označiti kao provjeren. Vrati se i ponovno otvori ovaj zaslon.",
+  "replyDowngraded": "Ovaj odgovor nije zaštićena vrsta koju je tvoja pozivnica tražila. Možda je netko između vas. Ne koristi ga; napravi novu pozivnicu, najbolje uživo.",
+  "openErrorDowngradedTitle": "Nije zaštićeni odgovor koji je tvoja pozivnica tražila",
+  "openErrorDowngradedLine": "Možda je netko između vas. Ne koristi ga. Ako nisi siguran u vezi s osobom {name}, usporedite brojeve, najbolje uživo."
 }

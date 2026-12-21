@@ -2558,4 +2558,17 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
   @override
   String get safetyProtectionUnknown =>
       'ამ ჩატის დაცვის მდგომარეობა ვერ წავიკითხეთ, ამიტომ ახლა შემოწმებულად ვერ მოინიშნება. დაბრუნდით და ეს ეკრანი თავიდან გახსენით.';
+
+  @override
+  String get replyDowngraded =>
+      'ეს თანხმობა ის დაცული სახე არ არის, რასაც თქვენი მოწვევა ითხოვდა. შეიძლება, შუაში ვინმე იყოს. ნუ გამოიყენებთ; შექმენით ახალი მოწვევა, სჯობს პირისპირ.';
+
+  @override
+  String get openErrorDowngradedTitle =>
+      'ეს ის დაცული თანხმობა არ არის, რასაც მოწვევა ითხოვდა';
+
+  @override
+  String openErrorDowngradedLine(String name) {
+    return 'შეიძლება, შუაში ვინმე იყოს. ნუ გამოიყენებთ. თუ ეჭვი გაქვთ ($name), შეადარეთ ციფრები, სჯობს პირისპირ.';
+  }
 }

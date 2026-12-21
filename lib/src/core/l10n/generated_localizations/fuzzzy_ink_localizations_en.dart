@@ -2540,4 +2540,17 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
   @override
   String get safetyProtectionUnknown =>
       'Couldn\'t read how this chat is protected, so it can\'t be marked checked now. Go back and open this screen again.';
+
+  @override
+  String get replyDowngraded =>
+      'This reply isn\'t the protected kind your invite asked for. Someone may be in between. Don\'t use it; make a new invite, best in person.';
+
+  @override
+  String get openErrorDowngradedTitle =>
+      'Not the protected reply your invite asked for';
+
+  @override
+  String openErrorDowngradedLine(String name) {
+    return 'Someone may be in between. Don\'t use it. If you\'re unsure about $name, compare your numbers, best in person.';
+  }
 }

@@ -73,6 +73,10 @@ enum OpenProblem {
   /// Locked without quantum protection in a chat that accepts only
   /// protected messages now: refused, nothing spent.
   unprotected,
+
+  /// An unprotected reply to this phone's protected invite: a possible
+  /// downgrade attempt, not damage (`PQ_LAYER.md` §9.4).
+  downgradedReply,
   failed,
 }
 

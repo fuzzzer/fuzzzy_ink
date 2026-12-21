@@ -2566,4 +2566,17 @@ class FuzzzyInkLocalizationsHr extends FuzzzyInkLocalizations {
   @override
   String get safetyProtectionUnknown =>
       'Nije moguće pročitati kako je ovaj razgovor zaštićen, pa se sada ne može označiti kao provjeren. Vrati se i ponovno otvori ovaj zaslon.';
+
+  @override
+  String get replyDowngraded =>
+      'Ovaj odgovor nije zaštićena vrsta koju je tvoja pozivnica tražila. Možda je netko između vas. Ne koristi ga; napravi novu pozivnicu, najbolje uživo.';
+
+  @override
+  String get openErrorDowngradedTitle =>
+      'Nije zaštićeni odgovor koji je tvoja pozivnica tražila';
+
+  @override
+  String openErrorDowngradedLine(String name) {
+    return 'Možda je netko između vas. Ne koristi ga. Ako nisi siguran u vezi s osobom $name, usporedite brojeve, najbolje uživo.';
+  }
 }

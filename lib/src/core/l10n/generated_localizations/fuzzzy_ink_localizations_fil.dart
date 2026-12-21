@@ -2589,4 +2589,17 @@ class FuzzzyInkLocalizationsFil extends FuzzzyInkLocalizations {
   @override
   String get safetyProtectionUnknown =>
       'Hindi mabasa kung paano protektado ang chat na ito, kaya hindi ito mamarkahang nasuri ngayon. Bumalik at buksan ulit ang screen na ito.';
+
+  @override
+  String get replyDowngraded =>
+      'Hindi ito ang protektadong uri ng sagot na hiningi ng imbitasyon mo. Baka may nasa gitna ninyo. Huwag itong gamitin; gumawa ng bagong imbitasyon, mas mabuti kung personal.';
+
+  @override
+  String get openErrorDowngradedTitle =>
+      'Hindi ang protektadong sagot na hiningi ng imbitasyon mo';
+
+  @override
+  String openErrorDowngradedLine(String name) {
+    return 'Baka may nasa gitna ninyo. Huwag itong gamitin. Kung hindi ka sigurado kay $name, ikumpara ang mga numero ninyo, mas mabuti kung personal.';
+  }
 }

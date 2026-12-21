@@ -131,6 +131,7 @@ class _ProvidedInvitationAcceptancePageState
           _invitation = null;
           _problem = InvitationCheck.newerApp;
         case ChatCreationFailureType.invalidAcceptance ||
+              ChatCreationFailureType.downgradedReply ||
               ChatCreationFailureType.invitationAlreadyUsed ||
               ChatCreationFailureType.wrongChat ||
               ChatCreationFailureType.unknown:

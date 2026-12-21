@@ -393,6 +393,27 @@ void main() {
       expect(cubit.state.problem, OpenProblem.damaged);
       await cubit.startOver();
 
+      // An unprotected second reply to a protected invite is said as a
+      // possible downgrade, never as damage (security analysis round 1).
+      peekAnswers(
+        const CryptoCorePeek(
+          kind: CryptoCorePeekKind.acceptance,
+          chatId: _ninoId,
+        ),
+      );
+      when(() => chats.isPairedAcceptance(_ninoId, 'Fuzz/classic'))
+          .thenAnswer((_) async => false);
+      when(
+        () =>
+            crypto.checkAcceptance(chatId: _ninoId, acceptance: 'Fuzz/classic'),
+      ).thenAnswer(
+        (_) async => const CryptoCoreFailure(CryptoCoreFailureType.unprotected),
+      );
+      await cubit.open(const OpenPastedText('Fuzz/classic'));
+      expect(cubit.state.problem, OpenProblem.downgradedReply);
+      expect(cubit.state.chat?.chatId, _ninoId);
+      await cubit.startOver();
+
       peekAnswers(
         const CryptoCorePeek(
           kind: CryptoCorePeekKind.acceptance,

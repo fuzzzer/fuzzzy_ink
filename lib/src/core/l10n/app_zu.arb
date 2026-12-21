@@ -722,5 +722,8 @@
   "accessKeysMissing": "Okhiye be-Fuzzzy Ink abekho esitoreji sokhiye esivikelekile sale divayisi, kodwa izingxoxo zakho noma isisefo sakho kusekhona. Akukho okusuliwe. Zama futhi, noma uqale kabusha idivayisi. Uma okhiye beqhubeka bengekho, akukho okungavulwa lapha, futhi ungakhetha ukusula konke uqale phansi.",
   "accessStrengthHintShort": "Sebenzisa okungenani izinhlamvu ezingu-{count}. Amagama ambalwa angahleliwe asebenza kahle.",
   "safetyQuantumWaiting": "Ifoni ka-{name} ikhombisa inombolo entsha kuphela ngemva kokuvula omunye wemilayezo yakho emisha. Qhathanisa ngaleso sikhathi; ngaphambi kwalokho izinombolo zizohluka.",
-  "safetyProtectionUnknown": "Akukwazanga ukufunda ukuthi le ngxoxo ivikelwe kanjani, ngakho ayikwazi ukumakwa njengehloliwe manje. Buyela emuva bese uvula lesi sikrini futhi."
+  "safetyProtectionUnknown": "Akukwazanga ukufunda ukuthi le ngxoxo ivikelwe kanjani, ngakho ayikwazi ukumakwa njengehloliwe manje. Buyela emuva bese uvula lesi sikrini futhi.",
+  "replyDowngraded": "Le mpendulo akulona uhlobo oluvikelwe olwalucelwa yisimemo sakho. Kungenzeka kukhona umuntu phakathi. Ungayisebenzisi; yenza isimemo esisha, kungcono ubuso nobuso.",
+  "openErrorDowngradedTitle": "Akuyona impendulo evikelwe eyayicelwa yisimemo sakho",
+  "openErrorDowngradedLine": "Kungenzeka kukhona umuntu phakathi. Ungayisebenzisi. Uma ungaqinisekile ngo-{name}, qhathanisani izinombolo zenu, kungcono ubuso nobuso."
 }

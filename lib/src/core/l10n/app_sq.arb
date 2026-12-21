@@ -722,5 +722,8 @@
   "accessKeysMissing": "Çelësat e Fuzzzy Ink mungojnë në hapësirën e sigurt të çelësave të kësaj pajisjeje, por bisedat ose kasaforta jote janë ende këtu. Asgjë nuk u fshi. Provo sërish ose rinis pajisjen. Nëse çelësat vazhdojnë të mungojnë, asgjë këtu nuk mund të hapet dhe mund të zgjedhësh t'i fshish të gjitha e të fillosh nga e para.",
   "accessStrengthHintShort": "Përdor të paktën {count} karaktere. Disa fjalë të rastësishme funksionojnë mirë.",
   "safetyQuantumWaiting": "Telefoni i {name} e tregon numrin e ri vetëm pasi të hapë një nga mesazhet e tua të reja. Krahasoji atëherë; deri atëherë numrat do të ndryshojnë.",
-  "safetyProtectionUnknown": "Nuk u lexua dot si mbrohet kjo bisedë, prandaj tani nuk mund të shënohet si e kontrolluar. Kthehu dhe hape sërish këtë ekran."
+  "safetyProtectionUnknown": "Nuk u lexua dot si mbrohet kjo bisedë, prandaj tani nuk mund të shënohet si e kontrolluar. Kthehu dhe hape sërish këtë ekran.",
+  "replyDowngraded": "Kjo përgjigje nuk është lloji i mbrojtur që kërkonte ftesa jote. Mund të jetë dikush në mes. Mos e përdor; bëj një ftesë të re, mundësisht ballë për ballë.",
+  "openErrorDowngradedTitle": "Nuk është përgjigjja e mbrojtur që kërkonte ftesa jote",
+  "openErrorDowngradedLine": "Mund të jetë dikush në mes. Mos e përdor. Nëse nuk je i sigurt për {name}, krahasoni numrat, mundësisht ballë për ballë."
 }

@@ -2570,4 +2570,17 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
   @override
   String get safetyProtectionUnknown =>
       'Nuk u lexua dot si mbrohet kjo bisedë, prandaj tani nuk mund të shënohet si e kontrolluar. Kthehu dhe hape sërish këtë ekran.';
+
+  @override
+  String get replyDowngraded =>
+      'Kjo përgjigje nuk është lloji i mbrojtur që kërkonte ftesa jote. Mund të jetë dikush në mes. Mos e përdor; bëj një ftesë të re, mundësisht ballë për ballë.';
+
+  @override
+  String get openErrorDowngradedTitle =>
+      'Nuk është përgjigjja e mbrojtur që kërkonte ftesa jote';
+
+  @override
+  String openErrorDowngradedLine(String name) {
+    return 'Mund të jetë dikush në mes. Mos e përdor. Nëse nuk je i sigurt për $name, krahasoni numrat, mundësisht ballë për ballë.';
+  }
 }
