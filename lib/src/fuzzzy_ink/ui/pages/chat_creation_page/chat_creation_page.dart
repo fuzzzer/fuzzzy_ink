@@ -18,7 +18,7 @@ class ChatCreationPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocProvider<ChatCreationCubit>(
       create: (context) => ChatCreationCubit(
-        cryptoCoreService: sl.get<CryptoCoreService>(),
+        pendingWork: sl.get<PendingWorkRepository>(),
         chatGeneralDataListRepository: sl.get<ChatGeneralDataListRepository>(),
       ),
       child: ProvidedChatCreationPage(prefillName: prefillName),

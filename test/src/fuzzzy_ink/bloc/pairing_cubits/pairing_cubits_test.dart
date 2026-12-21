@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fuzzzy_ink/lib.dart';
 import 'package:mocktail/mocktail.dart';
+
+import '../../../../helpers/kept_results.dart';
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -68,6 +71,7 @@ void main() {
 
   setUp(() {
     mockService = MockCryptoCoreService();
+    stubKeptCore(mockService);
     mockChatRepo = MockChatGeneralDataListRepository();
     when(() => mockChatRepo.getChatByName(any())).thenAnswer((_) async => null);
     when(() => mockChatRepo.getChatById(any())).thenAnswer((_) async => null);
@@ -76,14 +80,23 @@ void main() {
     when(() => mockChatRepo.deleteChat(any())).thenAnswer((_) async {});
     when(() => mockChatRepo.rememberPairedAcceptance(any(), any()))
         .thenAnswer((_) async {});
+    when(() => mockChatRepo.isPairedAcceptance(any(), any()))
+        .thenAnswer((_) async => false);
   });
+
+  PendingWorkRepository pendingWork() => PendingWorkRepository(
+        cryptoCoreService: mockService,
+        messageDataRepository: MockMessageDataRepository(),
+        chatRepository: mockChatRepo,
+        userFileStore: MockUserFileStore(),
+      );
 
   // -----------------------------------------------------------------------
   // ChatCreationCubit
   // -----------------------------------------------------------------------
   group('ChatCreationCubit', () {
     ChatCreationCubit build() => ChatCreationCubit(
-          cryptoCoreService: mockService,
+          pendingWork: pendingWork(),
           chatGeneralDataListRepository: mockChatRepo,
         );
 
@@ -155,6 +168,38 @@ void main() {
             ),
       ],
       verify: (_) => verifyNever(() => mockChatRepo.addChat(any())),
+    );
+
+    blocTest<ChatCreationCubit, ChatCreationState>(
+      'a chat record that cannot be written takes the new core state with it',
+      setUp: () {
+        when(() => mockService.createInvitation(any())).thenAnswer(
+          (invocation) async => CryptoCoreSuccess(
+            CryptoCoreInvitation(
+              chatId: invocation.positionalArguments.first as String,
+              content: 'Fuzz/inv',
+            ),
+          ),
+        );
+        when(() => mockChatRepo.addChat(any()))
+            .thenThrow(StateError('database is full'));
+        when(() => mockService.deleteChat(any()))
+            .thenAnswer((_) async => const CryptoCoreSuccess<void>(null));
+      },
+      build: build,
+      act: (cubit) => cubit.createChat(chatName: 'Alice'),
+      expect: () => [
+        isA<ChatCreationState>()
+            .having((s) => s.status, 'status', StateStatus.loading),
+        isA<ChatCreationState>()
+            .having((s) => s.status, 'status', StateStatus.failed),
+      ],
+      verify: (_) {
+        final chatId = verify(() => mockService.createInvitation(captureAny()))
+            .captured
+            .single as String;
+        verify(() => mockService.deleteChat(chatId)).called(1);
+      },
     );
 
     blocTest<ChatCreationCubit, ChatCreationState>(
@@ -579,20 +624,17 @@ void main() {
   // HandshakeCubit
   // -----------------------------------------------------------------------
   group('HandshakeCubit', () {
-    HandshakeCubit build() => HandshakeCubit(
-          cryptoCoreService: mockService,
-          chatGeneralDataListRepository: mockChatRepo,
-        );
+    HandshakeCubit build() => HandshakeCubit(pendingWork: pendingWork());
 
     blocTest<HandshakeCubit, HandshakeState>(
       'completes on the core, then marks the chat connected',
       setUp: () {
         when(
-          () => mockService.completeHandshake(
+          () => mockService.completeHandshakeKept(
             chatId: _chatId,
             acceptance: 'Fuzz/acc',
           ),
-        ).thenAnswer((_) async => const CryptoCoreSuccess(null));
+        ).thenAnswer((_) async => const CryptoCoreSuccess('receipt-paired'));
         when(() => mockChatRepo.getChatById(_chatId))
             .thenAnswer((_) async => _invitedChat);
       },
@@ -609,8 +651,10 @@ void main() {
             .having((s) => s.chatData?.chatId, 'chatId', _chatId),
       ],
       verify: (_) {
+        // The core keeps the reply until the chat is marked connected;
+        // only then is its copy acknowledged.
         verifyInOrder([
-          () => mockService.completeHandshake(
+          () => mockService.completeHandshakeKept(
                 chatId: _chatId,
                 acceptance: 'Fuzz/acc',
               ),
@@ -624,7 +668,117 @@ void main() {
                   ),
                 ),
               ),
+          () => mockService.acknowledge(
+                chatId: _chatId,
+                receipt: 'receipt-paired',
+              ),
         ]);
+      },
+    );
+
+    blocTest<HandshakeCubit, HandshakeState>(
+      'a chat this phone has no row for is a failure, never a silent success, '
+      'and the core keeps the reply',
+      setUp: () {
+        when(
+          () => mockService.completeHandshakeKept(
+            chatId: _chatId,
+            acceptance: 'Fuzz/acc',
+          ),
+        ).thenAnswer((_) async => const CryptoCoreSuccess('receipt-paired'));
+      },
+      build: build,
+      act: (cubit) => cubit.completeHandshake(
+        acceptanceContent: 'Fuzz/acc',
+        chatId: _chatId,
+      ),
+      expect: () => [
+        isA<HandshakeState>()
+            .having((s) => s.status, 'status', StateStatus.loading),
+        isA<HandshakeState>()
+            .having((s) => s.status, 'status', StateStatus.failed),
+      ],
+      verify: (_) => verifyNever(
+        () => mockService.acknowledge(
+          chatId: any(named: 'chatId'),
+          receipt: any(named: 'receipt'),
+        ),
+      ),
+    );
+
+    blocTest<HandshakeCubit, HandshakeState>(
+      'the same reply pasted again after an interrupted try finishes the '
+      'pairing from what the core kept, instead of "already used"',
+      setUp: () {
+        // The earlier try was killed after the core completed the pairing:
+        // the row still says invited, the core keeps the reply.
+        var row = _invitedChat;
+        when(() => mockChatRepo.getChatById(_chatId))
+            .thenAnswer((_) async => row);
+        when(() => mockChatRepo.updateChat(any())).thenAnswer((call) async {
+          row = call.positionalArguments.first as ChatGeneralData;
+        });
+        var remembered = '';
+        when(() => mockChatRepo.rememberPairedAcceptance(any(), any()))
+            .thenAnswer((call) async {
+          remembered = call.positionalArguments[1] as String;
+        });
+        when(() => mockChatRepo.isPairedAcceptance(_chatId, any())).thenAnswer(
+          (call) async => call.positionalArguments[1] == remembered,
+        );
+        when(
+          () => mockService.completeHandshakeKept(
+            chatId: _chatId,
+            acceptance: 'Fuzz/acc',
+          ),
+        ).thenAnswer(
+          (_) async => const CryptoCoreFailure(
+            CryptoCoreFailureType.invitationAlreadyUsed,
+          ),
+        );
+        when(mockService.storedChats).thenAnswer(
+          (_) async => const CryptoCoreSuccess([
+            CryptoCoreStoredChat(
+              chatId: _chatId,
+              isConnected: true,
+              pending: 1,
+            ),
+          ]),
+        );
+        when(() => mockService.pendingItems(_chatId)).thenAnswer(
+          (_) async => CryptoCoreSuccess([
+            CryptoCorePendingItem(
+              receipt: 'receipt-paired',
+              kind: CryptoCorePendingKind.paired,
+              row: Uint8List.fromList('Fuzz/acc'.codeUnits),
+              seal: Uint8List(0),
+            ),
+          ]),
+        );
+      },
+      build: build,
+      act: (cubit) => cubit.completeHandshake(
+        acceptanceContent: 'Fuzz/acc',
+        chatId: _chatId,
+      ),
+      expect: () => [
+        isA<HandshakeState>()
+            .having((s) => s.status, 'status', StateStatus.loading),
+        isA<HandshakeState>()
+            .having((s) => s.status, 'status', StateStatus.success)
+            .having(
+              (s) => s.chatData?.setupStatus,
+              'setupStatus',
+              ChatSetupStatus.connected,
+            ),
+      ],
+      verify: (_) {
+        verify(
+          () => mockService.acknowledge(
+            chatId: _chatId,
+            receipt: 'receipt-paired',
+          ),
+        ).called(1);
       },
     );
 
@@ -659,7 +813,7 @@ void main() {
         '$core from the core is $ui and the chat stays as it was',
         setUp: () {
           when(
-            () => mockService.completeHandshake(
+            () => mockService.completeHandshakeKept(
               chatId: _chatId,
               acceptance: 'Fuzz/acc',
             ),

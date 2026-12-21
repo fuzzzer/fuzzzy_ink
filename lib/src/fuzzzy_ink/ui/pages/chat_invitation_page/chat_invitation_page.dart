@@ -33,9 +33,7 @@ class ChatInvitationPage extends StatelessWidget {
         ),
         BlocProvider<HandshakeCubit>(
           create: (context) => HandshakeCubit(
-            cryptoCoreService: sl.get<CryptoCoreService>(),
-            chatGeneralDataListRepository:
-                sl.get<ChatGeneralDataListRepository>(),
+            pendingWork: sl.get<PendingWorkRepository>(),
           ),
         ),
       ],

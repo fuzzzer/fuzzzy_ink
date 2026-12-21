@@ -5,11 +5,12 @@ part 'chat_creation_state.dart';
 
 class ChatCreationCubit extends Cubit<ChatCreationState> {
   ChatCreationCubit({
-    required this.cryptoCoreService,
+    required this.pendingWork,
     required this.chatGeneralDataListRepository,
   }) : super(const ChatCreationState(status: StateStatus.initial));
 
-  final CryptoCoreService cryptoCoreService;
+  /// Makes invites so that no core state is left without its chat row.
+  final PendingWorkRepository pendingWork;
   final ChatGeneralDataListRepository chatGeneralDataListRepository;
 
   Future<void> createChat({
@@ -34,7 +35,19 @@ class ChatCreationCubit extends Cubit<ChatCreationState> {
 
       final chatId = generateId();
 
-      final invitationRes = await cryptoCoreService.createInvitation(chatId);
+      // The core's state first, then the row; a row that cannot be written
+      // takes the state with it (the catch below reports the failure).
+      final invitationRes = await pendingWork.createInvitation(
+        chatId: chatId,
+        addRow: () => chatGeneralDataListRepository.addChat(
+          ChatGeneralData(
+            chatId: chatId,
+            chatName: chatName,
+            setupStatus: ChatSetupStatus.invited,
+            didAcceptInvitation: false,
+          ),
+        ),
+      );
       if (invitationRes is CryptoCoreFailure) {
         emit(
           state.copyWith(
@@ -46,14 +59,6 @@ class ChatCreationCubit extends Cubit<ChatCreationState> {
         );
         return;
       }
-
-      final chatData = ChatGeneralData(
-        chatId: chatId,
-        chatName: chatName,
-        setupStatus: ChatSetupStatus.invited,
-        didAcceptInvitation: false,
-      );
-      await chatGeneralDataListRepository.addChat(chatData);
 
       emit(
         state.copyWith(

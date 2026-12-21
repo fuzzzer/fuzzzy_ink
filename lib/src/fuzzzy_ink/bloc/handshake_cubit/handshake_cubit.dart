@@ -5,13 +5,20 @@ part 'handshake_state.dart';
 
 class HandshakeCubit extends Cubit<HandshakeState> {
   HandshakeCubit({
-    required this.cryptoCoreService,
-    required this.chatGeneralDataListRepository,
+    required this.pendingWork,
   }) : super(const HandshakeState(status: StateStatus.initial));
 
-  final CryptoCoreService cryptoCoreService;
-  final ChatGeneralDataListRepository chatGeneralDataListRepository;
+  /// Completes pairings so that one the core finished is never left
+  /// "invited" on this phone.
+  final PendingWorkRepository pendingWork;
 
+  /// The core completes the pairing and keeps the reply in the same write;
+  /// the reply is then remembered (to tell a later, different one from this
+  /// one arriving again: FuzzyLinkHandler warns on the first), the person
+  /// marked connected, and the core's copy acknowledged. A kill or a
+  /// failure in between is finished at the next unlock, or by pasting the
+  /// same reply again. A chat this phone has no row for is a failure, never
+  /// a silent success.
   Future<void> completeHandshake({
     required String acceptanceContent,
     required String chatId,
@@ -19,40 +26,27 @@ class HandshakeCubit extends Cubit<HandshakeState> {
     emit(state.copyWith(status: StateStatus.loading));
 
     try {
-      final handshakeRes = await cryptoCoreService.completeHandshake(
+      final result = await pendingWork.completeHandshake(
         chatId: chatId,
         acceptance: acceptanceContent,
       );
-      if (handshakeRes is CryptoCoreFailure) {
+      final failure = result.failure;
+      if (failure != null || result.chat == null) {
         emit(
           state.copyWith(
             status: StateStatus.failed,
             failure: ChatCreationFailure(
-              type: _failureTypeOf(handshakeRes.type),
+              type: _failureTypeOf(failure ?? CryptoCoreFailureType.internal),
             ),
           ),
         );
         return;
       }
 
-      // Kept to tell a later, different acceptance from this one arriving
-      // again (FuzzyLinkHandler warns on the first).
-      await chatGeneralDataListRepository.rememberPairedAcceptance(
-        chatId,
-        acceptanceContent,
-      );
-
-      final chatData = await chatGeneralDataListRepository.getChatById(chatId);
-      if (chatData != null) {
-        final updatedChatData =
-            chatData.copyWith(setupStatus: ChatSetupStatus.connected);
-        await chatGeneralDataListRepository.updateChat(updatedChatData);
-      }
-
       emit(
         state.copyWith(
           status: StateStatus.success,
-          chatData: chatData,
+          chatData: result.chat,
         ),
       );
     } catch (ex) {
