@@ -91,6 +91,17 @@ class MessageDataRepository {
     ];
   }
 
+  /// The stored paths of the chat's received file rows (the containers kept
+  /// as they arrived), without opening any seal.
+  Future<List<String>> getReceivedFilePathsForChat(String chatId) async {
+    final storedMessages = await localDataSource.getMessagesForChat(chatId);
+    return [
+      for (final stored in storedMessages)
+        if (stored.messageType == MessageType.file.name && !stored.isSent)
+          stored.encryptedMessage,
+    ];
+  }
+
   Future<void> deleteAllMessagesForChat(String chatId) async {
     await localDataSource.deleteAllMessagesForChat(chatId);
   }

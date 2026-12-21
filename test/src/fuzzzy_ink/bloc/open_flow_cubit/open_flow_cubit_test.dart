@@ -748,6 +748,57 @@ void main() {
       ).thenAnswer((_) async => CryptoCoreSuccess(peek));
     }
 
+    group(
+        'a protected file chosen again names no chat: the kept containers say '
+        'whether it was received here (security analysis round 1)', () {
+      late String picked;
+
+      setUp(() {
+        picked = path.join(dir.path, 'picked', 'lease.pdf.fuzz');
+        final bytes = List<int>.generate(150 * 1024, (i) => (i * 7) % 251);
+        File(picked)
+          ..createSync(recursive: true)
+          ..writeAsBytesSync(bytes);
+        File(path.join(dir.path, 'kept', 'lease.pdf.fuzz'))
+          ..createSync(recursive: true)
+          ..writeAsBytesSync(bytes);
+        File(path.join(dir.path, 'kept', 'other.fuzz'))
+          ..createSync(recursive: true)
+          ..writeAsBytesSync([...bytes]..[bytes.length - 1] ^= 1);
+        when(() => store.resolve(any())).thenAnswer(
+          (call) => path.join(dir.path, call.positionalArguments[0] as String),
+        );
+        when(() => messages.getReceivedFilePathsForChat(any()))
+            .thenAnswer((_) async => const []);
+        peekFileAnswers(
+          picked,
+          const CryptoCorePeek(kind: CryptoCorePeekKind.chatFile),
+        );
+      });
+
+      test('the same bytes as a kept file: already opened, with its person',
+          () async {
+        when(() => messages.getReceivedFilePathsForChat(_ninoId)).thenAnswer(
+          (_) async => ['kept/other.fuzz', 'kept/lease.pdf.fuzz'],
+        );
+        final cubit = build();
+        await cubit.open(OpenChosenFile(picked));
+        expect(cubit.state.problem, OpenProblem.alreadyOpened);
+        expect(cubit.state.chat?.chatId, _ninoId);
+        await cubit.close();
+      });
+
+      test('differs only at its end: still damaged', () async {
+        when(() => messages.getReceivedFilePathsForChat(_ninoId))
+            .thenAnswer((_) async => ['kept/other.fuzz']);
+        final cubit = build();
+        await cubit.open(OpenChosenFile(picked));
+        expect(cubit.state.problem, OpenProblem.damaged);
+        expect(cubit.state.chat, isNull);
+        await cubit.close();
+      });
+    });
+
     test('a message waits for Open, then opens once', () async {
       final file = path.join(dir.path, 'fuzzzy-ink-message.fuzz');
       File(file).writeAsStringSync('Fuzz/AwEC\n');

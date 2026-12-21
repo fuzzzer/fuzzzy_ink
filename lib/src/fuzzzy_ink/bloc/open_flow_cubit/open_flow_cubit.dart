@@ -249,8 +249,9 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
         }
         return _openMessage(chatId: chatId, blob: text, isFromLink: false);
       case CryptoCorePeekKind.chatFile:
-        if (chatId == null || filePath == null) {
-          return _problem(OpenProblem.damaged);
+        if (filePath == null) return _problem(OpenProblem.damaged);
+        if (chatId == null) {
+          return _alreadyReceivedFileOr(filePath, OpenProblem.damaged);
         }
         final chat = await chatRepository.getChatById(chatId);
         if (chat == null) return _problem(OpenProblem.notFromYourPeople);
@@ -281,6 +282,72 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
         chatId == null ? null : await chatRepository.getChatById(chatId);
     if (chat == null) return _problem(otherwise);
     return _problem(OpenProblem.alreadyOpened, chat: chat);
+  }
+
+  /// A chat file the core could not place: a protected file (`0x0A`)
+  /// already received names no chat any more (its outer key is spent), so
+  /// the containers this phone kept say whether it was received here — the
+  /// same bytes as one of them (security analysis round 1, 2026-12-21).
+  /// Anything else is [otherwise].
+  ///
+  /// Note: once the core tells a well-formed protected file it cannot place
+  /// apart from a damaged one, the no-match case can get its own words.
+  Future<void> _alreadyReceivedFileOr(
+    String filePath,
+    OpenProblem otherwise,
+  ) async {
+    try {
+      for (final chatId in await _connectedChatIds()) {
+        final kept =
+            await messageDataRepository.getReceivedFilePathsForChat(chatId);
+        for (final storedPath in kept) {
+          if (await _sameFile(filePath, userFileStore.resolve(storedPath))) {
+            final chat = await chatRepository.getChatById(chatId);
+            if (chat == null) continue;
+            return _problem(OpenProblem.alreadyOpened, chat: chat);
+          }
+        }
+      }
+    } catch (error) {
+      logger.w('OPEN: kept files could not be compared: $error');
+    }
+    return _problem(otherwise);
+  }
+
+  /// Bytes compared to tell a re-chosen container: its start (header,
+  /// random nonce prefix, first chunk) and its end. Containers are
+  /// ciphertext, so equal length and equal ends mean the same file.
+  static const _compareSpan = 64 * 1024;
+
+  static Future<bool> _sameFile(String a, String b) async {
+    final fileA = File(a);
+    final fileB = File(b);
+    if (!await fileB.exists()) return false;
+    final length = await fileA.length();
+    if (length != await fileB.length()) return false;
+    final readA = await fileA.open();
+    final readB = await fileB.open();
+    try {
+      final starts = [
+        0,
+        if (length > _compareSpan) length - _compareSpan,
+      ];
+      for (final start in starts) {
+        final count = (length - start).clamp(0, _compareSpan);
+        await readA.setPosition(start);
+        await readB.setPosition(start);
+        final bytesA = await readA.read(count);
+        final bytesB = await readB.read(count);
+        if (bytesA.length != bytesB.length) return false;
+        for (var i = 0; i < bytesA.length; i++) {
+          if (bytesA[i] != bytesB[i]) return false;
+        }
+      }
+      return true;
+    } finally {
+      await readA.close();
+      await readB.close();
+    }
   }
 
   /// A message for a known chat: opened on its session (the ratchet moves on
