@@ -158,6 +158,132 @@ void main() {
       await cubit.close();
     });
 
+    test(
+        'a text over 1 MiB of UTF-8 is refused in its own words and spends '
+        'nothing; one at the limit goes through (security analysis round 2)',
+        () async {
+      final cubit = cubitFor(LockTarget.person(_nino));
+      // Two bytes each: half the characters already reach the limit.
+      final tooLong = 'é' * (LockFlowCubit.maxTextBytes ~/ 2 + 1);
+      await cubit.lock(text: tooLong);
+      expect(cubit.state.failure, LockFailure.textTooLong);
+      expect(cubit.state.phase, LockPhase.what);
+      verifyNever(
+        () => crypto.encryptTextKept(
+          chatId: any(named: 'chatId'),
+          text: any(named: 'text'),
+        ),
+      );
+
+      final atLimit = 'é' * (LockFlowCubit.maxTextBytes ~/ 2);
+      when(() => crypto.encryptTextKept(chatId: _chatId, text: atLimit))
+          .thenAnswer((_) async => sentText('Fuzz/AwEC', text: 'x'));
+      when(
+        () => messages.addMessage(
+          any(),
+          notifyListeners: true,
+          seal: any(named: 'seal'),
+        ),
+      ).thenAnswer((_) async => 1);
+      await cubit.lock(text: atLimit);
+      expect(cubit.state.phase, LockPhase.locked);
+      await cubit.close();
+    });
+
+    test('the core refusing a text as too long is said the same way', () async {
+      when(() => crypto.encryptTextKept(chatId: _chatId, text: 'hello'))
+          .thenAnswer(
+        (_) async =>
+            const CryptoCoreFailure(CryptoCoreFailureType.unsupportedFormat),
+      );
+      final cubit = cubitFor(LockTarget.person(_nino));
+      await cubit.lock(text: 'hello');
+      expect(cubit.state.failure, LockFailure.textTooLong);
+      await cubit.close();
+    });
+
+    test(
+        'a kept result the database can never store (too large, from an '
+        'earlier build) gets a short placeholder row and is acknowledged, so '
+        'the chat is never blocked (security analysis round 2)', () async {
+      // The placeholder's words come from the app's language.
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final huge = 'Fuzz/${'A' * (9 << 20)}';
+      when(() => crypto.encryptTextKept(chatId: _chatId, text: 'big'))
+          .thenAnswer((_) async => sentText(huge, text: 'big'));
+      when(
+        () => messages.addMessage(
+          any(),
+          notifyListeners: true,
+          seal: any(named: 'seal'),
+        ),
+      ).thenAnswer((invocation) async {
+        // The row with the message's own seal is the one that is too large.
+        if (invocation.namedArguments[#seal] != null) {
+          throw StateError('object too large');
+        }
+        return 77;
+      });
+
+      final cubit = cubitFor(LockTarget.person(_nino));
+      await cubit.lock(text: 'big');
+
+      expect(cubit.state.phase, LockPhase.locked);
+      expect(cubit.state.item!.lockedText, huge);
+      expect(cubit.state.item!.historyRowId, 77);
+      final rows = verify(
+        () => messages.addMessage(
+          captureAny(),
+          notifyListeners: true,
+          seal: any(named: 'seal'),
+        ),
+      ).captured;
+      expect(rows, hasLength(2));
+      verify(() => crypto.acknowledge(chatId: _chatId, receipt: 'receipt-sent'))
+          .called(1);
+      final row = rows.last as MessageData;
+      expect(row.encryptedMessage, isEmpty);
+      expect(
+        row.decryptedMessage,
+        FuzzzyInkLocalizationsEn().historyTooLargeToKeep,
+      );
+      expect(row.isSent, isTrue);
+      await cubit.close();
+    });
+
+    test(
+        'a row of ordinary size that cannot be written now gets no '
+        'placeholder: the result stays kept for the next unlock', () async {
+      when(() => crypto.encryptTextKept(chatId: _chatId, text: 'small'))
+          .thenAnswer((_) async => sentText('Fuzz/AwEC', text: 'small'));
+      when(
+        () => messages.addMessage(
+          any(),
+          notifyListeners: true,
+          seal: any(named: 'seal'),
+        ),
+      ).thenThrow(StateError('database is busy'));
+
+      final cubit = cubitFor(LockTarget.person(_nino));
+      await cubit.lock(text: 'small');
+
+      expect(cubit.state.item!.historyRowId, isNull);
+      verify(
+        () => messages.addMessage(
+          any(),
+          notifyListeners: true,
+          seal: any(named: 'seal'),
+        ),
+      ).called(1);
+      verifyNever(
+        () => crypto.acknowledge(
+          chatId: any(named: 'chatId'),
+          receipt: any(named: 'receipt'),
+        ),
+      );
+      await cubit.close();
+    });
+
     test('an empty one asks for something first and spends nothing', () async {
       final cubit = cubitFor(LockTarget.person(_nino));
       await cubit.lock(text: '   ');

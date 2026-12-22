@@ -28,6 +28,9 @@ enum LockFailure {
   chooseFileFirst,
   passwordNotGood,
 
+  /// The text is over what one locked message can carry.
+  textTooLong,
+
   /// A file was stopped: the core removed its partial output.
   stopped,
   failed,

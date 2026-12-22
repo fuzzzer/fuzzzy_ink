@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -80,6 +81,10 @@ class LockFlowCubit extends Cubit<LockFlowState> {
     );
   }
 
+  /// The longest text one locked message carries: 1 MiB of UTF-8, the
+  /// core's own limit (`MAX_TEXT_LEN`). Longer goes as a file.
+  static const maxTextBytes = 1 << 20;
+
   /// Locks what was written or chosen. [password] is used only when the
   /// target is [LockTarget.password].
   Future<void> lock({String text = '', String password = ''}) async {
@@ -91,6 +96,12 @@ class LockFlowCubit extends Cubit<LockFlowState> {
       return _fail(LockFailure.writeSomethingFirst);
     }
     if (isFile && file == null) return _fail(LockFailure.chooseFileFirst);
+    // Said in its own words before anything is spent; the core refuses the
+    // same text as an unsupported format (security analysis round 2,
+    // 2026-12-22: a kept result must always fit the history).
+    if (!isFile && utf8.encode(text).length > maxTextBytes) {
+      return _fail(LockFailure.textTooLong);
+    }
     if (target.isPassword &&
         !passwordStrengthService.isStrongEnough(password)) {
       return _fail(LockFailure.passwordNotGood);
@@ -115,6 +126,9 @@ class LockFlowCubit extends Cubit<LockFlowState> {
   Future<void> _lockTextFor(ChatGeneralData chat, String text) async {
     final locked = await pendingWork.lockText(chatId: chat.chatId, text: text);
     final blob = locked.blob;
+    if (locked.failure == CryptoCoreFailureType.unsupportedFormat) {
+      return _fail(LockFailure.textTooLong);
+    }
     if (locked.failure != null || blob == null) {
       return _fail(LockFailure.failed);
     }

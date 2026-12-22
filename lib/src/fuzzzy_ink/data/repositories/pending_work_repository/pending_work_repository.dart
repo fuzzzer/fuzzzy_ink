@@ -188,8 +188,54 @@ class PendingWorkRepository {
       );
     } catch (error) {
       logger.e('KEPT: a message row could not be written: $error');
+      if (!_canNeverBeSaved(encryptedMessage, seal)) return null;
+      return _savePlaceholder(chatId: chatId, isSent: isSent, receipt: receipt);
+    }
+    await _acknowledge(chatId, receipt);
+    return id;
+  }
+
+  /// A row the database refuses for a reason that never passes: it is over
+  /// what one record can hold. Only a result an earlier build kept can be
+  /// that large; the core now caps a message's text at 1 MiB.
+  static bool _canNeverBeSaved(String encryptedMessage, Uint8List seal) =>
+      encryptedMessage.length + seal.length * 4 ~/ 3 > _largestRow;
+
+  /// Half of what the database takes in one record (16 MiB), counted in
+  /// characters: under it, a failed write is taken as passing and the
+  /// result stays kept for the next replay.
+  static const _largestRow = 8 << 20;
+
+  /// The history gets a short row that says a message was here and was too
+  /// large to keep, and the result is acknowledged. Without it the result
+  /// would stay kept for good, fill the chat's list of kept results, and
+  /// every later open or send in that chat would be refused (security
+  /// analysis round 2, 2026-12-22). `null` when even that row cannot be
+  /// written now; the next replay tries again.
+  Future<int?> _savePlaceholder({
+    required String chatId,
+    required bool isSent,
+    required String receipt,
+  }) async {
+    final int id;
+    try {
+      id = await messageDataRepository.addMessage(
+        MessageData(
+          id: 0,
+          chatId: chatId,
+          type: MessageType.text,
+          encryptedMessage: '',
+          decryptedMessage: currentContextLocalization.historyTooLargeToKeep,
+          sentAt: DateTime.now(),
+          isSent: isSent,
+        ),
+        notifyListeners: true,
+      );
+    } catch (error) {
+      logger.e('KEPT: no placeholder row could be written: $error');
       return null;
     }
+    logger.w('KEPT: a result too large for the history got a placeholder row');
     await _acknowledge(chatId, receipt);
     return id;
   }

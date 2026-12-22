@@ -120,6 +120,11 @@ void main() {
       (LockFailure.writeSomethingFirst, 'Write something first.'),
       (LockFailure.chooseFileFirst, 'Choose a file first.'),
       (LockFailure.stopped, 'Stopped. Nothing was kept.'),
+      (
+        LockFailure.textTooLong,
+        'This text is too long to lock as a message. Shorten it, or save '
+            'it as a file and lock the file.',
+      ),
       (LockFailure.failed, "Couldn't lock it. Try again."),
     ]) {
       testWidgets('$failure is one short line', (tester) async {

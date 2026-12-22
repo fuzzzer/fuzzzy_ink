@@ -138,6 +138,7 @@ class _LockWhatViewState extends State<LockWhatView> {
                         localizations.lockChooseFileFirst,
                       LockFailure.stopped =>
                         localizations.lockStoppedNothingKept,
+                      LockFailure.textTooLong => localizations.lockTextTooLong,
                       LockFailure.failed => localizations.lockFailed,
                       LockFailure.passwordNotGood || null => null,
                     },
