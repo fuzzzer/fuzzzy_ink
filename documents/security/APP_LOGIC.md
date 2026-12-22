@@ -85,9 +85,13 @@ recovery key (20 B) ──Argon2id───────────────�
 
 Options (`L/core/constants/default_constants.dart:17-46`): iOS `accountName com.fuzzzycore.ink.keys`,
 `unlocked_this_device`; macOS the same plus `usesDataProtectionKeychain: appFlavor != 'development'`; Android
-`secureStorageAndroidOptions` = `resetOnError: false`, `migrateOnAlgorithmChange: true`, `migrateWithBackup: true` in
+`secureStorageAndroidOptions` = `resetOnError: false`, `migrateOnAlgorithmChange: true`, `migrateWithBackup: false` in
 every construction (security analysis round 1, 2026-12-21: the plugin default deleted entries on a Keystore error and
 answered "nothing stored"; now the error reaches the app as a `PlatformException` → `io` → `storageUnavailable`).
+`migrateWithBackup` is off on purpose (round 2, 2026-12-22): in the pinned plugin (10.3.4) that path deletes every
+entry and the wrapped storage key when the start-up unwrap fails once and then works (no backup is made when the key
+algorithm did not change), and on an install without algorithm markers whenever its probe fails. The plain
+migration decrypts every entry first and stops with an error before it deletes anything.
 
 | Key | Content | Written by |
 |---|---|---|
@@ -98,7 +102,7 @@ answered "nothing stored"; now the error reaches the app as a `PlatformException
 | `vault_key_recovery_v2` | `0x11` vault key sealed to the lock (own-password vault only) | `:32` |
 | `crypto_store_key_v1` | legacy (pre-master-password) store key — only detected, never used | `:36` |
 | `auto_lock_settings_v1` | `0x20` `app-setting`‖`auto-lock` under store key | `L/.../auto_lock_settings_local_data_source.dart:17` |
-| `app_lock_throttle_v1`, `vault_password_throttle_v1` | `"<failures>;<untilMs or empty>;<servedMs>"` plaintext (older builds: no third part) | `L/.../app_lock_throttle_local_data_source.dart:19-22,44-50` |
+| `app_lock_throttle_v1`, `vault_password_throttle_v1` | `"<failures>;<untilMs or empty>;<servedMs>;<boot-clock ms or empty>"` plaintext (older builds: two or three parts); a value that does not parse is an error, never "no failures" | `L/.../app_lock_throttle_local_data_source.dart:19-22,44-50` |
 | `biometric_enabled_{chat,vault}`, `biometric_key_version_{chat,vault}` (now `3`), `biometric_legacy_cleanup_{chat,vault}` | flags | `L/fuzzy_auth/data/repositories/biometric_auth_repository.dart` |
 | `quick_unlock_wrap_{chat,vault}` | base64 `0x10`: the store key (chat) or the vault key (vault) under the quick-unlock secret, AAD `store-key-quick-unlock` / `vault-key-quick-unlock` ‖ `0x00` ‖ SHA-256(the safe's wrapped key in `vault.meta`), so a safe's copy opens only while `vault.meta` still holds that wrapped key (`PROTOCOL.md` §10.2a) | same file |
 
@@ -106,8 +110,15 @@ answered "nothing stored"; now the error reaches the app as a `PlatformException
 core drew (32 base32 characters, the recovery key's form), released only after a biometric prompt
 (`authenticationValidityDurationSeconds: -1`, biometric-only). It opens one wrap on this device and is no
 password. The older items `fuzzy_biometric_password_{chat,vault}` (Android `…_v2_…`), which held the plaintext
-password, are never read again: a copy below version 3 is turned off and deleted on every platform
-(`discardOutdatedCopy`), and the person turns quick unlock on again once (security analysis round 1).
+password, are replaced, not left: `checkOutdatedCopy` keeps a copy that sat behind strong, every-use biometrics
+(Android version 2, every Apple copy) **unread for exactly one unlock** (`biometric_legacy_convert_{chat,vault}`
+marks it). That unlock reads the old item behind the system prompt, opens the store or the safe the way a typed
+password does, makes the new quick-unlock copy and only when that copy is complete deletes the old item (clean-up
+noted first, finished at the next start if interrupted; a new copy that could not be made leaves the old one for the
+next unlock). A typed password, a recovery, turning quick unlock off or erase deletes it unread. Copies under the old,
+weaker Android key (no version) are still deleted unread, with the one-time notice. Before (round 1) every old copy
+was deleted at launch, which locked out for good whoever only used the fingerprint and had forgotten the password
+(security analysis round 2, 2026-12-22).
 
 `MasterKeyLocalDataSource.read()` returns blobs only if **both** the password wrap and the store wrap exist
 (`master_key_local_data_source.dart:74-85`).
@@ -192,16 +203,22 @@ Opened in `L/core/dependency_injection.dart:51-62` with 5 collections; `compactO
 ```
 1 status = ChatAuthRepository.status()                                     chat_auth_repository.dart:31-54
     read blobs (secure-storage exception -> io; a staged recovery key with its ready mark is finished first, 3.6)
+    blobs == null, chats or a vault on disk, any own wrap present (password, store, recovery, recovery lock)
+                                          -> keysMissing (a set that lost a part; round 2)
     blobs == null, chats or a vault on disk, no legacy key -> keysMissing (check throwing counts as data)
+    legacy key = crypto_store_key_v1, or on iPhone and Mac only a wrap under the old shared service (elsewhere the
+                 "old" storage is the current one, so a wrap there is this build's own; round 2)
     blobs == null                         -> notSetUp
     blobs present but store folder absent -> notSetUp   (reinstall; folder check throwing counts as present)
     else                                  -> ready
 2 io       -> cryptoCoreService.close(); emit storageUnavailable  (fail closed, retry offered)
 2b keysMissing -> close(); emit keysMissing: lock screen says nothing was erased, Try again, Erase only after the
-              confirm dialog; no recovery link (the recovery wrap lived in the same storage)
-3 notSetUp -> hasLegacyData() (crypto_store_key_v1 or legacy markers) ; emit setupRequired(previousDataFound)
-4 ready    -> biometric.discardOutdatedCopy(chat); isEnabled(chat); throttle.read(); emit locked(lockoutRemaining);
-              start 1 s ticker
+              confirm dialog; "Use recovery key" only when the store wrap and the recovery wrap are both still
+              there (recover() needs only those two and writes a new password wrap; round 2)
+3 notSetUp -> hasLegacyData() ; emit setupRequired(previousDataFound); with previousDataFound the first run asks
+              "Erase everything?" and erases only on an explicit yes (round 2)
+4 ready    -> biometric.checkOutdatedCopy(chat) (kept -> biometricLegacy, dropped -> one-time notice);
+              isEnabled(chat); throttle.read(); emit locked(lockoutRemaining); start 1 s ticker
 ```
 
 ### 3.2 First run (`L/fuzzy_auth/bloc/master_password_setup_cubit/master_password_setup_cubit.dart`)
@@ -246,11 +263,18 @@ half-made store. `ChatAuthRepository.setUp` (`chat_auth_repository.dart:76-91`, 
 
 ### 3.3 Password strength (`L/core/services/password_strength_service/password_strength_service.dart`)
 
-`score = min(len·5, 40) + 15 per class (upper, lower, digit, special) − 15 sequence ("abc", "qwe", "321") − 15 triple
-repeat − 20 if len < 6`; a 36-entry common list, or such a word padded at the edges, one repeated piece
-("summersummer") or fewer than 5 different characters is weak. Level is capped by length: under 8 characters weak,
-under 12 (`minNewPasswordLength`) at most fair. `isStrongEnough` ⇔ good or strong, so ≥ 12 characters (security
-analysis round 1, 2026-12-21; was: 4 characters of four kinds, or a capitalised 6-letter word, passed). Applies to
+The level comes from an estimate of the guesses a password takes, in bits (`password_guess_estimate.dart`,
+security analysis round 2, 2026-12-22; the earlier score counted length and character classes, so twelve digits or
+two plain words reached "good"). The password is cut into pieces in the cheapest way (every cut tried, costs
+added): a run of letters (about 2 bits a letter when it reads like words, 4.2 when it does not, 4.7 for one or two
+letters between other things, 2.5 for other scripts; +1 for a leading capital or all capitals, 1.5 per other
+capital), a run of digits (3.32 a digit, less for a run in order, a year, a date, doubled digits, two-digit steps),
+a symbol (4.5; 1.5 for space, `-`, `_`, `.`, `,`), a common password (5), a keyboard row, a run in order, or a
+piece said earlier in the same password, forwards or backwards (4). Levels: under 25 bits weak, under 40 fair,
+under 60 good, else strong. A 36-entry common list (also padded at the edges), one repeated piece or fewer than 5
+different characters is weak outright. The level is also capped by length: under 8 characters weak, under 12
+(`minNewPasswordLength`) at most fair. `isStrongEnough` ⇔ good or strong, so ≥ 12 characters **and** ≥ 40 bits
+(round 1 set the length; round 2 the estimate). No word list is shipped: it errs low on words, not high. Applies to
 every NEW password: master, the vault's own password, Basics, Lock-with-password and archive export. Existing
 passwords are never re-checked (unlock and open paths do not call it), so an older short one keeps working until it
 is next changed. The meter says "Use at least 12 characters" while shorter. Not cryptography; the core accepts any non-empty password for wraps and **any password, even empty, for
@@ -262,9 +286,10 @@ is next changed. The meter says "Use at least 12 characters" while shorter. Not 
 UI guard: ignore empty field, running wait, unlocking, initial            L/fuzzy_auth/ui/pages/chat_unlock_page/chat_unlock_page.dart:105-112
 unlock(password):
   1 if _attemptRunning: return; set it
-  2 t = throttle.read()      read error -> a 30 s wait, again at every read while unreadable (fail closed)
-    remaining = max(stored wall-clock end, monotonic end) - now, capped at waitAfter(n); a new process takes the
-    monotonic end as now + (waitAfter(n) - served), served = what a running app measured and stored
+  2 t = throttle.read()      read error or damaged value -> a 30 s wait, written over the entry once per process
+                             so it heals; if no write is taken either, the count lives in memory (fail closed)
+    remaining = waitAfter(n) - served - (bootClock now - bootMark); bootClock = time since the device started,
+    sleep included (BootClock); a clock below the mark = the device restarted: only `served` counts
     if remaining > 0: emit locked(wait); return  (no Argon2 run)
   3 emit unlocking
   4 ChatAuthRepository.unlock(password)                                    chat_auth_repository.dart:134-145
@@ -284,12 +309,18 @@ unlock(password):
 Waits (`L/.../app_lock_throttle_data.dart:12-51`): 5 free attempts; failure #5 → 30 s, #6 → 1 min, #7 → 2 min,
 #8 → 5 min, #9 → 10 min, ≥ #10 → 15 min. Reset only by success or recovery. The count is shared by every form that
 takes the master password (unlock, change password, enable biometrics, new recovery key, vault create / unlock with
-master / own-password switch). A monotonic end is kept in process, and the part of the wait measured on it is stored
-(`served`, rewritten at each read when it moved ≥ 1 s), so a restart after moving the clock forward does not end a
-wait; time with the app closed does not count either (security analysis round 1).
+master / own-password switch). The wait runs on one clock that cannot be set, the device's boot clock (round 2,
+2026-12-22): the record keeps how much had passed (`served`) and the clock's reading then (`bootMark`); whatever
+the clock moved on since counts, with the app open, closed or the phone asleep. Moving the date changes nothing;
+a phone that slept through the wait has served it; a new process waits only the rest; after a restart of the device
+only `served` counts (recorded every 5 s while the countdown runs) and the rest is waited again. The lock screen's
+countdown asks the same clock every second and re-reads the record every 5 s and at zero. Before, the wait ran on
+a process stopwatch that stands still in sleep and restarts with the process, and the countdown on the wall clock.
 
 Biometric unlock (`fuzzy_auth_cubit.dart` `unlockWithBiometrics`): `readSecret(chat)` → secret and wrap →
-`CCS.openStoreWithQuickUnlock(wrap, secret)` (one Argon2id run): opened ⇒ clear the count, authenticated; a copy
+`CCS.openStoreWithQuickUnlock(wrap, secret)` (one Argon2id run): opened ⇒ authenticated, **the wrong-password
+count and its wait stay** (round 2: the fingerprint proves nothing about the password, and the safe, a password
+change and a new recovery key share that count; `lock()` reads the wait again); a copy
 that is gone (no item, no wrap) or does not open (`wrongPassword` / `corrupt` / `unsupportedFormat`) ⇒ disable,
 emit `biometricInvalidated`, **nothing counted as a wrong password**; `io` ⇒ storage unavailable; a cancelled
 prompt or any other error ⇒ stay locked. No password is read, tried or counted on this path, and there is no
@@ -355,6 +386,8 @@ idle timer: restarted on pointer down/move/signal and hardware keys (:68-77,149-
 lifecycle: hidden/paused (whatever the lock state) -> _leftAt = wall clock, start Stopwatch; if unlocked:
            background 0 or used up -> lock now, else timer(background - away)
            access gained while _leftAt is set (an unlock that ended away) -> the same rule at once
+           settings loaded or changed while away and unlocked -> the same rule again, with the person's own times
+           (round 2: the first unlock after a start kept the standard minute, whatever was chosen)
            resumed -> cancel; if wall<0 || wall>=bg || mono>=bg -> lock, else restart idle
            (security analysis round 1: before, an unlock still running when the app left skipped the rule)
 vault: own fixed 5-minute timer from unlock, never extended                  vault_auth_cubit.dart:22,574-577
@@ -1346,3 +1379,33 @@ Never: master, store, KEK, history, vault, file keys, Olm state, recovery-lock s
 I1–I5 and I7–I8 are the ones a hybrid layer touches: the extra KEM state must be inside the same sealed `ChatState`,
 committed in the same `with_state_mut` write, checked before the Olm commit, and bound into the same inner header /
 signature domains; `0x01` and `0x06` chats and existing state files (all optional fields absent) must keep loading.
+
+### 15.5 Security analysis round 2, app side (2026-12-22): what changed, in one place
+
+The sections above carry the detail; this is the list.
+
+- **Erase** (§3.9): keys first, as before. When Android's secure-storage plugin cannot start, its delete-all and
+  the entry-by-entry delete both fail; the runner's `clearSecureStorage` (device channel) then clears the plugin's
+  preference files and its two Keystore keys by name, and the erase goes on. A biometric copy that cannot be
+  deleted no longer stops it (the wraps are gone). A failed erase names the way out (clear the app's storage, or
+  reinstall). Nothing that holds a person's data is erased without an explicit yes, the first run included.
+- **Safe quick unlock** (§4): the copy is bound to the safe's wrapped key. `vault.meta` is read fresh right before
+  the copy is tried and its wrapped key goes to the core, which answers `wrongPassword` for a copy made for another
+  one; the copy is then dropped and the safe stays locked. The own-password switch drops the copy inside its
+  before-commit step; recovery and a change of wrapping drop it after, never throwing.
+- **Trust on screen** (§7): a list fetch a newer trust read overtook no longer shows its older answer; every
+  history row (any screen, the unlock replay included), Open ending in a problem, and landing on a person re-read
+  the chips. A check the core withdrew (the partner's side of the protection was set up again) is followed per chat
+  in SharedPreferences (`quantum_check_seen_`, `quantum_check_withdrawn_`): the person's page says so calmly until
+  the numbers are compared again, and the one-time offer is due again; the person's own "Mark as not checked" is
+  not reported. While the partner's phone still shows the old number, neither Same nor Different is offered,
+  checked before or not.
+- **Replies** (§6.4): "someone else may have answered" needs a remembered first reply to differ from; a pairing
+  repaired without one says "already connected". An unprotected reply to a protected invite tapped as a link for
+  a connected chat goes to Open, which has the words for it.
+- **Text size** (§8): Lock refuses a text over 1 MiB of UTF-8 in its own words before anything is spent; Open
+  refuses pasted text longer than any message can be without asking the core. A kept result the database can never
+  store (over 8 MiB, only from an earlier build) gets a short placeholder row and is acknowledged, so a chat is
+  never blocked by it.
+- **Database** (§2.2): opened with `relaxedDurability: false`: a row is on disk before the app acknowledges the
+  kept result it came from.

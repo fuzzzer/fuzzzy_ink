@@ -85,8 +85,48 @@ All notable changes to Fuzzzy Ink are documented here. The format follows
   - A locked message or file this phone has no key for (too old, already opened here, or meant for someone else)
     now says so, instead of "damaged".
   - **Fingerprint and face unlock no longer keep your password on the phone.** They now keep a random secret that
-    only opens the app (or My safe) on this phone and is useless anywhere else. Because of this change, fingerprint
-    or face unlock is turned off once by the update: turn it on again in Settings.
+    only opens the app (or My safe) on this phone and is useless anywhere else. The update switches over
+    by itself the first time you unlock with your fingerprint or face (Android asks for it twice that once). If you
+    type your password first instead, quick unlock is turned off and the app says so: turn it on again in Settings.
+- **Fixes from the second independent security review of this version (app side):**
+  - **The update no longer locks out anyone who only used their fingerprint or face.** The first version of the
+    change above deleted the old fingerprint copy at once; someone who had forgotten the master password and had no
+    recovery key could never get in again. The old copy now stays for exactly one unlock, which replaces it.
+  - On Android, a passing error in the phone's key storage at app start can no longer wipe the app's keys (a
+    storage option added after the first review could do that).
+  - A phone that lost only one of its keys is no longer taken for an earlier test version and erased at the first
+    run. It shows "keys missing"; if you saved a recovery key and the right keys are still there, the recovery key
+    gets you back in. Nothing is erased without your explicit yes, the first run included.
+  - When Android's key storage is broken for good, "Erase everything" now works, so the app is no longer stuck on
+    that screen. If erasing still fails, the app tells you how to start over.
+  - **The wait after wrong passwords is fair and cannot be skipped.** It now runs on the phone's own time since
+    it was switched on: time with the phone asleep or the app closed counts, changing the date does nothing, and
+    the countdown shows the same clock the check uses. Only switching the phone off and on repeats the part not yet
+    waited. A fingerprint or face unlock no longer clears the count of wrong master passwords. A count the app
+    can't read becomes one 30-second wait and repairs itself, instead of refusing every password for good.
+  - **New passwords are judged by how hard they are to guess, not by their length.** Twelve digits, a date or two
+    plain words no longer pass. Four random words, or a mix of letters, digits and symbols with no pattern, do.
+    Your current passwords keep working.
+  - "Right away" as your lock time now also holds for the first unlock after starting the app.
+  - A person's "Checked" mark and protection line are current wherever you opened a message from (Home, a link, a
+    shared file), and an old "Checked" can no longer come back after you unmarked someone.
+  - If the protection of a chat is set up again on the other phone, your earlier check no longer covers it. The
+    person's page now tells you so and asks you to compare numbers again; before, it said nothing.
+  - While the other phone still shows the old number, the numbers screen no longer offers "Same" or "Different"
+    (comparing then would always look different), also for people you never checked.
+  - A reply you tap again after the app repaired an interrupted connection no longer warns that "someone else may
+    have answered". An unprotected reply to a protected invite is named as such when it arrives as a link too.
+  - A text over about 1 MB is refused before locking, with its own words ("save it as a file and lock the file"),
+    and an over-long paste in Open says what is wrong. A message too large for the history can no longer block a
+    chat.
+  - The history is written to disk before the app lets go of its safety copy, so a power cut cannot lose the last
+    message.
+  - The safe's fingerprint or face unlock can no longer open the safe with an old key after its password was
+    changed.
+  - Release signing keys are now kept behind a protected step that runs only for release tags and needs the
+    owner's approval, and macOS and Windows signing no longer happen on the machine that built the app.
+- **After updating:** if an older Fuzzzy Ink said a message is too old, keep the message and open it again after
+  updating.
 - **Crypto library security update.** The library that runs chats and pairing (vodozemac) moves from 0.10.0 to
   0.11.2, with the curve, JSON and hashing libraries under it, which closes six published security advisories,
   the most important about keys that were not fully wiped from memory. Messages look exactly as before: chats,
