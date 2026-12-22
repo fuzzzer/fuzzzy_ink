@@ -358,10 +358,13 @@ arrives (the answerer goes back to the derivation kept for the honest key, or an
 if that answer had never been sent, and the copy is out again), with two exceptions. (1) The copy's own
 message on the epoch is accepted first: the copy holds the epoch and the honest device is locked out until
 the chat is paired again. (2) The copy gets **four** own offers opened and the answerer sends at least one
-message after each, all before the honest offer arrives: the four places are taken, the honest offer is not
-answered, the answerer's direction stops and the copy follows the outer layer of what the answerer sends
-without writing on the epoch itself; the chat is paired again (round 3; offers alone, with nothing sent
-between them, take no place). Both need a copy from the **same** epoch as the offer: an offer is accepted
+message after each, all before the answerer has sent a message under its answer to the honest key: the four
+places are taken, the honest offerer's next offer is not answered, the answerer's direction stops and the
+copy follows the outer layer of what the answerer sends without writing on the epoch itself; the chat is
+paired again (round 3; offers alone, with nothing sent between them, take no place). An honest offer that
+the answerer has opened and answered, but has not yet written a message under, does not protect: that answer
+reached nobody, so the copy's first offer wipes it. An answer the answerer has written to keeps its place and
+the honest offer brings it back. Both need a copy from the **same** epoch as the offer: an offer is accepted
 only for the epoch after the one its message is written on (§8.2, §9.2 check 8), so a copy from an earlier
 epoch cannot offer at all. After the offerer has been heard on the epoch no offer changes it (before round 2
 the record lived for the whole epoch, so the copy could take the epoch over at any time). Olm alone gives the
@@ -838,7 +841,8 @@ A copier who can also get **one message opened** by the partner is between the t
 offerer's state from before its offer it can have the epoch derived for a key of its own while the answer is
 still out, and then follows the outer layer (not Olm, once Olm has moved on) until the honest offerer is heard
 again, or for good if its own message on the epoch is accepted first, or if four of its offers were each
-answered and written to before the honest offer arrives (§4.6). For the answerer, healing against
+answered and written to before the answerer has written a message under its answer to the honest key (an
+honest offer answered but not yet written to does not protect, §4.6). For the answerer, healing against
 such a copier completes when it has accepted the offerer's first message on the new epoch; from then on the
 epoch's key cannot be changed. Tests: `pq::tests::reanswer::an_old_copy_*`.
 
@@ -1822,12 +1826,17 @@ may record, change, replay, reorder or drop anything on that channel, now and fo
     after the offerer installed from it. The offerer wiped its seed when it installed and offers that epoch
     no more, so nothing brings the two back in step. Two cases. Put back to before it opened the offer and
     not shown it again, the device stays on the old epoch: it cannot open the offerer's messages of the new
-    epoch (they carry no answer), while its own messages keep opening on the offerer's old chain for as long
-    as that chain is kept (§8.5). Put back and shown the offer again (the same message, which its restored
-    state has not opened), it encapsulates a second time; the two sides then hold different keys for the
-    epoch and neither direction opens. In both cases the messages that do not open read as damaged
-    (`Corrupt`): the core has no error of its own for "out of step, pair again". Olm alone would have
-    survived this restore. Repairing it would need the offerer to keep its seed
+    epoch (they carry no answer). Whether its own messages still open depends on where its classical ratchet
+    stood when it was put back. If its last step was a receive, its first message after the restore starts
+    a ratchet step from a key the offerer has moved past: the classical layer itself is broken by the
+    restore and neither direction opens. If its last step was a send, its own messages keep opening on the
+    offerer's old chain for as long as that chain is kept (§8.5). Put back and shown the offer again (the
+    same message, which its restored state has not opened), it encapsulates a second time; the two sides
+    then hold different keys for the epoch and neither direction opens. In both cases the messages that do
+    not open read as damaged (`Corrupt`): the core has no error of its own for "out of step, pair again".
+    A classical chat survives this restore only when the lost message did not start a new ratchet step
+    (the answer went out on a sending chain the device had already started and the offerer had not yet
+    read); otherwise it loses the same directions. Repairing it would need the offerer to keep its seed
     and the previous root key after installing, which is the record §4.6 keeps as short as it can, on the side
     where no confirmation ends it. (b) More than four keys for one epoch whose answers were sent (four restores
     of the offerer inside one unanswered re-key, each answered and written to). (c) A rollback past a whole Olm
@@ -1842,8 +1851,12 @@ may record, change, replay, reorder or drop anything on that channel, now and fo
     partner before the device's own (§4.6, §8.4). It needs the copied state and one message opened by the
     partner; Olm alone gives the same attacker the same window. The same copy can instead stop the partner's
     direction for good without writing on the epoch: four own offers opened by the partner, the partner
-    sending after each, all before the device's own offer arrives; the device's offer is then not answered
-    (test `pq::tests::reanswer::four_sent_answers_to_a_same_epoch_copy_are_the_documented_limit`). Offers
+    sending after each, all before the partner has sent a message under its answer to the device's own key;
+    the device's next offer is then not answered
+    (test `pq::tests::reanswer::four_sent_answers_to_a_same_epoch_copy_are_the_documented_limit`). An offer
+    of the device that the partner has opened and answered, but not yet written a message under, does not
+    protect: the copy's first offer wipes that answer
+    (`::a_real_offer_answered_but_not_written_to_does_not_protect`). Offers
     with nothing sent between them take no place
     (`::injected_offers_do_not_lock_the_real_offerer_out`), and a copy from an earlier epoch cannot offer at
     all (`::an_offer_for_an_epoch_its_message_is_not_written_on_is_refused`). In either case the chat is
