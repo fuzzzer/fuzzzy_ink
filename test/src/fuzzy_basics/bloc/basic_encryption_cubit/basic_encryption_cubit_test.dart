@@ -9,7 +9,7 @@ import 'package:mocktail/mocktail.dart';
 
 class MockCryptoCoreService extends Mock implements CryptoCoreService {}
 
-const _key = 'Correct-Horse-7';
+const _key = 'correct horse battery staple';
 const _blob = '${fuzzIdentificator}RlVaWgEF';
 
 void main() {

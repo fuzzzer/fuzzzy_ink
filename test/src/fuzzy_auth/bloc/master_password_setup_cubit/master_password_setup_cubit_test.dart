@@ -23,7 +23,7 @@ void main() {
   late MockAppResetRepository reset;
   late MockFuzzyAuthStore store;
   late MockBiometricAuthRepository biometrics;
-  const strong = 'quiet lantern river 58!';
+  const strong = 'quiet lantern river orbit maple 58!';
   final quickUnlock = CryptoCoreQuickUnlock(
     secret: 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345-6789',
     wrap: Uint8List.fromList([7, 8, 9]),

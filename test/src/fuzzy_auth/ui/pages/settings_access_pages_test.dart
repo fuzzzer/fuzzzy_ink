@@ -14,7 +14,7 @@ import '../../../../helpers/access_harness.dart';
 void main() {
   late AccessHarness harness;
   final l10n = FuzzzyInkLocalizationsEn();
-  const strong = 'quiet lantern river 58!';
+  const strong = 'quiet lantern river orbit maple 58!';
   const ownSafe = VaultAuthState(
     authState: VaultAuthEnum.locked,
     usesOwnPassword: true,

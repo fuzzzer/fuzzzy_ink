@@ -13,7 +13,7 @@ import '../../../helpers/crypto_core_test_init.dart';
 // ---------------------------------------------------------------------------
 
 const _chatId = '6f1e9b2c-3d4a-4f5b-8c6d-7e8f9a0b1c2d';
-const _password = 'correct horse';
+const _password = 'correct horse battery staple';
 
 /// 3 MiB of non-repeating bytes: three 1 MiB chunks.
 Uint8List _plaintext() {

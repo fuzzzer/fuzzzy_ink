@@ -13,7 +13,7 @@ import 'package:path/path.dart' as path;
 
 class MockCryptoCoreService extends Mock implements CryptoCoreService {}
 
-const _password = 'correct horse';
+const _password = 'correct horse battery staple';
 
 FileProcessingHandler _handler(List<FileProcessingProgress> events) =>
     FileProcessingHandler(

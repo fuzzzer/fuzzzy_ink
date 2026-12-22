@@ -11,7 +11,7 @@ import '../../../helpers/crypto_core_test_init.dart';
 // fuzzy_basics text path, on a service whose store is never opened.
 // ---------------------------------------------------------------------------
 
-const _password = 'correct horse';
+const _password = 'correct horse battery staple';
 const _text = "grandma's cookies — ბებიას ნამცხვარი 🍪";
 
 T _dataOf<T>(CryptoCoreResponse<T> res) => (res as CryptoCoreSuccess<T>).data;

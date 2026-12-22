@@ -30,7 +30,7 @@ void main() {
 
     await pumpRedesign(
       tester,
-      const PasswordMeter(password: 'quiet lantern river 58!'),
+      const PasswordMeter(password: 'quiet lantern river orbit maple 58!'),
     );
     expect(find.text(l10n.accessStrengthStrong), findsOneWidget);
     expect(

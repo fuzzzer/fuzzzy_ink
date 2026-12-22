@@ -22,7 +22,7 @@ void main() {
   late StreamController<MasterPasswordRecoveryState> changes;
   final l10n = FuzzzyInkLocalizationsEn();
   const key = 'AAAQ EAYE AUDA OCAJ BIFQ YDIO B4IB CEQZ';
-  const strong = 'quiet lantern river 58!';
+  const strong = 'quiet lantern river orbit maple 58!';
 
   setUp(() async {
     harness = AccessHarness();

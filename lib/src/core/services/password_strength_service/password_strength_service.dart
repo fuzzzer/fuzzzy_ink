@@ -1,4 +1,5 @@
 import '../../../fuzzy_vault/data/models/password_strength.dart';
+import 'password_guess_estimate.dart';
 
 class PasswordStrengthService {
   static const kMinLength = 'Length >= 8';
@@ -56,25 +57,35 @@ class PasswordStrengthService {
     'access',
   };
 
-  static final _sequentialPattern = RegExp(
-    '(012|123|234|345|456|567|678|789|890|987|876|765|654|543|432|321|210|abc|bcd|cde|def|efg|fgh|ghi|hij|ijk|jkl|klm|lmn|mno|nop|opq|pqr|qrs|rst|stu|tuv|uvw|vwx|wxy|xyz|qwe|wer|ert|rty|tyu|yui|uio|iop|asd|sdf|dfg|fgh|ghj|hjk|zxc|xcv|cvb|vbn|bnm)',
-    caseSensitive: false,
-  );
-
   /// One short piece said again and again (`summersummer`, `abcabcabcabc`).
   static final _repeatedUnitPattern = RegExp(r'^(.{1,6})\1+$');
-  static final _repeatingPattern = RegExp(r'(.)\1{2,}');
   static final _nonLetterEdgesPattern = RegExp(r'^[^a-z]+|[^a-z]+$');
+
+  /// The guesses a new password must take, as bits: "good". Under it, a
+  /// password of any length is "fair" at most (security analysis round 2,
+  /// 2026-12-22: twelve digits and two plain words used to pass). Four
+  /// random common words reach it; so do thirteen random digits or eight
+  /// random characters of every kind (with the length rule, twelve).
+  static const goodBits = 40;
+
+  /// "Fair" and "strong" on the same measure.
+  static const fairBits = 25;
+  static const strongBits = 60;
 
   /// The bar every new password in the app must reach — the master
   /// password, a vault password, a Basics password, a password-locked text
   /// or file, an archive password: "good" or better, which needs at least
-  /// [minNewPasswordLength] characters.
+  /// [minNewPasswordLength] characters and [goodBits] of guessing. Only
+  /// new passwords meet it; one set earlier keeps working.
   bool isStrongEnough(String password) {
     final level = assess(password).level;
     return level == PasswordStrengthLevel.good ||
         level == PasswordStrengthLevel.strong;
   }
+
+  /// How hard [password] is to guess, in bits ([PasswordGuessEstimate]).
+  double guessBits(String password) =>
+      PasswordGuessEstimate.bits(password, common: _commonPasswords);
 
   PasswordStrength assess(String password) {
     final criteria = _evaluateCriteria(password);
@@ -90,11 +101,19 @@ class PasswordStrengthService {
       );
     }
 
-    final score = _calculateScore(password, criteria);
+    final bits = guessBits(password);
+    final level = bits < fairBits
+        ? PasswordStrengthLevel.weak
+        : bits < goodBits
+            ? PasswordStrengthLevel.fair
+            : bits < strongBits
+                ? PasswordStrengthLevel.good
+                : PasswordStrengthLevel.strong;
 
     return PasswordStrength(
-      score: score,
-      level: _capByLength(password, _scoreToLevel(score)),
+      // 80 bits and more fill the scale.
+      score: (bits * 100 / 80).round().clamp(0, 100),
+      level: _capByLength(password, level),
       criteriaResults: criteria,
     );
   }
@@ -138,29 +157,5 @@ class PasswordStrengthService {
       kHasSpecialChars:
           password.contains(RegExp(r'[!@#$%^&*()_+\-=\[\]{};:"|\\,.<>/?~`]')),
     };
-  }
-
-  int _calculateScore(String password, Map<String, bool> criteria) {
-    var score = 0.0;
-
-    score += (password.length * 5).clamp(0, 40);
-
-    if (criteria[kHasUppercase]!) score += 15;
-    if (criteria[kHasLowercase]!) score += 15;
-    if (criteria[kHasNumbers]!) score += 15;
-    if (criteria[kHasSpecialChars]!) score += 15;
-
-    if (_sequentialPattern.hasMatch(password.toLowerCase())) score -= 15;
-    if (_repeatingPattern.hasMatch(password)) score -= 15;
-    if (password.length < 6) score -= 20;
-
-    return score.round().clamp(0, 100);
-  }
-
-  PasswordStrengthLevel _scoreToLevel(int score) {
-    if (score < 30) return PasswordStrengthLevel.weak;
-    if (score < 55) return PasswordStrengthLevel.fair;
-    if (score < 75) return PasswordStrengthLevel.good;
-    return PasswordStrengthLevel.strong;
   }
 }

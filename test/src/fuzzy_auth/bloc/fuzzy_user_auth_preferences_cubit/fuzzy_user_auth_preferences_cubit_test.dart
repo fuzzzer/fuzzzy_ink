@@ -26,7 +26,7 @@ void main() {
 
   const weak = 'a';
   const fair = 'abcdefgh';
-  const good = 'Blue-Kettle-42';
+  const good = 'blue kettle orbit 4271';
   final recoveryWrap = Uint8List.fromList([1, 2, 3]);
   final recoveryLock = Uint8List.fromList([4, 5, 6]);
   final pending = PendingRecoveryKey(
