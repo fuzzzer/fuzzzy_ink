@@ -645,9 +645,10 @@ the only other carrier would be the user's own text, which would then show in th
 message is not lost.** The old app ran its Olm step on a copy and wrote nothing, so the message's Olm key is
 still in its state. When that app is updated, the migration of §12.3 removes the flag from its stored
 `recv_highest`, and the message opens if it is within 63 counters of the newest one accepted and within
-Olm's 40 keys per chain. The app therefore keeps a blob that answered `TooOld` available to try again
-instead of marking it failed for good, and its text for `TooOld` says "update Fuzzzy Ink and try again" when
-the chat's status is not yet `Protected`. Test:
+Olm's 40 keys per chain. Neither app keeps the refused blob: the published app cannot be changed and stores
+nothing about a message it refused, and its words for `TooOld` stay "Too old to open. Ask {name} to lock it
+again." So the message opens after the update only if the person still has the original text or `.fuzz` file
+in the channel it arrived through, and opens it again there. The release notes say so. Test:
 `store::tests::pq::a_pre_update_message_refused_by_the_old_app_opens_after_it_updates`.
 
 ### 7.2 Offer and answer
@@ -1770,7 +1771,8 @@ may record, change, replay, reorder or drop anything on that channel, now and fo
    seed) also reads the epoch that offer creates (§8.4).
 6. **One ordering edge with a partner on an old app:** a message created before the sender's update and
    opened by the old app after a newer one is `TooOld` there (§7.1). Opened in order, nothing is lost; and
-   the refused message is readable again once the partner updates, within the usual windows.
+   the refused message is readable again once the partner updates, within the usual windows, if the partner
+   still has the original text or `.fuzz` file to open again: no app keeps a refused message.
 7. **An attacker who can drop messages can delay the upgrade** of an existing chat by dropping the messages
    that carry the offer or the answer. The device that is still unprotected shows it.
 8. **The vault's recovery box uses X25519** (§13). Local only; relevant to someone who has the device, the
@@ -1892,7 +1894,7 @@ and is a recorded limitation (§13, §19.8); upgraded chats offer the new number
 | **S2** version-mismatch advice could hide a live pairing attack | Accepted. Three texts by what the device knows; a chat created protected treats a partner on version 1 as a warning; pictures screen shows its version | §11.1, §19 limit 4 |
 | **S3** deterministic outer nonce repeats after a state restore | Accepted, defence designed: a random 24-byte nonce per message in the slot header; chain step yields the key only. Layouts of `0x07` and `0x0A`, the window entries (32 bytes), sizes and vectors updated; two tests | §4.5, §4.6, §5.3, §5.4, §10, §15, §17, §18 |
 | **S4** ML-KEM wiping claims partly wrong | Accepted. Caller keeps seeds in `Zeroizing`, wraps the shared secret at once, keeps the `Hkdf` object inside one function | §2, §4.1 |
-| **S5** the old-app "too old" case is recoverable | Accepted. Stated, the app keeps such blobs retryable, test added | §7.1, §19 limit 6, §18.2 |
+| **S5** the old-app "too old" case is recoverable | Accepted. Stated; no app keeps such blobs, so it is recoverable only from the original text or file the person still has; core test added | §7.1, §19 limit 6, §18.2 |
 | **S6** migration: the bitmap is not fully relative to the highest | Accepted. Stated, with the instruction not to "repair" it | §12.3 |
 | **S7** healing latency and visible re-key | Accepted as text; thresholds stay 50/60 by coordinator decision, trade-off written out | §8.1, §19 limit 3 and 5 |
 | **S8** state size underestimated | Accepted and recomputed for 32-byte window entries (the nonce is no longer stored): about 40 kB added, 70 to 80 kB in all, worst case | §12.4 |
