@@ -57,6 +57,12 @@ class DependencyInjection {
         StoredVaultMetadataSchema,
       ],
       directory: supportDirectory.path,
+      // Every write is on disk before it returns. The app acknowledges a
+      // kept result to the core right after its own row is written, and
+      // the core then drops its copy: with the library's default (relaxed
+      // durability) a power loss could take the last row while the copy
+      // was already gone (security analysis round 2, 2026-12-22).
+      relaxedDurability: false,
       compactOnLaunch:
           compactNow ? const CompactCondition(minFileSize: 0) : null,
     );
