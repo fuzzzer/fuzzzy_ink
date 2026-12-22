@@ -121,6 +121,8 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
       final metadata = (metaRes as VaultSuccess<VaultMetadata>).data;
       final ownRes = cryptoRepository.usesOwnPassword(metadata);
       final usesOwn = ownRes is VaultSuccess<bool> && ownRes.data;
+      final outdated =
+          await biometricAuthRepository.checkOutdatedCopy(BiometricScope.vault);
       final biometricEnabled =
           await biometricAuthRepository.isEnabled(BiometricScope.vault);
       emit(
@@ -128,6 +130,8 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
           status: StateStatus.success,
           authState: VaultAuthEnum.locked,
           biometricEnabled: biometricEnabled,
+          biometricReset: outdated == OutdatedBiometricCopy.dropped,
+          biometricLegacy: outdated == OutdatedBiometricCopy.kept,
           usesOwnPassword: usesOwn,
           recoverable: usesOwn && await cryptoRepository.hasRecoveryCopy(),
           recoveryKeyKept: await cryptoRepository.hasRecoveryKey(),
@@ -172,11 +176,15 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
     try {
       // A cancel or a locked-out sensor keeps biometric unlock on; only a
       // copy that is gone, or that no longer opens, turns it off.
-      final read =
-          await biometricAuthRepository.readSecret(BiometricScope.vault);
+      final read = state.biometricLegacy
+          ? await biometricAuthRepository
+              .readLegacyPassword(BiometricScope.vault)
+          : await biometricAuthRepository.readSecret(BiometricScope.vault);
       switch (read) {
         case BiometricSecret(:final secret, :final wrap):
           await _openWithQuickUnlock(secret: secret, wrap: wrap, epoch: epoch);
+        case BiometricLegacyPassword(:final password):
+          await _openWithLegacyCopy(password, epoch);
         case BiometricCopyGone():
           logger.w('Vault biometric copy is gone');
           await _handleBiometricInvalidation();
@@ -238,6 +246,73 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
     );
   }
 
+  /// The one unlock with the copy an older version made (it held the
+  /// safe's password). The safe opens the way a typed password opens it;
+  /// the new copy is made from the opened key, and only when it is complete
+  /// does the old one go. A new copy that could not be made leaves the old
+  /// one for the next unlock. Nothing was typed, so no count changes.
+  Future<void> _openWithLegacyCopy(String password, int epoch) async {
+    final metaRes = await vaultRepository.getMetadata();
+    if (metaRes is! VaultSuccess<VaultMetadata>) {
+      emit(
+        state.copyWith(
+          status: StateStatus.failed,
+          failureType: (metaRes as VaultFailure<VaultMetadata>).type,
+          authState: VaultAuthEnum.locked,
+        ),
+      );
+      return;
+    }
+    final keyRes = await cryptoRepository.unlock(password, metaRes.data);
+    if (keyRes is VaultFailure<VaultKey>) {
+      if (keyRes.type == VaultFailureType.incorrectMasterPassword) {
+        logger.w('The copy an older version kept no longer opens the vault');
+        await biometricAuthRepository.dropLegacyCopy(BiometricScope.vault);
+        emit(
+          state.copyWith(
+            status: StateStatus.success,
+            authState: VaultAuthEnum.locked,
+            biometricEnabled: false,
+            biometricLegacy: false,
+            biometricReset: true,
+          ),
+        );
+        return;
+      }
+      emit(
+        state.copyWith(
+          status: StateStatus.failed,
+          failureType: keyRes.type,
+          authState: VaultAuthEnum.locked,
+        ),
+      );
+      return;
+    }
+    final masterKey = (keyRes as VaultSuccess<VaultKey>).data;
+    var converted = false;
+    final copyRes = await cryptoRepository.createQuickUnlock(masterKey);
+    if (copyRes is VaultSuccess<CryptoCoreQuickUnlock>) {
+      converted = await biometricAuthRepository.enable(
+            BiometricScope.vault,
+            copyRes.data,
+          ) ==
+          BiometricEnableResult.enabled;
+    }
+    await vaultRepository.saveMetadata(
+      metaRes.data.copyWith(lastUnlockedAt: DateTime.now()),
+    );
+    await _open(
+      masterKey,
+      epoch,
+      (state) => state.copyWith(
+        status: StateStatus.success,
+        authState: VaultAuthEnum.unlocked,
+        masterKey: masterKey,
+        biometricLegacy: !converted,
+      ),
+    );
+  }
+
   Future<void> _handleBiometricInvalidation() async {
     await biometricAuthRepository.disable(BiometricScope.vault);
     emit(
@@ -245,6 +320,7 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
         status: StateStatus.success,
         authState: VaultAuthEnum.locked,
         biometricEnabled: false,
+        biometricLegacy: false,
         biometricInvalidated: true,
       ),
     );
@@ -282,14 +358,14 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
       copyRes.data,
     );
     if (result == BiometricEnableResult.enabled) {
-      emit(state.copyWith(biometricEnabled: true));
+      emit(state.copyWith(biometricEnabled: true, biometricLegacy: false));
     }
     return result;
   }
 
   Future<void> disableBiometric() async {
     await biometricAuthRepository.disable(BiometricScope.vault);
-    emit(state.copyWith(biometricEnabled: false));
+    emit(state.copyWith(biometricEnabled: false, biometricLegacy: false));
   }
 
   /// The master password changed: a vault it opens loses its quick-unlock
@@ -437,6 +513,11 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
     final updatedMetadata = metadata.copyWith(lastUnlockedAt: DateTime.now());
     await vaultRepository.saveMetadata(updatedMetadata);
 
+    // The person knows the password: a copy an older version kept for its
+    // one converting unlock is not needed and goes now.
+    final droppedLegacy = state.biometricLegacy &&
+        await biometricAuthRepository.dropLegacyCopy(BiometricScope.vault);
+
     await _open(
       masterKey,
       epoch,
@@ -444,6 +525,9 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
         status: StateStatus.success,
         authState: VaultAuthEnum.unlocked,
         masterKey: masterKey,
+        biometricEnabled: droppedLegacy ? false : null,
+        biometricLegacy: false,
+        biometricReset: droppedLegacy,
       ),
     );
   }

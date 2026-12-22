@@ -82,7 +82,8 @@ void main() {
     final masterKeys = MockMasterKeyLocalDataSource();
     when(masterKeys.deleteAll).thenAnswer((_) async {});
     final biometrics = MockBiometricAuthRepository();
-    when(() => biometrics.disable(any())).thenAnswer((_) async {});
+    when(() => biometrics.disable(any(), everyCopy: any(named: 'everyCopy')))
+        .thenAnswer((_) async {});
     appResetRepository = AppResetRepository(
       localDataSource: resetStorage,
       masterKeyLocalDataSource: masterKeys,

@@ -85,6 +85,8 @@ void main() {
         .thenAnswer((_) async => VaultSuccess(_metadata));
     when(() => mockVaultRepo.saveMetadata(any()))
         .thenAnswer((_) async => const VaultSuccess(null));
+    when(() => mockBiometricRepo.checkOutdatedCopy(any()))
+        .thenAnswer((_) async => OutdatedBiometricCopy.none);
     when(() => mockCryptoRepo.hasRecoveryKey()).thenAnswer((_) async => true);
     when(() => mockCryptoRepo.hasRecoveryCopy()).thenAnswer((_) async => true);
     when(() => mockCryptoRepo.dropRecoveryCopy())
@@ -1125,5 +1127,156 @@ void main() {
       expect(cubit.state.masterKey, same(second));
       await cubit.close();
     });
+  });
+
+  // -----------------------------------------------------------------------
+  // The update keeps the safe's biometric copy an older version made for
+  // exactly one unlock (security analysis round 2, 2026-12-22).
+  // -----------------------------------------------------------------------
+  group('the biometric copy an older version kept', () {
+    VaultAuthState legacyLocked() => const VaultAuthState(
+          status: StateStatus.success,
+          authState: VaultAuthEnum.locked,
+          biometricEnabled: true,
+          biometricLegacy: true,
+        );
+
+    setUp(() {
+      when(() => mockBiometricRepo.readLegacyPassword(BiometricScope.vault))
+          .thenAnswer((_) async => const BiometricLegacyPassword('old pw'));
+      when(() => mockCryptoRepo.unlock('old pw', any()))
+          .thenAnswer((_) async => VaultSuccess<VaultKey>(key));
+      when(() => mockCryptoRepo.createQuickUnlock(key))
+          .thenAnswer((_) async => VaultSuccess(_quickUnlock));
+      when(() => mockBiometricRepo.enable(BiometricScope.vault, any()))
+          .thenAnswer((_) async => BiometricEnableResult.enabled);
+      when(() => mockBiometricRepo.dropLegacyCopy(BiometricScope.vault))
+          .thenAnswer((_) async => true);
+    });
+
+    blocTest<VaultAuthCubit, VaultAuthState>(
+      'the status check offers it instead of deleting it, with no notice',
+      setUp: () {
+        when(() => mockBiometricRepo.checkOutdatedCopy(BiometricScope.vault))
+            .thenAnswer((_) async => OutdatedBiometricCopy.kept);
+        when(() => mockBiometricRepo.isEnabled(BiometricScope.vault))
+            .thenAnswer((_) async => true);
+        when(() => mockCryptoRepo.usesOwnPassword(any()))
+            .thenReturn(const VaultSuccess(false));
+      },
+      build: buildCubit,
+      act: (cubit) => cubit.checkVaultStatus(),
+      skip: 1,
+      expect: () => [
+        isA<VaultAuthState>()
+            .having((s) => s.authState, 'authState', VaultAuthEnum.locked)
+            .having((s) => s.biometricEnabled, 'biometricEnabled', true)
+            .having((s) => s.biometricLegacy, 'biometricLegacy', true)
+            .having((s) => s.biometricReset, 'biometricReset', false),
+      ],
+    );
+
+    blocTest<VaultAuthCubit, VaultAuthState>(
+      'one unlock opens the safe, makes the new copy from its key and ends '
+      'the old one; no count is touched',
+      build: buildCubit,
+      seed: legacyLocked,
+      act: (cubit) => cubit.unlockWithBiometrics(),
+      skip: 1,
+      expect: () => [
+        isA<VaultAuthState>()
+            .having((s) => s.authState, 'authState', VaultAuthEnum.unlocked)
+            .having((s) => s.masterKey, 'masterKey', key)
+            .having((s) => s.biometricEnabled, 'biometricEnabled', true)
+            .having((s) => s.biometricLegacy, 'biometricLegacy', false),
+      ],
+      verify: (_) {
+        verifyInOrder([
+          () => mockBiometricRepo.readLegacyPassword(BiometricScope.vault),
+          () => mockCryptoRepo.unlock('old pw', any()),
+          () => mockCryptoRepo.createQuickUnlock(key),
+          () => mockBiometricRepo.enable(BiometricScope.vault, _quickUnlock),
+        ]);
+        verifyNever(() => mockBiometricRepo.readSecret(any()));
+        verifyNever(() => mockBiometricRepo.dropLegacyCopy(any()));
+        verifyNever(() => mockThrottle.save(any()));
+        verifyNever(() => mockThrottle.clear());
+      },
+    );
+
+    blocTest<VaultAuthCubit, VaultAuthState>(
+      'a new copy that was not made still opens the safe and keeps the old '
+      'copy for the next unlock',
+      setUp: () {
+        when(() => mockBiometricRepo.enable(BiometricScope.vault, any()))
+            .thenAnswer((_) async => BiometricEnableResult.cancelled);
+      },
+      build: buildCubit,
+      seed: legacyLocked,
+      act: (cubit) => cubit.unlockWithBiometrics(),
+      skip: 1,
+      expect: () => [
+        isA<VaultAuthState>()
+            .having((s) => s.authState, 'authState', VaultAuthEnum.unlocked)
+            .having((s) => s.biometricEnabled, 'biometricEnabled', true)
+            .having((s) => s.biometricLegacy, 'biometricLegacy', true),
+      ],
+      verify: (_) {
+        verifyNever(() => mockBiometricRepo.dropLegacyCopy(any()));
+        verifyNever(() => mockBiometricRepo.disable(any()));
+      },
+    );
+
+    blocTest<VaultAuthCubit, VaultAuthState>(
+      'an old copy whose password no longer opens the safe is dropped with '
+      'the notice and counts as no wrong password',
+      setUp: () {
+        when(() => mockCryptoRepo.unlock('old pw', any())).thenAnswer(
+          (_) async => const VaultFailure<VaultKey>(
+            VaultFailureType.incorrectMasterPassword,
+          ),
+        );
+      },
+      build: buildCubit,
+      seed: legacyLocked,
+      act: (cubit) => cubit.unlockWithBiometrics(),
+      skip: 1,
+      expect: () => [
+        isA<VaultAuthState>()
+            .having((s) => s.authState, 'authState', VaultAuthEnum.locked)
+            .having((s) => s.biometricEnabled, 'biometricEnabled', false)
+            .having((s) => s.biometricLegacy, 'biometricLegacy', false)
+            .having((s) => s.biometricReset, 'biometricReset', true),
+      ],
+      verify: (_) {
+        verify(() => mockBiometricRepo.dropLegacyCopy(BiometricScope.vault))
+            .called(1);
+        verifyNever(() => mockThrottle.save(any()));
+      },
+    );
+
+    blocTest<VaultAuthCubit, VaultAuthState>(
+      'the typed password ends it unread and says so once',
+      setUp: () {
+        when(() => mockCryptoRepo.unlock('pw', any()))
+            .thenAnswer((_) async => VaultSuccess<VaultKey>(key));
+      },
+      build: buildCubit,
+      seed: legacyLocked,
+      act: (cubit) => cubit.unlock('pw'),
+      skip: 1,
+      expect: () => [
+        isA<VaultAuthState>()
+            .having((s) => s.authState, 'authState', VaultAuthEnum.unlocked)
+            .having((s) => s.biometricEnabled, 'biometricEnabled', false)
+            .having((s) => s.biometricLegacy, 'biometricLegacy', false)
+            .having((s) => s.biometricReset, 'biometricReset', true),
+      ],
+      verify: (_) {
+        verify(() => mockBiometricRepo.dropLegacyCopy(BiometricScope.vault))
+            .called(1);
+        verifyNever(() => mockBiometricRepo.readLegacyPassword(any()));
+      },
+    );
   });
 }

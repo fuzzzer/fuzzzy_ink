@@ -20,6 +20,8 @@ class VaultAuthState {
     this.failureType,
     this.biometricEnabled = false,
     this.biometricInvalidated = false,
+    this.biometricReset = false,
+    this.biometricLegacy = false,
     this.usesOwnPassword = false,
     this.recoverable = false,
     this.recoveryKeyKept = false,
@@ -31,6 +33,14 @@ class VaultAuthState {
   final VaultFailureType? failureType;
   final bool biometricEnabled;
   final bool biometricInvalidated;
+
+  /// One-shot: a biometric copy an older version made was dropped; the
+  /// person turns quick unlock on again.
+  final bool biometricReset;
+
+  /// The biometric copy is one an older version made and kept for a single
+  /// unlock, which replaces it with the quick-unlock secret.
+  final bool biometricLegacy;
 
   /// The vault has its own password; otherwise the master password opens it.
   final bool usesOwnPassword;
@@ -50,6 +60,8 @@ class VaultAuthState {
     VaultFailureType? failureType,
     bool? biometricEnabled,
     bool? biometricInvalidated,
+    bool? biometricReset,
+    bool? biometricLegacy,
     bool? usesOwnPassword,
     bool? recoverable,
     bool? recoveryKeyKept,
@@ -63,6 +75,8 @@ class VaultAuthState {
           (status == StateStatus.success ? null : this.failureType),
       biometricEnabled: biometricEnabled ?? this.biometricEnabled,
       biometricInvalidated: biometricInvalidated ?? false,
+      biometricReset: biometricReset ?? false,
+      biometricLegacy: biometricLegacy ?? this.biometricLegacy,
       usesOwnPassword: usesOwnPassword ?? this.usesOwnPassword,
       recoverable: recoverable ?? this.recoverable,
       recoveryKeyKept: recoveryKeyKept ?? this.recoveryKeyKept,

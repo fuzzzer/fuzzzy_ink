@@ -52,8 +52,8 @@ void main() {
         .thenAnswer((_) async => const CryptoCoreSuccess(false));
     when(() => mockChatAuth.unlock('pw'))
         .thenAnswer((_) async => const CryptoCoreSuccess(null));
-    when(() => mockBiometric.discardOutdatedCopy(any()))
-        .thenAnswer((_) async => false);
+    when(() => mockBiometric.checkOutdatedCopy(any()))
+        .thenAnswer((_) async => OutdatedBiometricCopy.none);
     when(() => mockBiometric.isEnabled(any())).thenAnswer((_) async => false);
     when(() => mockBiometric.biometricKind())
         .thenAnswer((_) async => BiometricKind.other);

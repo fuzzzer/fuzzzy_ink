@@ -101,6 +101,14 @@ class _VaultUnlockPageState extends State<VaultUnlockPage> {
   }
 
   void _onState(BuildContext context, VaultAuthState state) {
+    if (state.biometricReset && state.authState == VaultAuthEnum.unlocked) {
+      // The safe opened with the typed password; the copy an older version
+      // kept went with it, and this screen is about to go.
+      showInkToast(
+        context,
+        message: context.fuzzzyInkLocalizations.accessBioReset,
+      );
+    }
     final failure = state.failureType;
     if (state.status != StateStatus.failed || failure == null) return;
     if (failure == VaultFailureType.incorrectMasterPassword) {
@@ -288,6 +296,14 @@ class _VaultUnlockPageState extends State<VaultUnlockPage> {
             icon: Icons.fingerprint,
             text: localizations.vaultBiometricInvalidated,
             qaId: 'safe.biometricInvalidated',
+          ),
+        ],
+        if (state.biometricReset) ...[
+          SizedBox(height: space.l),
+          TipLine(
+            icon: Icons.fingerprint,
+            text: localizations.accessBioReset,
+            qaId: 'safe.bioReset',
           ),
         ],
         if (ownPassword && !state.recoverable) ...[

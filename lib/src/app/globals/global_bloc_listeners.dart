@@ -128,6 +128,20 @@ class GlobalBlocListeners extends StatelessWidget {
           },
         ),
         BlocListener<FuzzyAuthStore, FuzzyAuthState>(
+          // The typed password opened the app and the biometric copy an
+          // older version kept went with it: said once, where it is seen.
+          listenWhen: (_, current) =>
+              current.biometricReset && current.status.hasAccess,
+          listener: (_, __) {
+            final navigatorContext = navigatorKey.currentContext;
+            if (navigatorContext == null) return;
+            showInkToast(
+              navigatorContext,
+              message: navigatorContext.fuzzzyInkLocalizations.accessBioReset,
+            );
+          },
+        ),
+        BlocListener<FuzzyAuthStore, FuzzyAuthState>(
           listenWhen: (previous, current) =>
               previous.status.hasAccess && !current.status.hasAccess,
           // The whole app locks: the vault's key is wiped with the store's,

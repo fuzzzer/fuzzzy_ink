@@ -55,8 +55,8 @@ void main() {
         .thenAnswer((_) async => AppLockThrottleData.none);
     when(() => mockThrottleRepo.save(any())).thenAnswer((_) async {});
     when(() => mockThrottleRepo.clear()).thenAnswer((_) async {});
-    when(() => mockBiometricRepo.discardOutdatedCopy(any()))
-        .thenAnswer((_) async => false);
+    when(() => mockBiometricRepo.checkOutdatedCopy(any()))
+        .thenAnswer((_) async => OutdatedBiometricCopy.none);
     when(() => mockBiometricRepo.isEnabled(any()))
         .thenAnswer((_) async => false);
     when(() => mockBiometricRepo.biometricKind())
@@ -260,8 +260,8 @@ void main() {
       'an outdated biometric copy is dropped: locked, biometrics off and the '
       'one-time notice',
       setUp: () {
-        when(() => mockBiometricRepo.discardOutdatedCopy(BiometricScope.chat))
-            .thenAnswer((_) async => true);
+        when(() => mockBiometricRepo.checkOutdatedCopy(BiometricScope.chat))
+            .thenAnswer((_) async => OutdatedBiometricCopy.dropped);
       },
       build: buildStore,
       act: (store) => store.checkAuthStatus(),
@@ -867,6 +867,184 @@ void main() {
       verify: (_) {
         verifyNever(() => mockBiometricRepo.disable(any()));
         verifyNever(() => mockThrottleRepo.save(any()));
+      },
+    );
+  });
+
+  // -----------------------------------------------------------------------
+  // The update keeps a biometric copy an older version made for exactly one
+  // unlock (security analysis round 2, 2026-12-22).
+  // -----------------------------------------------------------------------
+  group('the biometric copy an older version kept', () {
+    final copy = CryptoCoreQuickUnlock(
+      secret: 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345-6789',
+      wrap: Uint8List.fromList([4, 5, 6]),
+    );
+    FuzzyAuthState legacyLocked() => const FuzzyAuthState.initial().copyWith(
+          status: AuthStateStatus.locked,
+          biometricEnabled: true,
+          biometricLegacy: true,
+        );
+
+    setUpAll(() => registerFallbackValue(copy));
+
+    setUp(() {
+      when(() => mockBiometricRepo.readLegacyPassword(BiometricScope.chat))
+          .thenAnswer((_) async => const BiometricLegacyPassword('old pw'));
+      when(() => mockChatAuth.unlock('old pw'))
+          .thenAnswer((_) async => const CryptoCoreSuccess(null));
+      when(() => mockChatAuth.createQuickUnlock())
+          .thenAnswer((_) async => CryptoCoreSuccess(copy));
+      when(() => mockBiometricRepo.enable(BiometricScope.chat, any()))
+          .thenAnswer((_) async => BiometricEnableResult.enabled);
+      when(() => mockBiometricRepo.dropLegacyCopy(BiometricScope.chat))
+          .thenAnswer((_) async => true);
+    });
+
+    blocTest<FuzzyAuthStore, FuzzyAuthState>(
+      'at launch it is offered, not deleted: locked, biometrics on, no notice',
+      setUp: () {
+        when(() => mockBiometricRepo.checkOutdatedCopy(BiometricScope.chat))
+            .thenAnswer((_) async => OutdatedBiometricCopy.kept);
+        when(() => mockBiometricRepo.isEnabled(BiometricScope.chat))
+            .thenAnswer((_) async => true);
+      },
+      build: buildStore,
+      act: (store) => store.checkAuthStatus(),
+      expect: () => [
+        isA<FuzzyAuthState>()
+            .having((s) => s.status, 'status', AuthStateStatus.locked)
+            .having((s) => s.biometricEnabled, 'biometricEnabled', true)
+            .having((s) => s.biometricLegacy, 'biometricLegacy', true)
+            .having((s) => s.biometricReset, 'biometricReset', false),
+      ],
+      verify: (_) {
+        verifyNever(() => mockBiometricRepo.dropLegacyCopy(any()));
+        verifyNever(() => mockBiometricRepo.disable(any()));
+      },
+    );
+
+    blocTest<FuzzyAuthStore, FuzzyAuthState>(
+      'one unlock opens the store, makes the new copy and ends the old one; '
+      'no count is touched',
+      build: buildStore,
+      seed: legacyLocked,
+      act: (store) => store.unlockWithBiometrics(),
+      skip: 1,
+      expect: () => [
+        isA<FuzzyAuthState>()
+            .having((s) => s.status, 'status', AuthStateStatus.authenticated)
+            .having((s) => s.biometricEnabled, 'biometricEnabled', true)
+            .having((s) => s.biometricLegacy, 'biometricLegacy', false),
+      ],
+      verify: (_) {
+        verifyInOrder([
+          () => mockBiometricRepo.readLegacyPassword(BiometricScope.chat),
+          () => mockChatAuth.unlock('old pw'),
+          () => mockChatAuth.createQuickUnlock(),
+          () => mockBiometricRepo.enable(BiometricScope.chat, copy),
+        ]);
+        verifyNever(() => mockBiometricRepo.readSecret(any()));
+        verifyNever(() => mockBiometricRepo.dropLegacyCopy(any()));
+        verifyNever(() => mockThrottleRepo.clear());
+        verifyNever(() => mockThrottleRepo.save(any()));
+      },
+    );
+
+    blocTest<FuzzyAuthStore, FuzzyAuthState>(
+      'a new copy that was not made (second prompt cancelled) still lets the '
+      'person in and keeps the old copy for the next unlock',
+      setUp: () {
+        when(() => mockBiometricRepo.enable(BiometricScope.chat, any()))
+            .thenAnswer((_) async => BiometricEnableResult.cancelled);
+      },
+      build: buildStore,
+      seed: legacyLocked,
+      act: (store) => store.unlockWithBiometrics(),
+      skip: 1,
+      expect: () => [
+        isA<FuzzyAuthState>()
+            .having((s) => s.status, 'status', AuthStateStatus.authenticated)
+            .having((s) => s.biometricEnabled, 'biometricEnabled', true)
+            .having((s) => s.biometricLegacy, 'biometricLegacy', true),
+      ],
+      verify: (_) {
+        verifyNever(() => mockBiometricRepo.dropLegacyCopy(any()));
+        verifyNever(() => mockBiometricRepo.disable(any()));
+      },
+    );
+
+    blocTest<FuzzyAuthStore, FuzzyAuthState>(
+      'a cancelled prompt keeps it',
+      setUp: () {
+        when(() => mockBiometricRepo.readLegacyPassword(BiometricScope.chat))
+            .thenAnswer((_) async => const BiometricNotRead());
+      },
+      build: buildStore,
+      seed: legacyLocked,
+      act: (store) => store.unlockWithBiometrics(),
+      skip: 1,
+      expect: () => [
+        isA<FuzzyAuthState>()
+            .having((s) => s.status, 'status', AuthStateStatus.locked)
+            .having((s) => s.biometricEnabled, 'biometricEnabled', true)
+            .having((s) => s.biometricLegacy, 'biometricLegacy', true),
+      ],
+      verify: (_) {
+        verifyNever(() => mockChatAuth.unlock(any()));
+        verifyNever(() => mockBiometricRepo.dropLegacyCopy(any()));
+      },
+    );
+
+    blocTest<FuzzyAuthStore, FuzzyAuthState>(
+      'an old copy whose password no longer opens the store is dropped with '
+      'the notice, and counts as no wrong password',
+      setUp: () {
+        when(() => mockChatAuth.unlock('old pw')).thenAnswer(
+          (_) async =>
+              const CryptoCoreFailure(CryptoCoreFailureType.wrongPassword),
+        );
+      },
+      build: buildStore,
+      seed: legacyLocked,
+      act: (store) => store.unlockWithBiometrics(),
+      skip: 1,
+      expect: () => [
+        isA<FuzzyAuthState>()
+            .having((s) => s.status, 'status', AuthStateStatus.locked)
+            .having((s) => s.biometricEnabled, 'biometricEnabled', false)
+            .having((s) => s.biometricLegacy, 'biometricLegacy', false)
+            .having((s) => s.biometricReset, 'biometricReset', true)
+            .having((s) => s.verificationFailed, 'verificationFailed', false),
+      ],
+      verify: (_) {
+        verify(() => mockBiometricRepo.dropLegacyCopy(BiometricScope.chat))
+            .called(1);
+        verifyNever(() => mockThrottleRepo.save(any()));
+      },
+    );
+
+    blocTest<FuzzyAuthStore, FuzzyAuthState>(
+      'the typed password ends it unread and says so once',
+      setUp: () {
+        when(() => mockChatAuth.unlock('pw'))
+            .thenAnswer((_) async => const CryptoCoreSuccess(null));
+      },
+      build: buildStore,
+      seed: legacyLocked,
+      act: (store) => store.unlock('pw'),
+      skip: 1,
+      expect: () => [
+        isA<FuzzyAuthState>()
+            .having((s) => s.status, 'status', AuthStateStatus.authenticated)
+            .having((s) => s.biometricEnabled, 'biometricEnabled', false)
+            .having((s) => s.biometricLegacy, 'biometricLegacy', false)
+            .having((s) => s.biometricReset, 'biometricReset', true),
+      ],
+      verify: (_) {
+        verify(() => mockBiometricRepo.dropLegacyCopy(BiometricScope.chat))
+            .called(1);
+        verifyNever(() => mockBiometricRepo.readLegacyPassword(any()));
       },
     );
   });

@@ -14,6 +14,15 @@ final class BiometricSecret extends BiometricRead {
   final Uint8List wrap;
 }
 
+/// The password a copy made by an older version held, released after the
+/// fingerprint or face check. Read for one unlock only, which replaces the
+/// copy with a [BiometricSecret] one; never stored again.
+final class BiometricLegacyPassword extends BiometricRead {
+  const BiometricLegacyPassword(this.password);
+
+  final String password;
+}
+
 /// The copy no longer exists: a new fingerprint or face invalidated its key,
 /// its wrap is gone, or nothing was stored. Only this — and a copy that no
 /// longer opens — turns biometric unlock off.

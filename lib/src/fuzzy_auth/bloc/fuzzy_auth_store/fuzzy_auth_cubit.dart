@@ -73,8 +73,8 @@ class FuzzyAuthStore extends Cubit<FuzzyAuthState> {
           ),
         );
       case MasterKeyStatus.ready:
-        final biometricReset = await biometricAuthRepository
-            .discardOutdatedCopy(BiometricScope.chat);
+        final outdated = await biometricAuthRepository
+            .checkOutdatedCopy(BiometricScope.chat);
         final biometricEnabled =
             await biometricAuthRepository.isEnabled(BiometricScope.chat);
         final throttle = await appLockThrottleRepository.read();
@@ -82,7 +82,8 @@ class FuzzyAuthStore extends Cubit<FuzzyAuthState> {
           state.copyWith(
             status: AuthStateStatus.locked,
             biometricEnabled: biometricEnabled,
-            biometricReset: biometricReset,
+            biometricReset: outdated == OutdatedBiometricCopy.dropped,
+            biometricLegacy: outdated == OutdatedBiometricCopy.kept,
             biometricKind: biometricKind,
             lockoutRemaining: _startWait(throttle.remainingAt(_now())),
           ),
@@ -100,12 +101,15 @@ class FuzzyAuthStore extends Cubit<FuzzyAuthState> {
     _attemptRunning = true;
     try {
       emit(state.copyWith(status: AuthStateStatus.unlocking));
-      final read =
-          await biometricAuthRepository.readSecret(BiometricScope.chat);
+      final read = state.biometricLegacy
+          ? await biometricAuthRepository
+              .readLegacyPassword(BiometricScope.chat)
+          : await biometricAuthRepository.readSecret(BiometricScope.chat);
       switch (read) {
         case BiometricSecret(:final secret, :final wrap):
-          // A biometric prompt is a second factor: it may end a running wait.
           await _openWithQuickUnlock(secret: secret, wrap: wrap);
+        case BiometricLegacyPassword(:final password):
+          await _openWithLegacyCopy(password);
         case BiometricCopyGone():
           logger.w('Biometric copy is gone (new enrolment or never stored)');
           await _handleBiometricInvalidation();
@@ -151,12 +155,64 @@ class FuzzyAuthStore extends Cubit<FuzzyAuthState> {
     }
   }
 
+  /// The one unlock with the copy an older version made (it held the
+  /// master password). The store opens the way a typed password opens it;
+  /// then the new copy is made, and only when it is complete does the old
+  /// one go ([BiometricAuthRepository.enable]). A new copy that could not
+  /// be made (the second prompt Android shows was cancelled) leaves the old
+  /// one for the next unlock, so the update never locks out a person who
+  /// forgot the password. Nothing was typed, so nothing is counted and no
+  /// wait is ended.
+  Future<void> _openWithLegacyCopy(String password) async {
+    final unlockRes = await chatAuthRepository.unlock(password);
+    if (unlockRes is CryptoCoreSuccess<void>) {
+      final converted = await _convertLegacyCopy();
+      emit(
+        state.copyWith(
+          status: AuthStateStatus.authenticated,
+          biometricLegacy: !converted,
+          lockedByUser: false,
+        ),
+      );
+      return;
+    }
+    final type = (unlockRes as CryptoCoreFailure<void>).type;
+    if (type == CryptoCoreFailureType.io) {
+      emit(state.copyWith(status: AuthStateStatus.storageUnavailable));
+    } else if (type == CryptoCoreFailureType.wrongPassword) {
+      // The old copy holds a password that no longer opens the store.
+      logger.w('The copy an older version kept no longer opens the store');
+      await biometricAuthRepository.dropLegacyCopy(BiometricScope.chat);
+      emit(
+        state.copyWith(
+          status: AuthStateStatus.locked,
+          biometricEnabled: false,
+          biometricLegacy: false,
+          biometricReset: true,
+        ),
+      );
+    } else {
+      emit(state.copyWith(status: AuthStateStatus.locked));
+    }
+  }
+
+  Future<bool> _convertLegacyCopy() async {
+    final copyRes = await chatAuthRepository.createQuickUnlock();
+    if (copyRes is! CryptoCoreSuccess<CryptoCoreQuickUnlock>) return false;
+    final result = await biometricAuthRepository.enable(
+      BiometricScope.chat,
+      copyRes.data,
+    );
+    return result == BiometricEnableResult.enabled;
+  }
+
   Future<void> _handleBiometricInvalidation() async {
     await biometricAuthRepository.disable(BiometricScope.chat);
     emit(
       state.copyWith(
         status: AuthStateStatus.locked,
         biometricEnabled: false,
+        biometricLegacy: false,
         biometricInvalidated: true,
       ),
     );
@@ -196,11 +252,18 @@ class FuzzyAuthStore extends Cubit<FuzzyAuthState> {
 
     if (unlockRes is CryptoCoreSuccess<void>) {
       await appLockThrottleRepository.clear();
+      // The person knows the password: a copy an older version kept for
+      // its one converting unlock is not needed and goes now.
+      final droppedLegacy = state.biometricLegacy &&
+          await biometricAuthRepository.dropLegacyCopy(BiometricScope.chat);
       emit(
         state.copyWith(
           status: AuthStateStatus.authenticated,
           lockoutRemaining: _startWait(Duration.zero),
           lockedByUser: false,
+          biometricEnabled: droppedLegacy ? false : null,
+          biometricLegacy: false,
+          biometricReset: droppedLegacy,
         ),
       );
     } else if ((unlockRes as CryptoCoreFailure<void>).type ==
@@ -290,6 +353,7 @@ class FuzzyAuthStore extends Cubit<FuzzyAuthState> {
       state.copyWith(
         status: AuthStateStatus.authenticated,
         biometricEnabled: false,
+        biometricLegacy: false,
         lockoutRemaining: _startWait(Duration.zero),
       ),
     );
@@ -305,6 +369,6 @@ class FuzzyAuthStore extends Cubit<FuzzyAuthState> {
   }
 
   Future<void> setBiometricEnabled({required bool enabled}) async {
-    emit(state.copyWith(biometricEnabled: enabled));
+    emit(state.copyWith(biometricEnabled: enabled, biometricLegacy: false));
   }
 }

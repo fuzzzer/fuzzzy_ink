@@ -44,7 +44,7 @@ class AppResetRepository {
     try {
       await _masterKeyLocalDataSource.deleteAll();
       for (final scope in BiometricScope.values) {
-        await _biometricAuthRepository.disable(scope);
+        await _biometricAuthRepository.disable(scope, everyCopy: true);
       }
       await _localDataSource.clearDatabase();
       await _localDataSource.deleteChatStates();

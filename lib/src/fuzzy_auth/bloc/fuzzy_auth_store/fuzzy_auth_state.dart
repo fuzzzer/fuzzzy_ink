@@ -8,9 +8,14 @@ class FuzzyAuthState {
   final bool biometricEnabled;
   final bool biometricInvalidated;
 
-  /// One-shot: an update dropped a biometric copy made under the old,
-  /// weaker Android key settings; the user turns biometrics on again.
+  /// One-shot: an update dropped a biometric copy an older version made
+  /// (under the old, weaker Android key settings, or one still kept when
+  /// the password was typed); the user turns biometrics on again.
   final bool biometricReset;
+
+  /// The biometric copy is one an older version made and kept for a single
+  /// unlock, which replaces it with the quick-unlock secret.
+  final bool biometricLegacy;
 
   /// Time left before the next password may be tried; zero when none.
   final Duration lockoutRemaining;
@@ -35,6 +40,7 @@ class FuzzyAuthState {
     this.biometricEnabled = false,
     this.biometricInvalidated = false,
     this.biometricReset = false,
+    this.biometricLegacy = false,
     this.lockoutRemaining = Duration.zero,
     this.previousDataFound = false,
     this.lockedByUser = false,
@@ -47,6 +53,7 @@ class FuzzyAuthState {
         biometricEnabled = false,
         biometricInvalidated = false,
         biometricReset = false,
+        biometricLegacy = false,
         lockoutRemaining = Duration.zero,
         previousDataFound = false,
         lockedByUser = false,
@@ -60,6 +67,7 @@ class FuzzyAuthState {
     bool? biometricEnabled,
     bool? biometricInvalidated,
     bool? biometricReset,
+    bool? biometricLegacy,
     Duration? lockoutRemaining,
     bool? previousDataFound,
     bool? lockedByUser,
@@ -71,6 +79,7 @@ class FuzzyAuthState {
       biometricEnabled: biometricEnabled ?? this.biometricEnabled,
       biometricInvalidated: biometricInvalidated ?? false,
       biometricReset: biometricReset ?? false,
+      biometricLegacy: biometricLegacy ?? this.biometricLegacy,
       lockoutRemaining: lockoutRemaining ?? this.lockoutRemaining,
       previousDataFound: previousDataFound ?? this.previousDataFound,
       lockedByUser: lockedByUser ?? this.lockedByUser,
