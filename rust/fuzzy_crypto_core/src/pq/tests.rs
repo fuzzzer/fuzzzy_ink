@@ -2330,10 +2330,10 @@ mod reanswer {
 
     /// The documented limit (PQ_LAYER.md §19 limit 16): whoever holds a copy
     /// of A's state of the same epoch, gets four own offers opened and has
-    /// B send between them, before A's offer arrives, fills the four places.
-    /// A's offer is then not answered and B's direction stops; A's still
-    /// opens. Such a copy can take the epoch over with one offer and one
-    /// message of its own anyway.
+    /// B send after each, before B has written a message under its answer
+    /// to A's own key, fills the four places. A's offer is then not
+    /// answered and B's direction stops; A's still opens. Such a copy can
+    /// take the epoch over with one offer and one message of its own anyway.
     #[test]
     fn four_sent_answers_to_a_same_epoch_copy_are_the_documented_limit() {
         let (mut a, mut b) = about_to_offer();
@@ -2348,6 +2348,71 @@ mod reanswer {
         assert_eq!(to_a, 0, "B's direction is dead");
         assert!(to_b >= 20, "A's still opens: {to_b}");
         assert_eq!((epoch(&a), epoch(&b)), (1, 2));
+    }
+
+    /// A's own offer opened by B after `keys` offers of a same-epoch copy,
+    /// B writing one message after each of the copy's when `b_writes`, and
+    /// one under its answer to A's key first when `written_to`. Returns the
+    /// derivations B holds and what then opens each way in 80 round trips.
+    fn real_offer_first(keys: usize, b_writes: bool, written_to: bool) -> (usize, usize, usize) {
+        let (mut a, mut b) = about_to_offer();
+        let thief = copy_state(&a);
+        let real = send(&mut a, "real offer");
+        assert!(carries_offer(&real));
+        recv(&mut b, &real).unwrap();
+        assert_eq!(epoch(&b), 2);
+        if written_to {
+            send(
+                &mut b,
+                "written under the answer to A's key, lost on the way",
+            );
+        }
+        for i in 0..keys {
+            let mut life = copy_state(&thief);
+            // The copy's first message repeats the counter of A's offer.
+            let blobs = sends(&mut life, "from the copy", 4 * (i + 1) + 1);
+            let offer = blobs.last().unwrap();
+            assert!(carries_offer(offer));
+            recv(&mut b, offer).unwrap();
+            if b_writes {
+                send(&mut b, "written under the copy's key");
+            }
+        }
+        let held = pq(&b).answered.as_ref().map_or(0, |x| x.aside.len() + 1);
+        let (to_b, to_a) = talk(&mut a, &mut b, 80);
+        (held, to_b, to_a)
+    }
+
+    /// The true condition of that limit (final check): an offer of A's that
+    /// B opened and answered, but has not written a message under, does not
+    /// protect. The first offer of the copy wipes that answer (it reached
+    /// nobody), and four of the copy's offers, each written to, then take
+    /// the four places: A's next offer is not answered and B's direction is
+    /// dead. An answer B has written to is kept and A's offer brings it back.
+    #[test]
+    fn a_real_offer_answered_but_not_written_to_does_not_protect() {
+        let (held, to_b, to_a) = real_offer_first(4, true, false);
+        assert_eq!(held, 4);
+        assert_eq!(to_a, 0, "B's direction is dead");
+        assert!(to_b >= 60, "A's still opens: {to_b}");
+        // Three written-to answers, or four offers with nothing written
+        // between them, leave a place for A's key.
+        let (held, to_b, to_a) = real_offer_first(3, true, false);
+        assert!(
+            held <= 4 && to_b >= 60 && to_a >= 60,
+            "{held} {to_b} {to_a}"
+        );
+        let (held, to_b, to_a) = real_offer_first(4, false, false);
+        assert!(
+            held == 1 && to_b >= 60 && to_a >= 60,
+            "{held} {to_b} {to_a}"
+        );
+        // Written to before the copy's first offer: A's key keeps its place.
+        let (held, to_b, to_a) = real_offer_first(4, true, true);
+        assert!(
+            held <= 4 && to_b >= 60 && to_a >= 60,
+            "{held} {to_b} {to_a}"
+        );
     }
 
     /// Security analysis round 3: an offer names the epoch after the one its
@@ -2464,25 +2529,48 @@ mod reanswer {
         assert_eq!(legacy_receive(to, &blob).as_deref(), Ok(text));
     }
 
-    /// The limit of PQ_LAYER.md §19: the repair covers the device that
-    /// offered. A device put back to before it answered cannot be brought
-    /// back in step — the offerer dropped its seed when it installed — and
-    /// the chat has to be paired again.
-    #[test]
-    fn restoring_the_answerer_across_its_answer_stops_the_offerers_direction() {
+    /// The limit of PQ_LAYER.md §19 (limit 14 (a), first case): the repair
+    /// covers the device that offered. A device put back to before it
+    /// answered cannot be brought back in step (the offerer dropped its seed
+    /// when it installed) and the chat has to be paired again. Returns what
+    /// opens each way afterwards and the errors A's messages meet.
+    /// `sent_last`: the last step of the restored state was a send, so its
+    /// answer did not start a new step of the classical ratchet.
+    fn answerer_restored(sent_last: bool) -> (usize, usize, Vec<CoreError>) {
         let (mut a, mut b) = about_to_offer();
+        if sent_last {
+            exchange(&mut b, &mut a, "b2");
+        }
         let offer = send(&mut a, "offer");
+        assert!(carries_offer(&offer));
         let snapshot = copy_state(&b);
         recv(&mut b, &offer).unwrap();
         exchange(&mut b, &mut a, "answer");
         assert_eq!(epoch(&a), 2);
         let mut b = snapshot;
-        let mut opened = 0;
+        let (mut to_b, mut to_a, mut errors) = (0, 0, Vec::new());
         for _ in 0..20 {
             let blob = send(&mut a, "a");
-            opened += usize::from(recv(&mut b, &blob).is_ok());
+            match recv(&mut b, &blob) {
+                Ok(_) => to_b += 1,
+                Err(error) if errors.contains(&error) => {}
+                Err(error) => errors.push(error),
+            }
+            let blob = send(&mut b, "b");
+            to_a += usize::from(recv(&mut a, &blob).is_ok());
         }
-        assert_eq!(opened, 0);
+        (to_b, to_a, errors)
+    }
+
+    #[test]
+    fn restoring_the_answerer_across_its_answer_stops_the_offerers_direction() {
+        // The usual order: the answer was a reply, so it started a new step
+        // of the classical ratchet, which the restore breaks as well.
+        // Neither direction opens (a classical chat is as dead).
+        assert_eq!(answerer_restored(false), (0, 0, vec![CoreError::Corrupt]));
+        // The restored state had sent last: its own direction still opens on
+        // the offerer's old chain, but for the one counter it repeats.
+        assert_eq!(answerer_restored(true), (0, 19, vec![CoreError::Corrupt]));
     }
 
     /// The second case of the same limit: put back to before it answered
