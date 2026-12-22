@@ -28,13 +28,19 @@ const secureStorageIosOptions = IOSOptions(
 /// entry, on any read failure and answers "nothing stored"; the app then
 /// read a device with chats as a first run and the first run erased them
 /// (security analysis round 1, 2026-12-21). With it off a failure reaches
-/// the app as a `PlatformException` (`storageUnavailable`, Try again). A
-/// cipher change still migrates the entries, with a backup copy kept until
-/// the migration finished.
+/// the app as a `PlatformException` (`storageUnavailable`, Try again).
+///
+/// `migrateWithBackup` stays off on purpose (security analysis round 2,
+/// 2026-12-22). With it on, the pinned plugin (10.3.4) deletes every entry
+/// and the wrapped storage key whenever its start-up unwrap fails once and
+/// then works (it makes no backup when the key algorithm did not change),
+/// and on an install without algorithm markers whenever its read-only probe
+/// fails. The plain migration decrypts every entry first, stops with an
+/// error before it deletes anything, and re-encrypts in place.
 const secureStorageAndroidOptions = AndroidOptions(
   resetOnError: false,
   migrateOnAlgorithmChange: true,
-  migrateWithBackup: true,
+  migrateWithBackup: false,
 );
 
 /// Development builds are unsigned on macOS, so they use the login keychain
