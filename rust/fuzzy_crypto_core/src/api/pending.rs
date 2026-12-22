@@ -226,6 +226,11 @@ impl CryptoCore {
     /// after its own write is durable (PROTOCOL.md §10.3a): this write is
     /// synced to disk, so a kept result must never be dropped ahead of the
     /// record that replaces it.
+    ///
+    /// One exception to "dropped": a received file whose run in this process
+    /// proved its container damaged keeps its file key in the chat's state
+    /// (bounded, see [`crate::state::DamagedFile`]), so an intact copy of
+    /// the same container still opens although its key message is spent.
     pub fn acknowledge(&mut self, chat_id: String, receipt: String) -> Result<(), CoreError> {
         validate_chat_id(&chat_id)?;
         let store = self.opened_mut()?;
@@ -240,7 +245,8 @@ impl CryptoCore {
             return Ok(());
         }
         store.with_state_mut(&chat_id, |state| {
-            state.pending.retain(|item| item.receipt != receipt);
+            let damaged = crate::api::files::take_damaged_run(&receipt);
+            state.acknowledge(&receipt, damaged);
             Ok(())
         })
     }

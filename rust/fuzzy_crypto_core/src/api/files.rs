@@ -13,8 +13,44 @@ use crate::files::{
 };
 use crate::formats::{FileHeader, FileKeyMode};
 use crate::frb_generated::StreamSink;
-use crate::state::PendingKind;
-use crate::store::{seal_kept_file_key, validate_chat_id, Key32};
+use crate::store::{open_kept_file_key, seal_kept_file_key, validate_chat_id, Key32};
+
+/// Receipts of kept file receives whose run, in this process, proved the
+/// container damaged (a chunk that does not authenticate, a cut-off body, a
+/// header changed since prepare). [`CryptoCore::acknowledge`] asks here: for
+/// such a receipt the file key is set aside for an intact copy instead of
+/// dropped. A run never touches the core, so this is where it leaves word.
+/// Bounded; a restart forgets it, and the key is then dropped as before.
+static DAMAGED_RUNS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+const MAX_DAMAGED_RUNS: usize = 64;
+
+fn note_damaged_run(receipt: &str) {
+    let mut runs = DAMAGED_RUNS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if runs.iter().any(|noted| noted == receipt) {
+        return;
+    }
+    if runs.len() >= MAX_DAMAGED_RUNS {
+        runs.remove(0);
+    }
+    runs.push(receipt.to_owned());
+}
+
+/// Whether the run of the kept receive `receipt` proved its container
+/// damaged; the note is taken out.
+pub(crate) fn take_damaged_run(receipt: &str) -> bool {
+    let mut runs = DAMAGED_RUNS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    match runs.iter().position(|noted| noted == receipt) {
+        Some(position) => {
+            runs.remove(position);
+            true
+        }
+        None => false,
+    }
+}
 
 /// One event of a file job — maps 1:1 onto the app's `FileProcessingProgress`.
 ///
@@ -284,6 +320,15 @@ impl CryptoCore {
     /// seal ([`FileTicket::kept_key`]) and the receipt the app acknowledges
     /// once its history row is written. A chat with too many unsaved results
     /// is `Io`, before anything is spent.
+    ///
+    /// A container cut off or changed inside a chunk passes the structural
+    /// check and is only found out by the run, after its key message is
+    /// spent. When such a run ends `corrupt` and the app acknowledges the
+    /// receipt, the file key is set aside in the chat's state (at most 4 per
+    /// chat, each for at most 64 further kept results). A later call on an
+    /// intact copy of the same container — the same header, byte for byte —
+    /// then answers a ticket from that key instead of `Replay`, as a new
+    /// kept result.
     pub fn prepare_file_receive_kept(
         &mut self,
         chat_id: String,
@@ -293,15 +338,30 @@ impl CryptoCore {
         validate_chat_id(&chat_id)?;
         let input = PathBuf::from(input);
         let header = files::peek_header(&input)?;
+        let fingerprint = files::header_fingerprint(&header)?;
         let (key, original_name, receipt, seal) =
             self.opened_mut()?.with_state_mut(&chat_id, |state| {
-                let (key, name) = files::unwrap_file_key(state, &header)?;
-                let seal = seal_kept_file_key(&state.history_key, &chat_id, &key)?;
-                let receipt = state.keep_pending(
-                    PendingKind::ReceivedFile,
+                let (key, name, seal) = match files::unwrap_file_key(state, &header) {
+                    Ok((key, name)) => {
+                        let seal = seal_kept_file_key(&state.history_key, &chat_id, &key)?;
+                        (key, name, seal)
+                    }
+                    // The key message is spent. If it was spent on a copy
+                    // that then proved damaged, the key waited for this one.
+                    Err(error @ (CoreError::Replay | CoreError::TooOld)) => {
+                        let Some(kept) = state.take_damaged(&fingerprint) else {
+                            return Err(error);
+                        };
+                        let key = open_kept_file_key(&state.history_key, &chat_id, &kept.seal)?;
+                        (key, kept.name.clone(), kept.seal.clone())
+                    }
+                    Err(error) => return Err(error),
+                };
+                let receipt = state.keep_pending_file(
                     tag.into_bytes(),
                     seal.clone(),
-                    Some(name.clone()),
+                    name.clone(),
+                    fingerprint,
                 )?;
                 Ok((key, name, receipt, seal))
             })?;
@@ -443,20 +503,26 @@ pub(crate) fn run_ticket(
     } = ticket.inner.take().ok_or(CoreError::Internal)?;
     match kind {
         JobKind::Send => files::encrypt_chunks(&key, &header, &input, output, state, progress),
-        JobKind::Receive => files::decrypt_chunks(
-            &input,
-            output,
-            state,
-            progress,
-            |on_disk| {
-                if *on_disk == header {
-                    Ok(key)
-                } else {
-                    Err(CoreError::Corrupt)
-                }
-            },
-            CoreError::Corrupt,
-        ),
+        JobKind::Receive => {
+            let result = files::decrypt_chunks(
+                &input,
+                output,
+                state,
+                progress,
+                |on_disk| {
+                    if *on_disk == header {
+                        Ok(key)
+                    } else {
+                        Err(CoreError::Corrupt)
+                    }
+                },
+                CoreError::Corrupt,
+            );
+            if let (Err(CoreError::Corrupt), Some((receipt, _))) = (&result, &ticket.kept) {
+                note_damaged_run(receipt);
+            }
+            result
+        }
     }
 }
 

@@ -243,6 +243,22 @@ pub(crate) fn wrap_named_file_key(
     Ok((body.file_key, header))
 }
 
+/// `SHA-256("FUZZZYINK_FILE_HEADER_V1" ‖ 0x00 ‖ header bytes)`, first 16
+/// bytes: names one exact container header — its key message included — so a
+/// file key set aside for a damaged copy is found again by an intact copy
+/// of the same container, and by nothing else (PROTOCOL.md §10.3a).
+pub(crate) fn header_fingerprint(header: &FileHeader) -> Result<[u8; 16], CoreError> {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    hasher.update(b"FUZZZYINK_FILE_HEADER_V1");
+    hasher.update([0u8]);
+    hasher.update(header.encode()?);
+    let digest: [u8; 32] = hasher.finalize().into();
+    let mut out = [0u8; 16];
+    out.copy_from_slice(&digest[..16]);
+    Ok(out)
+}
+
 /// The receive side's Olm step: opens the Olm message embedded in `header`
 /// through the same chain as a text message — Olm decrypt (`Replay`, `TooOld`,
 /// `Corrupt`), the inner-header binding (`WrongChat`, `Corrupt`), the counter

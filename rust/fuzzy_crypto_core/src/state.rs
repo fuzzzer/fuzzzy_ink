@@ -110,6 +110,11 @@ pub struct ChatState {
     /// empty, so a state without any writes the bytes it wrote before.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pending: Vec<PendingItem>,
+    /// Keys of received files whose container was proven damaged
+    /// (PROTOCOL.md §10.3a), oldest first, at most [`MAX_DAMAGED_FILES`].
+    /// Omitted when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub damaged: Vec<DamagedFile>,
     /// The post-quantum layer's state (PQ_LAYER.md §12.1), written last.
     /// Always present in a version 2 body; absent in version 1, which
     /// `store::open_state` migrates (§12.3).
@@ -145,6 +150,27 @@ pub struct PendingItem {
     pub seal: Vec<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// A received file only: the fingerprint of its container's header
+    /// ([`crate::files::header_fingerprint`]), so the key can wait for an
+    /// intact copy when this one turns out damaged (see [`DamagedFile`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header: Option<[u8; 16]>,
+}
+
+/// The key of a received file whose container was proven damaged after its
+/// key message was spent (PROTOCOL.md §10.3a): the sealed file key (as a
+/// kept result holds it) waits here for an intact copy of the same
+/// container, which the spent key message could never open again.
+#[derive(Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+pub struct DamagedFile {
+    /// [`crate::files::header_fingerprint`] of the container's header.
+    pub header: [u8; 16],
+    /// The kept file key seal (`0x20`, under the chat's history key).
+    pub seal: Vec<u8>,
+    /// The sender's file name, made safe.
+    pub name: String,
+    /// Kept results of this chat since the key was set aside.
+    pub age: u32,
 }
 
 /// Most unsaved results one chat keeps (PROTOCOL.md §10.3a).
@@ -157,6 +183,12 @@ pub const MAX_PENDING_ITEM_BYTES: usize = 3 << 20;
 /// Most bytes one chat keeps in all. At least two results of the largest
 /// size fit, so one result the app has not saved yet never stops the next.
 pub const MAX_PENDING_BYTES: usize = 8 << 20;
+/// Most damaged files one chat keeps a key for; the oldest goes first.
+pub const MAX_DAMAGED_FILES: usize = 4;
+/// A damaged file's key is dropped once this many further results were kept
+/// in the chat (the width of the counter window): the forward-secrecy bound
+/// of the wait for an intact copy.
+pub const DAMAGED_FILE_KEPT_FOR: u32 = 64;
 
 impl PendingItem {
     fn size(&self) -> usize {
@@ -199,6 +231,7 @@ impl ChatState {
             pictures_mismatch: false,
             verified_by_pictures: false,
             pending: Vec::new(),
+            damaged: Vec::new(),
             pq: Some(PqState::default()),
         }
     }
@@ -244,6 +277,7 @@ impl ChatState {
             row,
             seal,
             name,
+            header: None,
         };
         let used: usize = self.pending.iter().map(PendingItem::size).sum();
         if self.pending.len() >= MAX_PENDING_ITEMS
@@ -261,7 +295,65 @@ impl ChatState {
         };
         item.receipt.clone_from(&receipt);
         self.pending.push(item);
+        // The wait of a damaged file's key is counted in kept results.
+        for kept in &mut self.damaged {
+            kept.age = kept.age.saturating_add(1);
+        }
+        self.damaged.retain(|kept| kept.age < DAMAGED_FILE_KEPT_FOR);
         Ok(receipt)
+    }
+
+    /// [`ChatState::keep_pending`] for a received file, remembering the
+    /// fingerprint of its container's header.
+    pub fn keep_pending_file(
+        &mut self,
+        tag: Vec<u8>,
+        seal: Vec<u8>,
+        name: String,
+        header: [u8; 16],
+    ) -> Result<String, CoreError> {
+        let receipt = self.keep_pending(PendingKind::ReceivedFile, tag, seal, Some(name))?;
+        if let Some(item) = self.pending.last_mut() {
+            item.header = Some(header);
+        }
+        Ok(receipt)
+    }
+
+    /// Drops the kept result of `receipt` (the app saved it, or gave it up).
+    /// `damaged`: the run of this received file proved its container
+    /// damaged — then the file key is not dropped but waits in
+    /// [`ChatState::damaged`] for an intact copy of the same container.
+    pub fn acknowledge(&mut self, receipt: &str, damaged: bool) {
+        let Some(position) = self.pending.iter().position(|item| item.receipt == receipt) else {
+            return;
+        };
+        let item = self.pending.remove(position);
+        if !damaged || item.kind != PendingKind::ReceivedFile {
+            return;
+        }
+        let (Some(header), Some(name)) = (item.header, item.name.clone()) else {
+            return;
+        };
+        self.damaged.retain(|kept| kept.header != header);
+        while self.damaged.len() >= MAX_DAMAGED_FILES {
+            self.damaged.remove(0);
+        }
+        self.damaged.push(DamagedFile {
+            header,
+            seal: item.seal.clone(),
+            name,
+            age: 0,
+        });
+    }
+
+    /// Takes the waiting key of the damaged file whose container header has
+    /// this fingerprint, if there is one.
+    pub fn take_damaged(&mut self, header: &[u8; 16]) -> Option<DamagedFile> {
+        let position = self
+            .damaged
+            .iter()
+            .position(|kept| kept.header == *header)?;
+        Some(self.damaged.remove(position))
     }
 
     /// Mutable [`ChatState::pq`].
