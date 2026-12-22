@@ -2075,6 +2075,28 @@ mod reanswer {
         assert_eq!(pq(&a).th, pq(&b).th);
     }
 
+    /// The live key answered and the answer sent, then the lost key: an
+    /// offer naming the live key again brings its derivation back as it
+    /// stood, with no new encapsulation.
+    #[test]
+    fn a_sent_answer_comes_back_unchanged_when_its_key_is_offered_again() {
+        let (mut a, mut b) = about_to_offer();
+        let snapshot = copy_state(&a);
+        let old = sends(&mut a, "old", 9);
+        let mut a = snapshot;
+        let new = sends(&mut a, "new", 9);
+        recv(&mut b, &new[0]).unwrap();
+        let th_live = pq(&b).th.clone();
+        let answer = send(&mut b, "the answer for key 2, still on its way");
+        recv(&mut b, &old[4]).unwrap();
+        assert_ne!(pq(&b).th, th_live);
+        recv(&mut b, &new[8]).unwrap();
+        assert_eq!(pq(&b).th, th_live);
+        recv(&mut a, &answer).unwrap();
+        assert_talks(&mut a, &mut b, 100);
+        assert_eq!(pq(&a).th, pq(&b).th);
+    }
+
     #[test]
     fn a_late_lost_key_while_the_restored_offerer_still_offers_converges() {
         let (mut a, mut b) = about_to_offer();
@@ -2084,16 +2106,19 @@ mod reanswer {
         let new = sends(&mut a, "new", 9);
         recv(&mut b, &new[0]).unwrap(); // the live key 2 is answered first
         let th_live = pq(&b).th.clone();
-        // The answer is still on its way when a late message with the lost
-        // key 1 arrives: B follows it for now.
+        // Before B wrote anything a late message with the lost key 1
+        // arrives: B follows it for now. The answer for key 2 never left B,
+        // so nobody holds its derivation and it is not kept.
         recv(&mut b, &old[4]).unwrap();
         assert_ne!(pq(&b).th, th_live);
+        let th_lost = pq(&b).th.clone();
         let lost = send(&mut b, "under the key nobody holds");
         assert!(recv(&mut a, &lost).is_err());
-        // A's offer repeated: B goes back to the derivation it kept for key
-        // 2, without a new encapsulation.
+        // A's offer repeated: answered anew, and the derivation whose
+        // answer did go out waits aside.
         recv(&mut b, &new[8]).unwrap();
-        assert_eq!(pq(&b).th, th_live);
+        assert_ne!(pq(&b).th, th_lost);
+        assert_eq!(pq(&b).answered.as_ref().unwrap().aside.len(), 1);
         assert_talks(&mut a, &mut b, 100);
         assert_eq!(pq(&a).th, pq(&b).th);
     }
@@ -2186,7 +2211,6 @@ mod reanswer {
         let (mut a, mut b) = about_to_offer();
         let mut thief = copy_state(&a);
         exchange(&mut a, &mut b, "offer");
-        let th_honest = pq(&b).th.clone();
         let mut injected = None;
         for _ in 0..5 {
             let blob = send(&mut thief, "from the copy");
@@ -2195,6 +2219,7 @@ mod reanswer {
             }
         }
         recv(&mut b, &injected.unwrap()).unwrap();
+        let th_copy = pq(&b).th.clone();
         let unreadable = send(&mut b, "answer for the copy's key");
         assert!(recv(&mut a, &unreadable).is_err());
         let mut again = None;
@@ -2205,14 +2230,17 @@ mod reanswer {
             }
         }
         recv(&mut b, &again.unwrap()).unwrap();
-        assert_eq!(pq(&b).th, th_honest);
+        assert_ne!(pq(&b).th, th_copy);
         assert_talks(&mut a, &mut b, 50);
+        assert_eq!(pq(&a).th, pq(&b).th);
         let after = send(&mut b, "after");
         assert!(!messages::spy_outer(&mut thief, &after));
     }
 
+    /// Four keys whose answers B sent are kept; a fifth is not answered
+    /// (PQ_LAYER.md §8.2, §19 limit 16).
     #[test]
-    fn no_more_than_four_keys_are_answered_for_one_epoch() {
+    fn no_more_than_four_sent_answers_are_kept_for_one_epoch() {
         let (a, mut b) = about_to_offer();
         // Five lives of A from the same file; life i offers on message 4·i.
         let mut lives: Vec<ChatState> = (0..5).map(|_| copy_state(&a)).collect();
@@ -2225,14 +2253,147 @@ mod reanswer {
             let th = pq(&b).th.clone();
             if i < 4 {
                 assert!(!seen.contains(&th), "key {i} is answered");
+                // The answer goes out: this derivation may now be held.
+                assert!(has_kem_ct(&send(&mut b, "answer")));
             } else {
                 assert_eq!(Some(&th), seen.last(), "a fifth key is not answered");
             }
             seen.push(th);
         }
+        assert_eq!(pq(&b).answered.as_ref().unwrap().aside.len(), 3);
         // The fourth life is the one in use, and goes on.
         let mut a = lives.remove(3);
         assert_talks(&mut a, &mut b, 40);
+    }
+
+    /// Security analysis round 3. Someone holds a copy of A's state from
+    /// before A's offer and gets any number of own offers opened by B. An
+    /// answer B never sent is not kept, so offers alone fill nothing: A's
+    /// own offer is still answered and the chat goes on both ways.
+    #[test]
+    fn injected_offers_do_not_lock_the_real_offerer_out() {
+        for injected in [1usize, 4, 9] {
+            let (mut a, mut b) = about_to_offer();
+            let thief = copy_state(&a);
+            for i in 0..injected {
+                // Each a new life of the copy: a new key for epoch 2.
+                let mut life = copy_state(&thief);
+                let blobs = sends(&mut life, "from the copy", 4 * i + 1);
+                let offer = blobs.last().unwrap();
+                assert!(carries_offer(offer));
+                recv(&mut b, offer).unwrap();
+            }
+            assert_eq!(epoch(&b), 2);
+            assert!(pq(&b).answered.as_ref().unwrap().aside.is_empty());
+            // A, who knows nothing of it, offers and is answered.
+            let (to_b, to_a) = talk(&mut a, &mut b, 60);
+            // A meets the counters the copy used (replays; its offer goes
+            // out on every fourth message, as the copy's did), and B's
+            // messages stay unread until an offer of A's is answered.
+            assert!(
+                to_b + injected + 2 >= 60 && to_a + 4 * injected + 4 >= 60,
+                "{injected} injected: A to B {to_b}, B to A {to_a} of 60"
+            );
+            assert_eq!(talk(&mut a, &mut b, 10), (10, 10));
+            assert_eq!(pq(&a).th, pq(&b).th);
+            assert!(pq(&b).answered.is_none());
+        }
+    }
+
+    /// A's offer answered first and the answer sent, then six injected
+    /// keys: the derivation A may hold is never the one that goes.
+    #[test]
+    fn injected_offers_after_the_real_answer_do_not_cost_the_real_derivation() {
+        let (mut a, mut b) = about_to_offer();
+        let thief = copy_state(&a);
+        exchange(&mut a, &mut b, "offer");
+        exchange(&mut b, &mut a, "answer"); // A installed epoch 2
+        let th_honest = pq(&a).th.clone();
+        for i in 0..6 {
+            let mut life = copy_state(&thief);
+            let blobs = sends(&mut life, "from the copy", 4 * i + 5);
+            let offer = blobs.last().unwrap();
+            assert!(carries_offer(offer));
+            recv(&mut b, offer).unwrap();
+            if i % 2 == 0 {
+                send(&mut b, "an answer for the copy's key");
+            }
+        }
+        exchange(&mut a, &mut b, "A, on epoch 2");
+        assert_eq!(pq(&b).th, th_honest);
+        assert!(pq(&b).answered.is_none());
+        // A meets the six counters the copy used: replays, nothing else.
+        let (to_b, to_a) = talk(&mut a, &mut b, 40);
+        assert!(to_b >= 33 && to_a == 40, "A to B {to_b}, B to A {to_a}");
+        assert_eq!(talk(&mut a, &mut b, 10), (10, 10));
+    }
+
+    /// The documented limit (PQ_LAYER.md §19 limit 16): whoever holds a copy
+    /// of A's state of the same epoch, gets four own offers opened and has
+    /// B send between them, before A's offer arrives, fills the four places.
+    /// A's offer is then not answered and B's direction stops; A's still
+    /// opens. Such a copy can take the epoch over with one offer and one
+    /// message of its own anyway.
+    #[test]
+    fn four_sent_answers_to_a_same_epoch_copy_are_the_documented_limit() {
+        let (mut a, mut b) = about_to_offer();
+        let thief = copy_state(&a);
+        for i in 0..4 {
+            let mut life = copy_state(&thief);
+            let blobs = sends(&mut life, "from the copy", 4 * i + 1);
+            recv(&mut b, blobs.last().unwrap()).unwrap();
+            send(&mut b, "an answer for the copy's key");
+        }
+        let (to_b, to_a) = talk(&mut a, &mut b, 40);
+        assert_eq!(to_a, 0, "B's direction is dead");
+        assert!(to_b >= 20, "A's still opens: {to_b}");
+        assert_eq!((epoch(&a), epoch(&b)), (1, 2));
+    }
+
+    /// Security analysis round 3: an offer names the epoch after the one its
+    /// message is written on, nothing else. A copy of the partner's state
+    /// from an earlier epoch can therefore not offer at all.
+    #[test]
+    fn an_offer_for_an_epoch_its_message_is_not_written_on_is_refused() {
+        use crate::formats::InnerOffer;
+
+        let (mut a, mut b) = about_to_offer();
+        let mut thief = copy_state(&a); // epoch 1
+        exchange(&mut a, &mut b, "offer");
+        exchange(&mut b, &mut a, "answer");
+        exchange(&mut a, &mut b, "A on epoch 2");
+        exchange(&mut b, &mut a, "B on epoch 2");
+        assert_eq!((epoch(&a), epoch(&b)), (2, 2));
+        for _ in 0..8 {
+            send(&mut thief, "skip the indexes A used");
+        }
+        let seed = crate::pq::new_seed().unwrap();
+        let ek = crate::pq::kem_ek(&seed).unwrap();
+        // On an epoch 1 message, an offer for epoch 3 (the next one for B).
+        let before = body(&b);
+        let blob = send_tweaked(&mut thief, "from the copy", &|header, _| {
+            header.pq.as_mut().unwrap().offer = Some(InnerOffer {
+                epoch: 3,
+                ek: ek.clone(),
+            });
+        });
+        assert_eq!(recv(&mut b, &blob), Err(CoreError::Corrupt));
+        assert_eq!(body(&b), before, "nothing is spent");
+        // Its honest form (an offer for epoch 2) opens and changes nothing.
+        let mut plain = None;
+        for _ in 0..8 {
+            let blob = send(&mut thief, "from the copy");
+            if carries_offer(&blob) {
+                plain = Some(blob);
+            }
+        }
+        let th = pq(&b).th.clone();
+        assert_eq!(
+            recv(&mut b, &plain.unwrap()).as_deref(),
+            Ok("from the copy")
+        );
+        assert_eq!((epoch(&b), &pq(&b).th), (2, &th));
+        assert_talks(&mut a, &mut b, 20);
     }
 
     #[test]
@@ -2322,6 +2483,26 @@ mod reanswer {
             opened += usize::from(recv(&mut b, &blob).is_ok());
         }
         assert_eq!(opened, 0);
+    }
+
+    /// The second case of the same limit: put back to before it answered
+    /// and then shown the offer again, the device answers a second time.
+    /// The offerer installed from the first answer and offers no more, so
+    /// the two hold different keys for the epoch.
+    #[test]
+    fn an_answerer_restored_and_shown_the_offer_again_answers_a_key_nobody_else_holds() {
+        let (mut a, mut b) = about_to_offer();
+        let offer = send(&mut a, "offer");
+        let snapshot = copy_state(&b);
+        recv(&mut b, &offer).unwrap();
+        exchange(&mut b, &mut a, "answer");
+        assert_eq!(epoch(&a), 2);
+        let mut b = snapshot;
+        recv(&mut b, &offer).unwrap();
+        assert_eq!(epoch(&b), 2);
+        assert_ne!(pq(&a).th, pq(&b).th);
+        // Neither direction opens: each writes on its own epoch 2.
+        assert_eq!(talk(&mut a, &mut b, 20), (0, 0));
     }
 
     #[test]

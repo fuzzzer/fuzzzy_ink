@@ -724,7 +724,12 @@ pub(crate) fn decrypt_protected<T>(
         None => None,
         Some(offer) => {
             pq::kem_validate(&offer.ek)?;
-            if u64::from(offer.epoch) > u64::from(epoch_after) + 1 {
+            // A device writing on epoch e only ever offers e + 1: an offer
+            // for any other epoch is not an honest one (a copy of the
+            // partner's state from an earlier epoch cannot offer at all).
+            if u64::from(offer.epoch) != u64::from(slot.epoch) + 1
+                || u64::from(offer.epoch) > u64::from(epoch_after) + 1
+            {
                 return Err(CoreError::Corrupt);
             }
             Some((offer.epoch, offer.ek.clone()))

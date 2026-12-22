@@ -43,7 +43,9 @@ pub const PQ_REKEY_AFTER_ACCEPTER: u32 = 60;
 /// A re-key offer rides on every 4th message until answered (§8.2).
 pub const PQ_OFFER_RESEND: u8 = 4;
 /// Keys of one epoch an answerer holds a derivation for at once (§8.2): the
-/// one in use and the ones set aside. A further key is not answered.
+/// one in use and the ones set aside. Only answers that were sent count (one
+/// never sent is dropped, not kept); with this many held a further key is
+/// not answered.
 pub const PQ_MAX_ANSWERED_KEYS: usize = 4;
 
 const DOMAIN_PAIRING: &[u8] = b"FUZZZYINK_PQ_PAIRING_V1";
@@ -454,8 +456,9 @@ pub struct PqAnswered {
     /// epoch 1 of an upgraded chat).
     pub rk_prev: Option<[u8; 32]>,
     pub th_prev: Option<Vec<u8>>,
-    /// The derivations of `epoch` for other keys this device answered, at
-    /// most [`PQ_MAX_ANSWERED_KEYS`]` - 1`; absent from the file while empty.
+    /// The derivations of `epoch` for other keys this device answered and
+    /// sent the answer of, at most [`PQ_MAX_ANSWERED_KEYS`]` - 1`; absent
+    /// from the file while empty.
     #[serde(
         default,
         skip_serializing_if = "Vec::is_empty",
@@ -1110,8 +1113,12 @@ impl PqState {
     /// - a new key: the partner's state was put back to before its first
     ///   offer, so it can never open the earlier answer. The derivation in
     ///   use is set aside and the epoch is derived again from the same
-    ///   previous root key and transcript and the new key. Beyond
-    ///   [`PQ_MAX_ANSWERED_KEYS`] keys a new one is not answered.
+    ///   previous root key and transcript and the new key. A derivation
+    ///   whose answer never left this device (no message was sent under it)
+    ///   is dropped instead of set aside, so only answers that were sent
+    ///   count: beyond [`PQ_MAX_ANSWERED_KEYS`] of those a new key is not
+    ///   answered. (Dropping one that was sent could drop the one the
+    ///   partner installed, which nothing would repair.)
     ///
     /// For epoch 1 the number (`bind`) follows the derivation in use, and a
     /// quantum check made on another number is withdrawn. What this device
@@ -1144,12 +1151,24 @@ impl PqState {
         if let Some(index) = kept {
             return self.use_aside(index);
         }
-        if answered.aside.len() + 1 >= PQ_MAX_ANSWERED_KEYS {
-            return Ok(());
-        }
         let rk_prev = answered.rk_prev;
         let th_prev = answered.th_prev.as_deref().map(exact);
-        self.set_aside()?;
+        // An answer this device never sent (no message went out under its
+        // derivation) reached nobody, so nobody can hold that derivation:
+        // it is dropped, never kept in the place of one somebody may hold.
+        // Offers alone, however many, therefore fill nothing.
+        if let Some(answered) = self.answered.as_mut() {
+            answered.aside.retain(|kept| kept.send.n != 0);
+        }
+        if self.send.as_ref().is_some_and(|send| send.n == 0) {
+            self.drop_in_use()?;
+        } else {
+            let kept = self.answered.as_ref().map_or(0, |a| a.aside.len());
+            if kept + 1 >= PQ_MAX_ANSWERED_KEYS {
+                return Ok(());
+            }
+            self.set_aside()?;
+        }
         let aside = match self.answered.as_mut() {
             Some(answered) => std::mem::take(&mut answered.aside),
             None => return Err(CoreError::Internal),
@@ -1204,6 +1223,29 @@ impl PqState {
             recv,
             ct: exact(&answer.ct),
         });
+        Ok(())
+    }
+
+    /// Drops the derivation in use of the answered epoch (its root key,
+    /// transcript, both chains and the pending answer). Only for one whose
+    /// answer never left this device; the caller puts another in its place
+    /// before the state is used.
+    fn drop_in_use(&mut self) -> Result<(), CoreError> {
+        let x = self.answered.as_ref().ok_or(CoreError::Internal)?.epoch;
+        let position = self
+            .recv
+            .iter()
+            .position(|chain| chain.epoch == x)
+            .ok_or(CoreError::Internal)?;
+        let send = self.send.take().ok_or(CoreError::Internal)?;
+        let answer = self.answer.take().ok_or(CoreError::Internal)?;
+        let _rk = Zeroizing::new(self.rk.take().ok_or(CoreError::Internal)?);
+        self.th.take().ok_or(CoreError::Internal)?;
+        if send.epoch != x || answer.epoch != x || send.n != 0 {
+            return Err(CoreError::Internal);
+        }
+        // Chains and answer are wiped as they drop.
+        self.recv.remove(position);
         Ok(())
     }
 
