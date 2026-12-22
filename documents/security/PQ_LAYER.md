@@ -147,6 +147,7 @@ Dart.
 | `PQ_REKEY_AFTER_INVITER` / `PQ_REKEY_AFTER_ACCEPTER` | 50 / 60 | messages in an epoch before this device offers a re-key (§8.1; coordinator default, owner may change) |
 | `PQ_NONCE_LEN` | 24 | the random outer nonce carried in every slot header (§4.6) |
 | `PQ_OFFER_RESEND` | 4 | a re-key offer rides on every 4th message until answered (§8.2) |
+| `PQ_MAX_ANSWERED_KEYS` | 4 | keys of one epoch an answerer holds a derivation for until the offerer is heard on that epoch (§4.6) |
 | domain strings | `FUZZZYINK_PQ_PAIRING_V1`, `FUZZZYINK_PQ_REKEY_V1`, `FUZZZYINK_PQ_EPOCH_V1`, `FUZZZYINK_PQ_STEP_V1`, `FUZZZYINK_PQ_SUBSEED_V1`, `FUZZZYINK_PQ_SUBCHAIN_V1`, `FUZZZYINK_SAFETY_NUMBER_V3`, `FUZZZYINK_SAFETY_PICTURES_V4`, `FUZZZYINK_PICTURES_COMMIT_V4` | ASCII, no terminator; a `0x00` byte follows where the formulas show one |
 
 - **A** is the inviter, **B** the accepter, as in P§2. Direction byte `0x00` = A→B, `0x01` = B→A.
@@ -307,24 +308,58 @@ together), so a rolled-back sender leaks nothing at the outer layer. Cost: 24 by
 rollback still does: the receiver has already used those indexes and answers `Replay` until the sender has
 passed them, as Olm does today.
 
-**A rollback across an own re-key offer** (security analysis round 1). A device whose state is put back to
-before it sent an offer for epoch `x` has lost that offer's seed; at its next send it draws a new seed for
-the same `x`. The partner had answered the first offer (installed `x`, answer pending, or already confirmed)
-and, by the table of §8.2, would ignore an offer for an epoch it has. The rolled-back device can then never
-open the partner's messages (they carry the first answer), and since the partner never offers while its
-answer is pending, re-keying would stop for good, with Olm alone recovering. So the answerer keeps, from its
-answer until it installs the next epoch, `answered = { x, SHA-256(ek), rk_{x−1}, th_{x−1} }`. An
-authenticated offer for exactly its current epoch `x` with **another** key can only come from a partner
-that lost its seed (an honest device never makes a second key for one epoch, §8.2; the tie-break never makes
-the inviter answer), so it answers again: encapsulates to the new key, derives `x` from the same
-`rk_{x−1}`, `th_{x−1}`, and replaces its epoch `x` (both chains, `rk`, `th`, the pending answer; for `x = 1`
-also `bind`, and a quantum check made on the old number is withdrawn). Messages the answerer sent under the
-first answer stay unreadable to the partner, which no longer has that seed. Only someone who can send an
-authenticated message as the partner (the partner, or whoever holds its state, who could already disrupt the
-chat) can cause a second answer. What this does not cover: a rollback past a whole round trip of Olm (the
-rolled-back device then starts an Olm chain from an outdated ratchet key, and Olm itself fails both ways), or
-past more than one of its own offers; those chats are paired again, as a classical chat would be. Tests:
-`pq::tests::rollback::*`. The nonce is in the AAD only as a matter of form: it is an AEAD
+**A rollback across an own re-key offer** (security analysis rounds 1 and 2). A device whose state is put
+back to before it sent an offer for epoch `x` has lost that offer's seed; at its next send it draws a new seed
+for the same `x`. The partner had answered the first offer (installed `x`, its answer still out) and, without
+a rule for it, would ignore an offer for an epoch it has. The rolled-back device could then never open the
+partner's messages (they carry the first answer), and since the partner never offers while its answer is
+pending, re-keying would stop for good, with Olm alone recovering. So the answerer keeps, **from its answer
+until it has accepted the offerer's first message on epoch `x`** (the commit that drops the pending answer,
+§8.2) or installs the next epoch, a record `answered = { x, SHA-256(ek), rk_{x−1}, th_{x−1}, aside }`, and
+answers an authenticated offer for exactly its current epoch `x` with **another** key again: it encapsulates
+to the new key and derives `x` from the same `rk_{x−1}`, `th_{x−1}`.
+
+One message cannot tell the answerer which key the offerer still holds: a message the offerer wrote *before*
+the restore can arrive after one written after it, and it carries the lost key. So nothing is thrown away
+while the question is open (round 2; the first repair replaced the epoch outright, and a late message with
+the first key then switched the answerer to a key nobody holds, for good):
+
+- The derivation the new answer replaces (its `rk`, `th`, both chains exactly as they stand, the ciphertext,
+  the key's hash) is **set aside** in `answered.aside`, not wiped. At most `PQ_MAX_ANSWERED_KEYS` = 4 keys are
+  held for one epoch (one in use, three aside); a fifth key is not answered.
+- An offer naming a key whose derivation is aside **brings that derivation back as it stood**: no new
+  encapsulation, the same ciphertext, no outer index used twice. The one in use goes aside.
+- **The offerer's first message on epoch `x` settles it.** It is tried on the receiving chain in use and
+  then on the ones aside (§9.2 check 6); the derivation that opens it — and passes every later check — is
+  the one the offerer installed. In that commit it becomes the one in use, and the pending answer, the record
+  and everything aside are wiped. From then on an offer for `x` is ignored, whatever key it carries: the
+  switch is one-way.
+- For `x = 1` the number (`bind`) is the transcript of the derivation in use; whenever that changes, a quantum
+  check made on another number is withdrawn.
+
+Messages the answerer sent under a derivation the offerer does not hold stay unreadable to the offerer, which
+never had (or no longer has) that seed. While the answer is out the answerer follows the newest offered key,
+which converges as long as the offerer is still offering; once the offerer has installed, its first message
+decides.
+
+What this means against someone who holds a **copy of the offerer's state from before its offer** and can get
+a message opened by the answerer (an authenticated offer needs the Olm session and the previous outer chain,
+so nobody else can cause any of this): such a copy can make the answerer derive the epoch for a key of its
+own, and then reads the outer layer of what the answerer sends — it regains the epoch, it does not merely
+disrupt the chat. Before the offerer has been heard on the new epoch this cannot be told apart from an honest
+restore and is not prevented; it ends when the honest offerer's next offer or first message on the epoch
+arrives (the answerer goes back to the derivation kept for the honest key and the copy is out again), unless
+the copy's own message on the epoch is accepted first, in which case the copy holds the epoch and the honest
+device is locked out until the chat is paired again. After the offerer has been heard on the epoch no offer
+changes it (before round 2 the record lived for the whole epoch, so the copy could take the epoch over at
+any time). Olm alone gives the same attacker the same window.
+
+What this does not cover: a rollback past a whole round trip of Olm (the rolled-back device then starts an
+Olm chain from an outdated ratchet key, and Olm itself fails both ways), which includes every rollback of the
+offerer to before its offer once the answerer has heard it on the new epoch — nothing is lost by dropping the
+record there; a rollback of the **answering** device across its answer (§19 limit 14); more than four keys for
+one epoch. Those chats are paired again, as a classical chat would be. Tests: `pq::tests::rollback::*`,
+`pq::tests::reanswer::*`. The nonce is in the AAD only as a matter of form: it is an AEAD
 input and any change to it fails the tag.
 
 ### 4.7 Why this is a true hybrid
@@ -359,7 +394,9 @@ Write a protected message as `C = AEAD_out(K_out, Olm(K_olm, m))`.
    KEMs used without their public key in the KDF).
 8. **Continuity.** `rk_{e−1}` is the HKDF salt of `ms_e`. Under the usual dual-PRF assumption on HMAC, `ms_e`
    is secret if *either* `rk_{e−1}` or `ss_e` is. An active attacker who was not already inside the outer
-   layer cannot complete a re-key; a passive attacker who copied the state loses access at the next re-key.
+   layer cannot complete a re-key; a passive attacker who copied the state loses access at the next re-key
+   (§8.4). Against a copy that can also get messages opened, the re-key is complete for the answerer only
+   when it has accepted the offerer's first message on the new epoch (§4.6).
 
 This is a cascade of two independently keyed layers plus a transcript binding, not a KDF combiner over two
 shared secrets. A combiner would need a secret out of vodozemac, which it does not expose, and would make
@@ -376,7 +413,7 @@ the outer layer depend on Olm.
 | a sending chain key | when the next epoch is installed |
 | a receiving chain and its skipped keys | by the overlap rule of §8.5 |
 | `rk_e` | replaced by `rk_{e+1}` |
-| `rk_{e−1}` and `th_{e−1}` of an epoch this device answered (`answered`, §4.6) | when the next epoch is installed |
+| `rk_{e−1}` and `th_{e−1}` of an epoch this device answered, and every derivation of that epoch set aside (`answered`, §4.6) | when a message of the offerer on that epoch is accepted (with the pending answer), or the next epoch is installed |
 
 Every deletion is part of the same atomic state write as the event that causes it (P§10.3,
 save-before-return).
@@ -717,7 +754,7 @@ O opens a 0x07 of epoch e+1 with KEM_CT:        ◀───  every message N se
   ss = kem_decaps(seed, ct); th_{e+1}, ms_{e+1}         KEM_CT + ct in the slot header and
   the keys must open this message                       ANSWER + SHA-256(ct) in the inner header
   install epoch e+1; delete seed                ───▶  N accepts a message of epoch ≥ e+1 from O:
-  O sends in epoch e+1 from now on                      drops the pending answer
+  O sends in epoch e+1 from now on                      drops the pending answer and `answered`
 ```
 
 - **Install** is always followed by the pruning of §8.5 in the same write (§17.1). It means, in one write:
@@ -730,8 +767,9 @@ O opens a 0x07 of epoch e+1 with KEM_CT:        ◀───  every message N se
 
 | Case | Action |
 |---|---|
-| `x = epoch`, this device answered `x` and the key differs from the answered one | answer again (§4.6): the partner lost its seed |
-| `x ≤ epoch` otherwise | ignore: a repeat of an offer already answered, or a stale one |
+| `x = epoch`, this device's answer for `x` is still out (`answered` and the pending answer exist), and the key is another than the one in use: its derivation is aside | bring that derivation back as it stood, set the one in use aside (§4.6) |
+| the same, a key not seen before, fewer than 4 keys held for `x` | set the derivation in use aside and answer again (§4.6): the partner lost its seed |
+| `x ≤ epoch` otherwise | ignore: a repeat of the offer in use, a fifth key, an offer for an epoch the partner was already heard on, or a stale one |
 | `x = epoch + 1`, this device has its own offer out, and it is the **inviter** | ignore (§8.3) |
 | `x = epoch + 1` otherwise | drop an own offer if there is one; encapsulate; install; set the pending answer |
 | `x > epoch + 1` | the message is `Corrupt` (checked before the commit): an honest partner is never two epochs ahead |
@@ -754,7 +792,8 @@ Both devices may have an offer out for the same epoch. The **inviter's offer win
 - The inviter, on accepting the accepter's offer while holding its own for that epoch, ignores it.
 
 No other interleaving exists: a device with an offer out never answers (inviter) or always answers
-(accepter); a device that answered has that epoch installed and treats every offer for it as stale; a device
+(accepter); a device that answered has that epoch installed and, once it has heard the offerer on it, treats
+every offer for it as stale (until then §4.6 applies, which never makes it an offerer); a device
 never offers while its answer is pending, so the partner is never more than one epoch behind when an offer
 is made. Test: `pq::tests::rekey::simultaneous_offers_inviter_wins`.
 
@@ -774,6 +813,13 @@ otherwise it is the one after. Tests: `pq::tests::rekey::a_copied_state_stops_re
 `pq::tests::rekey::a_copy_with_an_outstanding_offer_reads_one_more_epoch`. It needs one message in each direction after the trigger; a one-sided monologue
 cannot re-key (the same limit Olm's own ratchet has, P§17.14). An attacker who copied the state and also
 *replaces* messages can stay in the middle, as with any ratchet.
+
+A copier who can also get **one message opened** by the partner is between the two: with a copy of the
+offerer's state from before its offer it can have the epoch derived for a key of its own while the answer is
+still out, and then follows the outer layer (not Olm, once Olm has moved on) until the honest offerer is heard
+again, or for good if its own message on the epoch is accepted first (§4.6). For the answerer, healing against
+such a copier completes when it has accepted the offerer's first message on the new epoch; from then on the
+epoch's key cannot be changed. Tests: `pq::tests::reanswer::an_old_copy_*`.
 
 ### 8.5 Overlap: how long an old epoch can still be opened
 
@@ -828,11 +874,11 @@ the state changes unless every check passes**; every derivation runs on copies.
 | 3 | The chat has a session; it has an epoch installed or an own offer out | `Internal` (no session, as today) / `Corrupt` |
 | 4 | A receiving chain for `epoch` exists; or `epoch > our epoch`, `KEM_CT` is set and our offer is for exactly this epoch (then decapsulate and derive, on a copy); or `epoch ≤ our epoch` with no chain | chain found or derived: continue / `Corrupt` / `TooOld` |
 | 5 | The outer index window accepts `n` (§10) | `Replay` / `TooOld` |
-| 6 | The outer AEAD opens with AAD = the received header bytes | `Corrupt` |
+| 6 | The outer AEAD opens with AAD = the received header bytes. If checks 5 or 6 fail on the chain in use, the message is of the epoch this device answered, and derivations of that epoch are set aside (§4.6): checks 5 and 6 on each of their receiving chains; the first that opens is used from here on (on the working copy) | the first chain's error (`Replay` / `TooOld` / `Corrupt`) |
 | 7 | `olm_type` known, body parses, **Olm decrypt** on a copy of the session | `Corrupt`; `Replay` / `TooOld` / `Corrupt` as P§7.2 step 3 |
 | 8 | Inner header: version 3 with `SLOT`; chat id (`WrongChat`); both identity keys in constant time (`WrongChat`); the peer's direction; counter flag set; `pq_epoch` and `pq_n` equal the outer ones; `pq_since ≤ seq` and equal to a stored `peer_since`; `ANSWER` present exactly with `KEM_CT` and its hash equal to `SHA-256(kem_ct)`; the expected content type; the body parses; the reveal rule of P§7.2 step 9a; an offer's key valid and its epoch not above (the epoch after this message) + 1 | `Corrupt` unless named |
 | 9 | The per-direction counter window accepts `seq` (P§8.2) | `Replay` / `TooOld` |
-| 10 | Commit in one write: the Olm session, the counter window, the reveal outcome, the receiving chain, a newly installed epoch (and the deleted seed), `peer_since`, `peer_capable`, a dropped pending answer, `since_epoch` (§8.1), then the offer of §8.2 if the message carried one, and **last** the pruning of §8.5 | `Io` |
+| 10 | Commit in one write: the Olm session, the counter window, the reveal outcome, the receiving chain, a newly installed epoch (and the deleted seed), `peer_since`, `peer_capable`, a dropped pending answer and `answered` record (with a derivation chosen in check 6 now the one in use, §4.6), `since_epoch` (§8.1), then the offer of §8.2 if the message carried one, and **last** the pruning of §8.5 | `Io` |
 
 A blob of another chat dies at check 4 or 6. A genuine replay is `Replay` at check 5.
 
@@ -1082,7 +1128,10 @@ pub struct PqState {                       // ZeroizeOnDrop; neither Debug nor C
     pub answer: Option<PqAnswer>,          // { epoch: u32, ct: Vec<u8> (1088) }
     pub verified_pq: bool,                 // the check was made on safety version 3 or 4
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub answered: Option<PqAnswered>,      // { epoch, ek_hash: [u8; 32], rk_prev: Option<[u8; 32]>, th_prev: Option<Vec<u8>> } (§4.6)
+    pub answered: Option<PqAnswered>,      // { epoch, ek_hash: [u8; 32], rk_prev: Option<[u8; 32]>, th_prev: Option<Vec<u8>>,
+                                           //   aside: Vec<PqAside> (omitted while empty) } (§4.6)
+                                           // PqAside { ek_hash: [u8; 32], rk: [u8; 32], th: Vec<u8> (64), send: PqSendChain,
+                                           //           recv: PqRecvChain, ct: Vec<u8> (1088) }
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub opened: Vec<[u8; 16]>,             // fingerprints of the last 64 accepted protected blobs (§9.6)
 }
@@ -1094,7 +1143,9 @@ implementation above 32; each length is checked on load (`Corrupt` if wrong). In
 `Corrupt` when broken: `epoch ≥ 1` exactly when `rk`, `th`, `bind`, `send`, `my_since` are present and
 `send.epoch == epoch`; `recv` strictly ascending, at most 5, every epoch `≤ epoch`; `offer.epoch == epoch + 1`;
 `answer.epoch == epoch`; `answered.epoch == epoch`, with `rk_prev` and a 64-byte `th_prev` present exactly when
-`answered.epoch ≥ 2`; at most 64 `opened`; `pairing_seed` only for an inviter without a session; `commit_ctx` only for an
+`answered.epoch ≥ 2`; at most 3 `answered.aside`, none without a pending answer, each with a 64-byte `th`, a
+1088-byte `ct`, both chains of `answered.epoch` and a key hash that differs from the one in use and from the
+others; at most 64 `opened`; `pairing_seed` only for an inviter without a session; `commit_ctx` only for an
 accepter of a chat born protected.
 
 `verified_pq` and the version the user compared (review finding M3). `mark_verified` takes the version that
@@ -1471,6 +1522,10 @@ fn decrypt_protected(state, slot, aad, sealed, expected_type, parse_body) -> T:
         chain = { slot.epoch, installing.recv_ck, next: 0, skipped: [] }
     mk = recv_slot(chain, slot.n)?                                          // Replay / TooOld
     pt = AEAD-open(mk, slot.nonce, aad, sealed)  or Corrupt                 // olm_type ‖ olm_body
+    if that failed and not installing and pq.answered is Some(a) and a.epoch == slot.epoch:   // §4.6
+        for d in a.aside: if recv_slot(d.recv, slot.n) and AEAD-open succeed:
+            use_aside(pq, d);  pt = the opened bytes;  break                // the key the partner holds
+        none opened -> the first error
     plaintext = Olm decrypt on a session copy                               // as P§7.2 steps 2, 3
     h = InnerHeader::decode(plaintext) or Corrupt
     h.version == 3 and SLOT, else Corrupt
@@ -1489,6 +1544,7 @@ fn decrypt_protected(state, slot, aad, sealed, expected_type, parse_body) -> T:
     else if slot.epoch == pq.epoch: pq.since_epoch += 1 (saturating)          // §8.1: current epoch only
     pq.peer_since = h.pq_since;  pq.peer_capable = true;  remember fingerprint(aad, sealed) in pq.opened (§9.6)
     if pq.answer is Some(a) and slot.epoch >= a.epoch: pq.answer = None
+    if pq.answered is Some(a) and slot.epoch >= a.epoch: pq.answered = None   // settled: wipes everything aside
     if OFFER: apply_offer(pq, state, h.offer_epoch, h.offer_ek)               // may install (and prune)
     prune(pq)                                                                 // last
     state.pq = pq                                                             // the old value is wiped
@@ -1504,9 +1560,13 @@ fn decrypt_classical(state, olm_type, olm_body, expected_type, parse_body) -> T:
     if OFFER: apply_offer(pq, state, 1, h.offer_ek)
 
 fn apply_offer(pq, state, x, ek):                   // after the commit of the carrying message, same write
-    if x == pq.epoch and pq.answered is Some(a) and a.epoch == x and SHA-256(ek) != a.ek_hash:
-        answer(pq, state, x, ek, a.rk_prev, a.th_prev)                      // §4.6: the partner lost its seed
-        if x == 1: pq.bind = pq.th;  pq.verified_pq = false
+    if x == pq.epoch and pq.answered is Some(a) and a.epoch == x and pq.answer is Some:   // §4.6
+        h = SHA-256(ek)
+        if h == a.ek_hash: return                                           // the offer repeated
+        if a.aside has d with d.ek_hash == h: use_aside(pq, d)              // as it stood, nothing new
+        else if len(a.aside) + 1 < PQ_MAX_ANSWERED_KEYS:
+            set_aside(pq);  answer(pq, state, x, ek, a.rk_prev, a.th_prev)  // keeps a.aside
+        if x == 1 and pq.bind != pq.th: pq.bind = pq.th;  pq.verified_pq = false
         return
     if x <= pq.epoch: return
     if pq.offer is Some and role == Inviter: return                         // our offer wins
@@ -1518,7 +1578,13 @@ fn answer(pq, state, x, ek, rk_prev, th_prev):
     th = th_rekey(state, peer direction, x, th_prev, ek, ct)
     install(pq, state.send_counter, derive_epoch(role, rk_prev, ss, th, x), None)   // prunes; clears answered
     pq.answer = { epoch: x, ct }
-    pq.answered = { x, SHA-256(ek), rk_prev, th_prev }
+    pq.answered = { x, SHA-256(ek), rk_prev, th_prev, aside: carried over or empty }
+
+fn set_aside(pq):       // the derivation in use of the answered epoch leaves the state
+    pq.answered.aside.push({ pq.answered.ek_hash, pq.rk, pq.th, pq.send, pq.recv[epoch == x], pq.answer.ct })
+fn use_aside(pq, d):    // and another one takes its place, unchanged
+    remove d from aside;  set_aside(pq)
+    pq.rk, pq.th, pq.send, pq.recv[x], pq.answer.ct, pq.answered.ek_hash = d's
 
 fn prune(pq):
     newest first: for each receiving chain x older than the newest,
@@ -1722,12 +1788,36 @@ may record, change, replay, reorder or drop anything on that channel, now and fo
     stolen state, or a live X25519 breaker) can forge a flagged message; the new device then attaches
     offers the real old app refuses as `Corrupt`. Such an attacker could already forge messages.
 14. **A rolled-back state file** answers `Replay` for the indexes it repeats, as Olm does today, and the outer
-    layer leaks nothing then (§4.6). A rollback across the device's own re-key offer is repaired: the partner
-    answers the new offer again (§4.6; before security analysis round 1 it broke one direction for good). A
-    rollback past a whole Olm round trip breaks Olm itself, in both directions, as in a classical chat; the
-    chat is paired again.
+    layer leaks nothing then (§4.6). A rollback of the **offering** device across its own re-key offer is
+    repaired while its partner's answer is still out: the partner answers the new offer again and keeps the
+    earlier answer until the device is heard on the new epoch (§4.6; one message in each direction can be lost
+    on the way). Not repaired, and paired again: (a) a rollback of the **answering** device across its answer.
+    Put back to before it opened the offer, it cannot open the offerer's messages of the new epoch (they carry
+    no answer) and the offerer, which wiped its seed when it installed, ignores a new offer for that epoch; put
+    back to between the offer and the offerer's install and made to open the offer again, it encapsulates a
+    second time and the two sides hold different keys. Its own messages keep opening on the old chain for a
+    while; Olm alone would have survived this restore. Repairing it would need the offerer to keep its seed
+    and the previous root key after installing, which is the record §4.6 keeps as short as it can, on the side
+    where no confirmation ends it. (b) More than four keys for one epoch. (c) A rollback past a whole Olm
+    round trip, which breaks Olm itself in both directions, as in a classical chat. Tests:
+    `pq::tests::reanswer::restoring_the_answerer_across_its_answer_stops_the_offerers_direction`,
+    `::a_restore_across_the_confirmation_is_beyond_repair_in_olm_too`.
 15. **`TooOld` and `Replay` can come from an altered clear header** before anything is authenticated
     (§9.2), as with Olm today.
+16. **A copy of a device's state from before its re-key offer, used actively,** can take the epoch that offer
+    creates while the partner's answer is still out, and keeps it if its message on the new epoch reaches the
+    partner before the device's own (§4.6, §8.4). It needs the copied state and one message opened by the
+    partner; Olm alone gives the same attacker the same window. After the partner has heard the device on
+    the new epoch, the copy is out for good.
+17. **States saved by earlier builds of this branch.** Between its first build and this one the branch
+    changed the state body without changing the version number (the chain `seed` of the sub-chains, security
+    analysis round 1; later only optional fields). A protected chat saved by a build from before the
+    sub-chains does not load in this one (it reads as damaged) and such a build disagrees with this one from
+    outer index 1024 of an epoch on. No build of this branch was ever published: the newest tag is
+    `v1.1.7+10`, which has no post-quantum state, and its states take the migration of §12.3 (the
+    published-state fixture tests). So nothing a user has is affected and no compatibility code exists for
+    it. Release condition: no device carries a chat saved by an earlier build of this branch (testers remove
+    those chats, or the app's data, before installing the release).
 
 Rows to add to `THREAT_MODEL.md` when the layer ships: T22 becomes "mitigated for protected messages";
 new rows for the downgrade attempt (§7.4, mitigated), the live quantum attacker at pairing (§11.3, mitigated

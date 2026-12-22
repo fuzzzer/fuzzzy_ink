@@ -598,6 +598,14 @@ binding after decryption. The Olm plaintext of every message is an inner header.
 `olm_type ‖ olm_body`), at least 18 bytes. The Olm ratchet key and chain index are no longer in the clear.
 Vectors: `message_protected`, `message_protected_answer`.
 
+**Size limit** (2026-12-22). A message text is at most 1 048 576 UTF-8 bytes
+([`messages.rs` `MAX_TEXT_LEN`](../../rust/fuzzy_crypto_core/src/messages.rs)); `encrypt_text` refuses a longer
+one, and `decrypt_text` refuses a message blob (`0x03` or `0x07`, decoded) longer than that plus 16 384 bytes,
+which leaves more than 8 KiB beyond the largest message this build makes (a first message, an offer's key or
+an answer's ciphertext attached). Both are `UnsupportedFormat`, before any key is touched. The published
+1.1.7 app has no limit: a text of more than 1 MiB pasted there is not opened here, and the message after it
+opens as after any lost message. Longer content goes as a file (§9). The reason is §10.3a.
+
 ### 6.6 File container `0x04`
 
 See §9 for the chunks; this is the header. Two key modes. `header_len` is not stored: the decoder recomputes
@@ -1127,6 +1135,9 @@ Since 2026-12-22 the app takes the kept key from `prepare_file_receive_kept`, wh
 same state write that spends the key message and keeps it until the app has written the file's row (§10.3a);
 `keep_received_file` on a prepared ticket remains for the tests.
 
+A copy that the run proves damaged does not cost the file: its key waits, bounded, for an intact copy of the
+same container (§10.3a).
+
 Reopening spends no message and writes no state; it can run any number of times while the chat exists. The
 domain prefix keeps a history seal (`local-seal`, §10.4) from ever opening as a file key and the reverse. A
 send ticket, or a ticket already run, is `Internal` (only the receive side keeps anything; a sender keeps the
@@ -1271,20 +1282,34 @@ biometric check. Now the crate makes a **quick-unlock copy**
 |---|---|
 | secret | drawn by the crate, the recovery key's form: 19 random bytes and a check byte, shown as 32 base32 characters. It is never a password of the user's and is never shown |
 | wrap, chats | `0x10` (§6.8): the **store key** under `Argon2id(secret's 20 bytes)`, AAD `store-key-quick-unlock` — `CryptoCore::create_quick_unlock` on an open store (a closed one is `StoreLocked`) |
-| wrap, vault | `0x10`: the **vault key** under the same construction, AAD `vault-key-quick-unlock` — `VaultKey::create_quick_unlock` on an unlocked key |
-| open | `open_store_with_quick_unlock(store_dir, wrap, secret)` / `vault_unlock_with_quick_unlock(wrap, secret)`: one Argon2id run. A secret that is not this wrap's, a malformed secret, a tampered wrap or a wrap of another role is `WrongPassword` |
+| wrap, vault | `0x10`: the **vault key** under the same construction, AAD `vault-key-quick-unlock` ‖ `0x00` ‖ SHA-256(`wrapped`), where `wrapped` is the vault key's wrapping as the vault metadata stores it (the `0x10` or `0x20` of §10.6) — `VaultKey::create_quick_unlock(wrapped)` on an unlocked key. The copy is bound to that wrapping |
+| open | `open_store_with_quick_unlock(store_dir, wrap, secret)` / `vault_unlock_with_quick_unlock(wrap, secret, wrapped)`: one Argon2id run. A secret that is not this wrap's, a malformed secret, a tampered wrap, a wrap of another role, or (vault) a `wrapped` other than the one the copy was made for is `WrongPassword` |
 | where they live | the secret behind the OS biometric check (the app's `biometric_storage` item); the wrap in the app's ordinary secure storage, beside the other key wraps |
 
 What this changes, stated exactly: someone who gets past the biometric check with code in the app obtains a
 secret that opens one wrap on this device — the chats' store key, or the vault key — and nothing else: not the
 master key, not the other scope, and no password the user may use elsewhere. The copy ends when the app deletes
 the **wrap** (no biometric prompt needed, so the delete cannot be refused by the sensor): on a master password
-change, a recovery, a vault password switch, a new enrolment and "erase everything". The store key and the vault
-key do not change with any of these, so a wrap **and** secret captured before the delete keep opening that key —
+change, a recovery, a vault password switch, a new enrolment and "erase everything". The store key does not
+change with any of these, and the vault key only when the vault is given its own password, so a wrap **and**
+secret captured before the delete keep opening that key —
 the same limit as every other wrap here (`THREAT_MODEL.md` R33). A failed open is never a wrong password of the
-user's: the app drops the copy and counts nothing. No test vector: it is the `0x10` of §6.8 under two new AADs,
+user's: the app drops the copy and counts nothing.
+
+**A vault's copy opens only the key the vault uses now** (security analysis round 2). The chats' store key
+never changes, but a vault gets a **new key** when it is given its own password (§10.6). A copy of the old key
+left behind by that switch — the app killed, or its storage failing, between the committed switch and the
+clean-up — used to unlock the vault with a key that opens none of the re-sealed items, and new items were
+then sealed under it, readable by nothing else. The core cannot compare the copy's key with the vault's (the
+vault key is itself wrapped under a password), so the copy is bound, through its AAD, to the wrapping the
+vault stored when the copy was made, and the app passes the wrapping it reads from the vault metadata at the
+moment of the unlock. Any replacement of that wrapping — the new key of an own-password switch, but also a
+changed vault password, a recovery or the way back to the master password, which keep the key — makes every
+older copy `WrongPassword`: dropped, the vault stays locked, and the person turns quick unlock on again. A
+stale copy can therefore never open a vault, whatever the app failed to delete. No test vector: it is the `0x10` of §6.8 under two new AADs,
 and the tests assert round trip, another secret, a malformed secret, tamper and the role separation (store copy,
-vault copy, password wrap).
+vault copy, password wrap) and that a copy made before a switch to the vault's own password is refused after
+it (`api::quick_unlock::tests::a_copy_of_a_key_the_vault_no_longer_uses_does_not_open_it`).
 
 ### 10.3 Sealed per-chat state files
 
@@ -1389,17 +1414,32 @@ random, unique within the chat). The rules:
   atomic write. The app calls it only after its database write (the history row, or the chat row marked
   connected) has returned successfully — for a file, after the row is written and the container has its final
   name. An unknown receipt, a second acknowledgement and a deleted chat are success and write nothing, so the
-  call is idempotent; a locked store is `StoreLocked` and the item stays.
+  call is idempotent; a locked store is `StoreLocked` and the item stays. **Durable means on disk:** the
+  acknowledgement itself is synced (file and directory, §10.3), so the app's write must be too before it
+  acknowledges — a database that only promises to survive an app crash can lose its last transaction in a
+  power loss while the core has already dropped its copy (security analysis round 2). The app's database
+  must therefore be opened with full durability (Isar: `relaxedDurability: false`; the package default is the
+  relaxed mode). This is the app's side of the rule and cannot be enforced by the core.
 - **Replay.** `stored_chats()` lists every state file that opens, with its handshake status and its number of
   items (a state that does not open is left out); `pending_items(chat)` lists a chat's items, oldest first,
   read-only. Right after every unlock, and after a save that failed, the app writes the record of every item it
   finds, unless the record already exists (same chat, direction and blob text; for a file the same kept key; for
   a pairing the chat already connected), then acknowledges (`APP_LOGIC.md` §8.5). Replaying any number of times
   gives the same rows.
-- **Bound.** At most 32 items and 1 MiB of `row` + `seal` + `name` per chat; an item is always admitted into an
-  empty list, so one large text never blocks a chat. A call that would exceed the bound is `Io` **before**
-  anything is spent: a database that keeps failing stops new opens and sends in that chat rather than losing
-  them. The app answers `Io` with one replay and one retry.
+- **Bound.** At most 32 items and 8 MiB of `row` + `seal` + `name` per chat, and at most 3 MiB in one item. A
+  call that would exceed a bound is `Io` **before** anything is spent: a database that keeps failing stops new
+  opens and sends in that chat rather than losing them. The app answers `Io` with one replay and one retry.
+- **No item is ever too large to save, and one waiting item never stops the next** (security analysis round
+  2). Before, a text had no size limit: one of about 12.6 MB made a history row the app's database refuses
+  for good, its item could never be acknowledged, and because it alone exceeded the byte bound every later
+  open and send in that chat was `Io`, on both sides, until the chat was removed. Now a message text is at
+  most 1 048 576 UTF-8 bytes (§6.5): a longer text is not locked, a longer blob is not opened, both
+  `UnsupportedFormat` with nothing spent. The largest item is therefore such a text with its blob, about
+  2.5 MiB, a small fraction of what one database row takes; and since the byte bound holds at least two items
+  of the largest size, an item that is still waiting — for whatever reason — never refuses the next one by
+  its size. What happens to an item the app cannot save: it stays, sealed, and is offered again after every
+  unlock; the chat goes on beside it until 32 such items (or 8 MiB) wait, which is the "database keeps
+  failing" case above. The core never drops an unacknowledged item by itself.
 - **What an item holds.** No plaintext and no key in the clear: a text is the `0x20` seal under the chat's own
   history key, bound to its row — byte for byte what the history row stores for as long as the user keeps the
   message; a file's item is the same kept-key seal its row stores; a pairing's is the acceptance, which is not
@@ -1410,6 +1450,23 @@ random, unique within the chat). The rules:
   "open without keeping" mode; if one is ever added it must use the plain calls. Likewise a future "delete one
   message" must acknowledge the row's item before it deletes the row, or a replay would write it again; today
   only whole chats are deleted, and their state goes first.
+- **A file whose copy proved damaged keeps its key for the intact copy** (security analysis round 2). The
+  structural check before the spend (§9.2) sees a missing header or a body shorter than a tag; a copy cut off
+  or changed *inside* a chunk passes it, spends the key message and fails only in the run. The app then
+  deletes that copy and acknowledges — and the intact copy of the same file was a `Replay` for good, although
+  its key had been kept. Now, when the run of a kept receive ends `corrupt` and its receipt is acknowledged,
+  the item's sealed file key moves to a second, bounded list in the state (`damaged`: the fingerprint of the
+  container's header — SHA-256(`FUZZZYINK_FILE_HEADER_V1` ‖ `0x00` ‖ the header bytes), 16 bytes — the seal,
+  the sender's file name). `prepare_file_receive_kept` on a container whose key message answers `Replay` or
+  `TooOld` looks the header up there: a match is taken out, becomes a new kept item and a normal ticket, and
+  the run proceeds as for a first receive (damaged again: back to the list; opened in full: gone with the
+  acknowledgement). Only the same header, byte for byte, matches, and the key opens only the container it was
+  made for (§9.4), so nothing else can be opened with it. Bounds, which are the forward-secrecy cost: at most
+  4 such keys per chat (the oldest goes first), each dropped after 64 further kept results in the chat, and
+  all with the chat. The key is in the sealed state for that time instead of being gone at the
+  acknowledgement — the protection a kept file's key has in its history row anyway (§9.6). The run leaves
+  word of a damaged container in the process's memory, since a run never touches the core: after a kill
+  between the failed run and the acknowledgement the key is dropped as before and the sender sends again.
 - **Not covered:** a failed file *send* still spends its message (the sender sends again; nothing is lost on
   the receiving side). The accepter's side of a pairing needs no item: an accept whose chat row was never
   written is undone by accepting the same invitation again (§4.5).
@@ -1657,6 +1714,13 @@ function; the KEK is a wiped 32-byte buffer; the AEAD object wipes its key on dr
   (what every build before this one did) and never weakens a chat; no published build reads version 2 at all,
   and going back to an older build stays unsupported (§10.3). The quick-unlock wraps (§10.2a) are two new AAD
   role strings of the storage-only `0x10` blob, added, none changed.
+- **The round-two fixes (2026-12-22) are not a bump either.** The state body gains optional fields only: the
+  `damaged` list and an item's `header` (§10.3a), and `aside` inside the post-quantum `answered` record
+  (`PQ_LAYER.md` §4.6); a body without them loads as before and is written back unchanged. The message size
+  limit (§6.5) refuses, it does not change a format. The AAD of a **vault's** quick-unlock wrap changed
+  (§10.2a): a copy made by an earlier build of this branch no longer opens and is dropped — quick unlock
+  never left the branch, so no published app holds one. What earlier builds of this unpublished branch saved
+  is otherwise not kept compatible on purpose (`PQ_LAYER.md` §19 limit 17).
 - **Argon2 parameters are data, not format** (§11): changing the values a build *writes* is not a bump.
 - **Text encoding.** Version 1 has exactly one text encoding, base64url without padding, and no encoding byte
   after `Fuzz/`. The design note that a base91 encoding could later be added as "encoding `0x02`" of the
@@ -2019,7 +2083,7 @@ a file job's terminal event carries.
 
 | Variant | Text | Meaning |
 |---|---|---|
-| `UnsupportedFormat` | `unsupported format` | unknown magic or text encoding, a version below `0x01`; a blob of the wrong type for the call; storage-only type pasted |
+| `UnsupportedFormat` | `unsupported format` | unknown magic or text encoding, a version below `0x01`; a blob of the wrong type for the call; storage-only type pasted; a message text or blob over the size limit (§6.5) — nothing was spent |
 | `NewerVersion` | `newer version` | a version above `0x01`, or a type byte this build does not know: made by a newer app (§12) |
 | `InvalidSignature` | `invalid signature` | an invitation/acceptance signature did not verify (or the key/signature bytes do not parse) |
 | `InvitationAlreadyUsed` | `invitation already used` | §4.5 |
@@ -2069,8 +2133,10 @@ a file job's terminal event carries.
 | `0x05` AAD length | 31 | [`passwords.rs#L18`](../../rust/fuzzy_crypto_core/src/passwords.rs#L18) |
 | store directory | `fuzzy_crypto_store` | [`store.rs#L30`](../../rust/fuzzy_crypto_core/src/store.rs#L30) |
 | state file extensions | `.state`, `.state.tmp` | [`store.rs#L51`](../../rust/fuzzy_crypto_core/src/store.rs#L51) |
-| kept results per chat | 32 items, 1 048 576 bytes of `row` + `seal` + `name` (a first item always admitted); receipt 8 random bytes as 16 hex characters | [`state.rs` `MAX_PENDING_ITEMS`](../../rust/fuzzy_crypto_core/src/state.rs) |
-| AAD `store-key-quick-unlock` / `vault-key-quick-unlock` (0x10) | | [`api/quick_unlock.rs`](../../rust/fuzzy_crypto_core/src/api/quick_unlock.rs) |
+| kept results per chat | 32 items, 8 388 608 bytes of `row` + `seal` + `name`, 3 145 728 bytes in one item; receipt 8 random bytes as 16 hex characters | [`state.rs` `MAX_PENDING_ITEMS`](../../rust/fuzzy_crypto_core/src/state.rs) |
+| message text / message blob, largest | 1 048 576 UTF-8 bytes / 1 064 960 bytes decoded | [`messages.rs` `MAX_TEXT_LEN`](../../rust/fuzzy_crypto_core/src/messages.rs) |
+| damaged-file keys per chat | 4, each for 64 further kept results; header fingerprint domain `FUZZZYINK_FILE_HEADER_V1` | [`state.rs` `MAX_DAMAGED_FILES`](../../rust/fuzzy_crypto_core/src/state.rs), [`files.rs` `header_fingerprint`](../../rust/fuzzy_crypto_core/src/files.rs) |
+| AAD `store-key-quick-unlock` / `vault-key-quick-unlock` ‖ `0x00` ‖ SHA-256(vault key wrapping) (0x10) | | [`api/quick_unlock.rs`](../../rust/fuzzy_crypto_core/src/api/quick_unlock.rs) |
 | state body version | 2 (1 read and migrated) | [`state.rs#L20`](../../rust/fuzzy_crypto_core/src/state.rs#L20) |
 | counter window | 64 | [`counters.rs#L22`](../../rust/fuzzy_crypto_core/src/counters.rs#L22) |
 | safety-number version / domain / groups / bytes / modulus | 1 / `FUZZZYINK_SAFETY_NUMBER_V1` / 12 / 5 / 100 000 | [`safety.rs#L35`](../../rust/fuzzy_crypto_core/src/safety.rs#L35) |

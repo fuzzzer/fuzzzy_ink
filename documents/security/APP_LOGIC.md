@@ -100,7 +100,7 @@ answered "nothing stored"; now the error reaches the app as a `PlatformException
 | `auto_lock_settings_v1` | `0x20` `app-setting`‖`auto-lock` under store key | `L/.../auto_lock_settings_local_data_source.dart:17` |
 | `app_lock_throttle_v1`, `vault_password_throttle_v1` | `"<failures>;<untilMs or empty>;<servedMs>"` plaintext (older builds: no third part) | `L/.../app_lock_throttle_local_data_source.dart:19-22,44-50` |
 | `biometric_enabled_{chat,vault}`, `biometric_key_version_{chat,vault}` (now `3`), `biometric_legacy_cleanup_{chat,vault}` | flags | `L/fuzzy_auth/data/repositories/biometric_auth_repository.dart` |
-| `quick_unlock_wrap_{chat,vault}` | base64 `0x10`: the store key (chat) or the vault key (vault) under the quick-unlock secret, AAD `store-key-quick-unlock` / `vault-key-quick-unlock` (`PROTOCOL.md` §10.2a) | same file |
+| `quick_unlock_wrap_{chat,vault}` | base64 `0x10`: the store key (chat) or the vault key (vault) under the quick-unlock secret, AAD `store-key-quick-unlock` / `vault-key-quick-unlock` ‖ `0x00` ‖ SHA-256(the safe's wrapped key in `vault.meta`), so a safe's copy opens only while `vault.meta` still holds that wrapped key (`PROTOCOL.md` §10.2a) | same file |
 
 `biometric_storage` items `fuzzy_quick_unlock_secret_{chat,vault}` hold the **random quick-unlock secret** the
 core drew (32 base32 characters, the recovery key's form), released only after a biometric prompt
@@ -886,7 +886,8 @@ only in memory. Now the core keeps it in the chat's sealed state, in the write t
 ```
 spend (openText, lockText, completeHandshake, receiveFile):
   in turn on one queue with every replay:
-    res = core call (…Kept); Io (the chat keeps 32 unsaved results) -> replay now, call once more
+    res = core call (…Kept); Io (the chat keeps 32 unsaved results, or 8 MiB of them) -> replay now, call once more
+                             UnsupportedFormat for a text over 1 MiB or an over-long pasted blob: nothing spent
     success -> the receipt is CLAIMED (a replay skips claimed receipts)
 save: write the app's record from the result            (history row with the core's seal / chat row connected /
                                                           file row, then the container's rename)
@@ -1120,7 +1121,7 @@ behind `ARGON_LOCK` (`R/store.rs:55,123`) whatever the Dart queue does.
 | `encrypt_text_kept`, `decrypt_text_kept`, `complete_handshake_kept` pending.rs | async | → text / blob, history seal, receipt | encryptTextKept, decryptTextKept, completeHandshakeKept (the app's flows, through `PendingWorkRepository`) | as the plain calls, plus Io (too many unsaved results) |
 | `pending_items`, `acknowledge`, `stored_chats` pending.rs | async | | pendingItems, acknowledge, storedChats | UnknownChat, StoreLocked |
 | `prepare_file_receive_kept` files.rs | async | → `FileTicket` with `kept_key()`, `receipt()` | decryptFileForChat | as `prepare_file_receive`, plus Io |
-| `create_quick_unlock` (store, vault key), `open_store_with_quick_unlock`, `vault_unlock_with_quick_unlock` quick_unlock.rs | async | → `QuickUnlock{secret, wrap}` / `CryptoCore` / `VaultKey` | createQuickUnlock, openStoreWithQuickUnlock, vaultCreateQuickUnlock, vaultUnlockWithQuickUnlock (queue) | WrongPassword (copy unusable), StoreLocked, Io |
+| `create_quick_unlock` (store; vault key, with the safe's wrapped key), `open_store_with_quick_unlock`, `vault_unlock_with_quick_unlock` (wrap, secret, the safe's wrapped key read now) quick_unlock.rs | async | → `QuickUnlock{secret, wrap}` / `CryptoCore` / `VaultKey` | createQuickUnlock, openStoreWithQuickUnlock, vaultCreateQuickUnlock, vaultUnlockWithQuickUnlock (queue) | WrongPassword (copy unusable), StoreLocked, Io |
 | `seal_local`, `open_local` local.rs:11-30 | async | | :673, :686 | UnknownChat, Corrupt, StoreLocked |
 | `safety_number`, `safety_pictures`, `mark_verified`, `mark_verified_by_pictures`, `checked_by`, `is_verified` safety.rs:63-131 | async | | :718-752 (`checked_by` unused) | UnknownChat, Internal |
 | `new_file_job`; `FileJob::pause/resume/cancel` files.rs:76-112 | pause/resume/cancel **sync** | `FileJob` | _startFileJob :521 | — |
@@ -1167,7 +1168,7 @@ Never: master, store, KEK, history, vault, file keys, Olm state, recovery-lock s
 | # | Invariant | Enforced by |
 |---|---|---|
 | I1 | Ratchet state (session, counters, reveal outcome) is on disk before any encrypt/decrypt/file-key result is returned | `with_state_mut` writes then returns (`R/store.rs:556-576`); used by `encrypt_text`, `decrypt_text`, `complete_handshake`, `prepare_file_*`, `mark_verified*` |
-| I1a | The result of a spent key is on disk in the same write that spends it, and stays until the app acknowledged its own durable save | `keep_pending` inside `with_state_mut` (`R/api/pending.rs`, `R/api/files.rs` `prepare_file_receive_kept`); `acknowledge` only after the database write (`PendingWorkRepository`); replay after every unlock (`global_bloc_listeners.dart`) |
+| I1a | The result of a spent key is on disk in the same write that spends it, and stays until the app acknowledged its own durable save (durable = synced to disk: the database must be opened with `relaxedDurability: false`, `PROTOCOL.md` §10.3a). No kept result is too large to save (a text is at most 1 MiB, refused before the spend otherwise), and one waiting result never stops the next. A received file whose copy proved damaged keeps its key, bounded, for the intact copy | `keep_pending` inside `with_state_mut` (`R/api/pending.rs`, `R/api/files.rs` `prepare_file_receive_kept`); `acknowledge` only after the database write (`PendingWorkRepository`); replay after every unlock (`global_bloc_listeners.dart`) |
 | I1b | A text history row is never written without a seal | the seal comes with the message from the core; `MessageDataRepository.addMessage` throws `MessageNotSealed` rather than write a null seal |
 | I2 | A rejected operation leaves the state file byte-identical and the cache consistent with disk | Olm decrypt on a copy (`R/messages.rs:197`); commit only at the end (`:245-263`); cache evicted on any error (`R/store.rs:572-574`) |
 | I3 | A send counter is never reused | counter incremented and persisted before the blob exists outside Rust (`R/messages.rs:120-121`), `checked_add` (`:120`) |
