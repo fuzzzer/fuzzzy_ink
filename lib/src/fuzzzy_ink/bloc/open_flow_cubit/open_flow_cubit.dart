@@ -280,14 +280,18 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
           acceptance: text,
         );
         if (checkRes is CryptoCoreSuccess<void>) {
-          // "Someone else may have answered" needs a first reply to differ
-          // from. A pairing repaired without one (a handshake an older
-          // build left half-done) has none remembered, so its genuine
-          // reply, pasted again, is told calmly: already connected
-          // (security analysis round 2, 2026-12-22).
-          return chatRepository.hasPairedAcceptance(chatId)
-              ? _leave(OpenRouteSecondReply(chat))
-              : _problem(OpenProblem.alreadyConnected, chat: chat);
+          // A valid reply to this chat's invite that is not the remembered
+          // one: warn. Also when no reply was remembered (a pairing made
+          // before 1.1.5, or one repaired from an older build's half-done
+          // handshake): the core's check proves the reply answers the
+          // invite, not that it comes from the person this chat is
+          // connected to, so "already connected" there would also be said
+          // to a real second answer. Round two said it; that is taken
+          // back (security analysis round 3, 2026-12-22). The genuine
+          // reply of such a pairing, pasted again, gets the warning too:
+          // the app cannot tell the two apart, and checking the pictures
+          // settles it.
+          return _leave(OpenRouteSecondReply(chat));
         }
         return (checkRes as CryptoCoreFailure<void>).type ==
                 CryptoCoreFailureType.unprotected

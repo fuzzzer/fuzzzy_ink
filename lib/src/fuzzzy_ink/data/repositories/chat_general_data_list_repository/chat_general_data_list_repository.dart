@@ -98,12 +98,6 @@ class ChatGeneralDataListRepository {
   Future<void> rememberQuantumCheckOffered(String chatId) =>
       quantumCheckOfferDataSource.markOffered(chatId);
 
-  /// Whether a reply that completed [chatId]'s pairing was remembered at
-  /// all. Not for a pairing repaired from an older build's half-finished
-  /// handshake, nor for one made before replies were remembered.
-  bool hasPairedAcceptance(String chatId) =>
-      pairedAcceptanceDataSource.read(chatId) != null;
-
   /// The core ignores whitespace inside a blob (PROTOCOL.md §6.1).
   static String _compact(String blob) => blob.replaceAll(RegExp(r'\s'), '');
 }

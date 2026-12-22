@@ -291,14 +291,11 @@ class FuzzyLinkHandler {
           acceptance: payload.rawAcceptanceContent,
         );
         if (checkRes is CryptoCoreSuccess<void>) {
-          // Without a remembered first reply (a pairing repaired from an
-          // older build's half-done handshake) there is nothing this one
-          // differs from: no alarm (security analysis round 2).
-          if (_chatRepository.hasPairedAcceptance(chatId)) {
-            _showPairingWarning(chat);
-          } else {
-            _showMessage(_l10n.alreadyConnected);
-          }
+          // Not the remembered reply, or none was remembered (a pairing
+          // made before 1.1.5 or a repaired one): the core proves only
+          // that it answers the invite, not who sent it, so it is warned
+          // about either way (security analysis round 3, 2026-12-22).
+          _showPairingWarning(chat);
         } else if ((checkRes as CryptoCoreFailure<void>).type ==
             CryptoCoreFailureType.unprotected) {
           // A classical reply to a protected invite: Open has the words

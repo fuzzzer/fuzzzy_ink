@@ -401,9 +401,11 @@ void main() {
     });
 
     test(
-        'a pairing repaired without a remembered reply: its genuine reply, '
-        'pasted again, is "already connected", never "someone else may have '
-        'answered" (security analysis round 2)', () async {
+        'a pairing with no remembered reply (made before 1.1.5, or '
+        'repaired): a valid reply pasted later is "someone else may have '
+        'answered", never "already connected": the core proves that it '
+        'answers the invite, not who sent it (security analysis round 3)',
+        () async {
       peekAnswers(
         const CryptoCorePeek(
           kind: CryptoCorePeekKind.acceptance,
@@ -412,7 +414,6 @@ void main() {
       );
       when(() => chats.isPairedAcceptance(_ninoId, 'Fuzz/genuine'))
           .thenAnswer((_) async => false);
-      when(() => chats.hasPairedAcceptance(_ninoId)).thenReturn(false);
       when(
         () =>
             crypto.checkAcceptance(chatId: _ninoId, acceptance: 'Fuzz/genuine'),
@@ -421,9 +422,10 @@ void main() {
 
       await cubit.open(const OpenPastedText('Fuzz/genuine'));
 
-      expect(cubit.state.route, isNull);
-      expect(cubit.state.problem, OpenProblem.alreadyConnected);
-      expect(cubit.state.chat?.chatId, _ninoId);
+      final route = cubit.state.route;
+      expect(route, isA<OpenRouteSecondReply>());
+      expect((route! as OpenRouteSecondReply).chat.chatId, _ninoId);
+      expect(cubit.state.problem, isNull);
       await cubit.close();
     });
 
@@ -563,7 +565,6 @@ void main() {
       ).thenAnswer(
         (_) async => const CryptoCoreFailure(CryptoCoreFailureType.wrongChat),
       );
-      when(() => chats.hasPairedAcceptance(_ninoId)).thenReturn(true);
       final cubit = build();
       await cubit.open(const OpenPastedText('Fuzz/same'));
       expect(cubit.state.problem, OpenProblem.alreadyConnected);

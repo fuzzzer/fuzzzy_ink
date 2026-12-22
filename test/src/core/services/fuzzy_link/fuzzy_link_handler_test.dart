@@ -206,7 +206,6 @@ void main() {
         acceptance: _acceptance,
       ),
     ).thenAnswer((_) async => const CryptoCoreSuccess(null));
-    when(() => chatRepository.hasPairedAcceptance(_chatId)).thenReturn(true);
     final handler = await pumpRouted(tester);
 
     await receive(
@@ -222,14 +221,14 @@ void main() {
   });
 
   testWidgets(
-      'a pairing repaired without a remembered reply: its genuine reply '
-      'tapped again says "already connected", no alarm (security analysis '
-      'round 2)', (tester) async {
+      'a pairing with no remembered reply (made before 1.1.5, or repaired): '
+      'a valid reply tapped later is warned about, never "already '
+      'connected": it may be a second person (security analysis round 3)',
+      (tester) async {
     when(() => chatRepository.getChatById(_chatId))
         .thenAnswer((_) async => _chat(ChatSetupStatus.connected));
     when(() => chatRepository.isPairedAcceptance(_chatId, _acceptance))
         .thenAnswer((_) async => false);
-    when(() => chatRepository.hasPairedAcceptance(_chatId)).thenReturn(false);
     when(
       () => cryptoCoreService.checkAcceptance(
         chatId: _chatId,
@@ -242,11 +241,11 @@ void main() {
       tester,
       FuzzyLinkGenerator.generateAcceptanceLink(_acceptance)!,
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
 
-    expect(find.text('answered twice: Alice'), findsNothing);
-    expect(find.text('Already connected!'), findsOneWidget);
-    await settleMessage(tester);
+    expect(find.text('answered twice: Alice'), findsOneWidget);
+    expect(find.text('Already connected!'), findsNothing);
+    expect(tester.takeException(), isNull);
     handler.dispose();
   });
 
