@@ -350,20 +350,12 @@ pub(crate) fn placement_protected(
         CoreError::TooOld | CoreError::Replay => Placement::Refused(error),
         _ => Placement::NotHere,
     };
-    let (mut chain, _) = match locate_chain(state, &mut pq, slot) {
-        Ok(found) => found,
-        Err(error) => return refused(error),
-    };
-    let mk = match pq::recv_slot(chain.get(&mut pq), slot.n) {
-        Ok(mk) => mk,
-        Err(error) => return refused(error),
-    };
-    match pq::open_outer(&mk, &slot.nonce, aad, sealed) {
-        Ok(mut plaintext) => {
+    match open_outer_layer(state, &mut pq, slot, aad, sealed) {
+        Ok((_, _, mut plaintext)) => {
             plaintext.zeroize();
             Placement::Opens
         }
-        Err(_) => Placement::NotHere,
+        Err(error) => refused(error),
     }
 }
 
@@ -380,15 +372,12 @@ pub(crate) fn spy_outer(state: &mut ChatState, blob: &[u8]) -> bool {
     let Ok(Ok(mut pq)) = state.pq().map(PqState::try_clone_zeroizing) else {
         return false;
     };
-    let Ok((mut chain, installing)) = locate_chain(state, &mut pq, &message.slot) else {
+    let Ok((chain, installing, mut inner)) =
+        open_outer_layer(state, &mut pq, &message.slot, &aad, &message.sealed)
+    else {
         return false;
     };
-    let Ok(mk) = pq::recv_slot(chain.get(&mut pq), message.slot.n) else {
-        return false;
-    };
-    if pq::open_outer(&mk, &message.slot.nonce, &aad, &message.sealed).is_err() {
-        return false;
-    }
+    inner.zeroize();
     if let (ChainRef::Installing(chain), Some(epoch)) = (chain, installing) {
         pq.install(state.send_counter, epoch, Some(*chain));
     }
@@ -455,6 +444,43 @@ fn locate_chain(
     drop(ss);
     let chain = PqRecvChain::new(slot.epoch, &epoch.recv_ck, &epoch.recv_seed);
     Ok((ChainRef::Installing(Box::new(chain)), Some(epoch)))
+}
+
+/// What [`open_outer_layer`] found: the chain the message opened on, the
+/// epoch to install with it (an own offer answered) and `olm_type ‖ olm_body`.
+type OuterOpened = (ChainRef, Option<pq::Epoch>, Zeroizing<Vec<u8>>);
+
+/// Checks 4 to 6 of §9.2 on the working copy `pq`: the receiving chain (or
+/// the epoch an own offer creates), the outer index window and the outer
+/// AEAD. When the chain in use refuses a message of the epoch this device
+/// answered and has not yet seen its partner use, the derivations set aside
+/// for the other keys it answered are tried (§8.2): the one that opens it is
+/// the one the partner holds and becomes the one in use, in `pq`. The error
+/// is the first chain's when nothing opens.
+fn open_outer_layer(
+    state: &ChatState,
+    pq: &mut PqState,
+    slot: &PqSlot,
+    aad: &[u8],
+    sealed: &[u8],
+) -> Result<OuterOpened, CoreError> {
+    let open = |chain: &mut PqRecvChain| {
+        let mk = pq::recv_slot(chain, slot.n)?;
+        pq::open_outer(&mk, &slot.nonce, aad, sealed).map(Zeroizing::new)
+    };
+    let (mut chain, installing) = locate_chain(state, pq, slot)?;
+    match open(chain.get(pq)) {
+        Ok(inner) => Ok((chain, installing, inner)),
+        Err(error) => {
+            if !matches!(chain, ChainRef::Existing(_)) {
+                return Err(error);
+            }
+            match pq.open_with_aside(slot.epoch, open)? {
+                Some(inner) => Ok((chain, installing, inner)),
+                None => Err(error),
+            }
+        }
+    }
 }
 
 /// Olm decrypt on a cloned session (the clone ratchets; state is untouched
@@ -635,13 +661,9 @@ pub(crate) fn decrypt_protected<T>(
         return Err(CoreError::Internal);
     }
     let mut pq = state.pq()?.try_clone_zeroizing()?;
-    // 4. The receiving chain, or the epoch our offer creates.
-    let (mut chain, installing) = locate_chain(state, &mut pq, slot)?;
-    // 5. The outer index window.
-    let mk = pq::recv_slot(chain.get(&mut pq), slot.n)?;
-    // 6. The outer AEAD.
-    let inner = Zeroizing::new(pq::open_outer(&mk, &slot.nonce, aad, sealed)?);
-    drop(mk);
+    // 4. The receiving chain, or the epoch our offer creates; 5. the outer
+    // index window; 6. the outer AEAD.
+    let (chain, installing, inner) = open_outer_layer(state, &mut pq, slot, aad, sealed)?;
     // 7. The Olm message, on a session copy.
     let (&olm_type_byte, olm_body) = inner.split_first().ok_or(CoreError::Corrupt)?;
     let olm_type = match olm_type_byte {
@@ -705,13 +727,9 @@ pub(crate) fn decrypt_protected<T>(
     pq.peer_since = Some(inner_slot.since);
     pq.peer_capable = true;
     pq.remember_opened(pq::opened_fingerprint(aad, sealed));
-    if pq
-        .answer
-        .as_ref()
-        .is_some_and(|answer| slot.epoch >= answer.epoch)
-    {
-        pq.answer = None;
-    }
+    // The partner uses this epoch: an answer for it has arrived and its key
+    // is settled; nothing is answered again for it from here on (§8.2).
+    pq.partner_uses(slot.epoch);
     if let Some((x, ek)) = offer {
         let ids = state.chat_ids()?;
         pq.apply_offer(state.role, &ids, state.send_counter, x, &ek)?;

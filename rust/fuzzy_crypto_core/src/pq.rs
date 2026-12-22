@@ -42,6 +42,9 @@ pub const PQ_REKEY_AFTER_INVITER: u32 = 50;
 pub const PQ_REKEY_AFTER_ACCEPTER: u32 = 60;
 /// A re-key offer rides on every 4th message until answered (§8.2).
 pub const PQ_OFFER_RESEND: u8 = 4;
+/// Keys of one epoch an answerer holds a derivation for at once (§8.2): the
+/// one in use and the ones set aside. A further key is not answered.
+pub const PQ_MAX_ANSWERED_KEYS: usize = 4;
 
 const DOMAIN_PAIRING: &[u8] = b"FUZZZYINK_PQ_PAIRING_V1";
 const DOMAIN_REKEY: &[u8] = b"FUZZZYINK_PQ_REKEY_V1";
@@ -369,6 +372,16 @@ impl PqSendChain {
         }
     }
 
+    /// A field-by-field copy, wiped on drop like the original.
+    pub(crate) fn copy(&self) -> Self {
+        Self {
+            epoch: self.epoch,
+            ck: self.ck,
+            n: self.n,
+            seed: self.seed,
+        }
+    }
+
     /// `(n, mk_n)` for the next message, and the chain moved to `n + 1`
     /// (into the next sub-chain when `n + 1` starts one). `Internal` at the
     /// end of the index space.
@@ -418,20 +431,66 @@ pub struct PqAnswer {
 }
 
 /// What this device needs to answer its partner's offer for `epoch` again
-/// (security analysis round 1): kept from the answer until the next epoch is
-/// installed. A partner whose state file was put back to before its offer
-/// draws a new seed for the same epoch and can never open the first answer;
-/// an offer for this epoch with another key can only mean that, so this
-/// device answers it again from the same `rk_{e-1}` and `th_{e-1}`.
+/// (§8.2), kept from its answer only until the partner is seen using the
+/// epoch (the commit that also drops the pending answer) or the next epoch
+/// is installed. A partner whose state file was put back to before its offer
+/// draws a new seed for the same epoch and can never open the first answer,
+/// so an offer for this epoch with another key is answered again from the
+/// same `rk_{e-1}` and `th_{e-1}`.
+///
+/// One message cannot tell which of two keys the partner still holds (a late
+/// message from before the restore carries the lost key), so no derivation
+/// is thrown away while the question is open: the ones not in use wait in
+/// `aside`, an offer naming one of them brings it back unchanged, and the
+/// partner's first message on the epoch settles it — the derivation that
+/// opens it stays, everything else here is dropped, and no later offer for
+/// this epoch is honoured.
 #[derive(Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
 pub struct PqAnswered {
     pub epoch: u32,
-    /// SHA-256 of the encapsulation key that was answered.
+    /// SHA-256 of the encapsulation key of the derivation in use.
     pub ek_hash: [u8; 32],
     /// The root key and transcript the epoch was derived from (`None` for
     /// epoch 1 of an upgraded chat).
     pub rk_prev: Option<[u8; 32]>,
     pub th_prev: Option<Vec<u8>>,
+    /// The derivations of `epoch` for other keys this device answered, at
+    /// most [`PQ_MAX_ANSWERED_KEYS`]` - 1`; absent from the file while empty.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "secret_serde::aside"
+    )]
+    pub aside: Vec<PqAside>,
+}
+
+/// One derivation of an answered epoch that is not in use (see
+/// [`PqAnswered`]): everything the answer replaced in the chat's state,
+/// exactly as it stood, so coming back to it reuses no index and makes no
+/// new key.
+#[derive(Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+pub struct PqAside {
+    /// SHA-256 of the encapsulation key this derivation answered.
+    pub ek_hash: [u8; 32],
+    pub rk: [u8; 32],
+    pub th: Vec<u8>,
+    pub send: PqSendChain,
+    pub recv: PqRecvChain,
+    /// The answer's ciphertext, sent again while this derivation is in use.
+    pub ct: Vec<u8>,
+}
+
+impl PqAside {
+    fn try_clone_zeroizing(&self) -> Self {
+        Self {
+            ek_hash: self.ek_hash,
+            rk: self.rk,
+            th: exact(&self.th),
+            send: self.send.copy(),
+            recv: self.recv.try_clone_zeroizing(),
+            ct: exact(&self.ct),
+        }
+    }
 }
 
 /// The post-quantum state of one chat. Neither `Debug` nor `Clone`: copies
@@ -499,6 +558,8 @@ impl Default for PqState {
 const RECV_CAPACITY: usize = PQ_MAX_RECV_EPOCHS + 1;
 /// Skipped keys held by one chain, at most (the window less the newest).
 const SKIPPED_CAPACITY: usize = PQ_WINDOW as usize;
+/// Derivations set aside by one [`PqAnswered`], at most.
+const ASIDE_CAPACITY: usize = PQ_MAX_ANSWERED_KEYS - 1;
 
 /// Makes room for `capacity` entries in `vec` without leaving its contents in
 /// a freed buffer: a growing `Vec` frees the old buffer unwiped, so the
@@ -533,7 +594,9 @@ mod secret_serde {
     use serde::de::{Deserialize, Deserializer, Error, SeqAccess, Visitor};
     use zeroize::{Zeroize, Zeroizing};
 
-    use super::{PqRecvChain, KEM_SEED_LEN, RECV_CAPACITY, SKIPPED_CAPACITY};
+    use super::{
+        PqAside, PqRecvChain, ASIDE_CAPACITY, KEM_SEED_LEN, RECV_CAPACITY, SKIPPED_CAPACITY,
+    };
 
     struct Bounded<T> {
         capacity: usize,
@@ -582,6 +645,10 @@ mod secret_serde {
         deserializer: D,
     ) -> Result<Vec<(u32, [u8; 32])>, D::Error> {
         bounded(deserializer, SKIPPED_CAPACITY)
+    }
+
+    pub fn aside<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<PqAside>, D::Error> {
+        bounded(deserializer, ASIDE_CAPACITY)
     }
 
     pub fn recv_chains<'de, D: Deserializer<'de>>(
@@ -689,12 +756,7 @@ impl PqState {
             rk: self.rk,
             th: self.th.as_deref().map(exact),
             bind: self.bind.as_deref().map(exact),
-            send: self.send.as_ref().map(|send| PqSendChain {
-                epoch: send.epoch,
-                ck: send.ck,
-                n: send.n,
-                seed: send.seed,
-            }),
+            send: self.send.as_ref().map(PqSendChain::copy),
             recv,
             since_epoch: self.since_epoch,
             my_since: self.my_since,
@@ -711,12 +773,23 @@ impl PqState {
                 ct: exact(&answer.ct),
             }),
             verified_pq: self.verified_pq,
-            answered: self.answered.as_ref().map(|answered| PqAnswered {
-                epoch: answered.epoch,
-                ek_hash: answered.ek_hash,
-                rk_prev: answered.rk_prev,
-                th_prev: answered.th_prev.as_deref().map(exact),
-            }),
+            answered: match &self.answered {
+                None => None,
+                Some(answered) => {
+                    let mut aside = Vec::new();
+                    aside
+                        .try_reserve_exact(ASIDE_CAPACITY.max(answered.aside.len()))
+                        .map_err(|_| CoreError::Internal)?;
+                    aside.extend(answered.aside.iter().map(PqAside::try_clone_zeroizing));
+                    Some(PqAnswered {
+                        epoch: answered.epoch,
+                        ek_hash: answered.ek_hash,
+                        rk_prev: answered.rk_prev,
+                        th_prev: answered.th_prev.as_deref().map(exact),
+                        aside,
+                    })
+                }
+            },
             opened: self.opened.clone(),
         })
     }
@@ -781,6 +854,26 @@ impl PqState {
                 || !len_ok(&answered.th_prev, TH_LEN)
             {
                 return bad;
+            }
+            // Derivations wait aside only while the answer is still out.
+            if answered.aside.len() > ASIDE_CAPACITY
+                || !answered.aside.is_empty() && self.answer.is_none()
+            {
+                return bad;
+            }
+            for (index, kept) in answered.aside.iter().enumerate() {
+                let repeated = kept.ek_hash == answered.ek_hash
+                    || answered.aside[..index]
+                        .iter()
+                        .any(|other| other.ek_hash == kept.ek_hash);
+                if repeated
+                    || kept.th.len() != TH_LEN
+                    || kept.ct.len() != KEM_CT_LEN
+                    || kept.send.epoch != answered.epoch
+                    || kept.recv.epoch != answered.epoch
+                {
+                    return bad;
+                }
             }
         }
         if self.opened.len() > PQ_WINDOW as usize {
@@ -936,9 +1029,9 @@ impl PqState {
 
     /// `apply_offer(pq, state, x, ek)` (§17.4), after the carrying message
     /// passed every check: ignore a stale offer or one that loses the
-    /// tie-break, answer again an offer for the epoch this device answered
-    /// whose key changed (the partner lost its seed, §8.2), otherwise
-    /// encapsulate, install `x` and keep the answer.
+    /// tie-break; an offer for the epoch this device answered and has not yet
+    /// seen its partner use goes to [`PqState::offered_again`] (§8.2);
+    /// otherwise encapsulate, install `x` and keep the answer.
     pub(crate) fn apply_offer(
         &mut self,
         role: Role,
@@ -948,12 +1041,8 @@ impl PqState {
         ek: &[u8],
     ) -> Result<(), CoreError> {
         if x <= self.epoch {
-            let replaced = x == self.epoch
-                && self.answered.as_ref().is_some_and(|answered| {
-                    answered.epoch == x && !bool::from(answered.ek_hash.ct_eq(&ek_hash(ek)))
-                });
-            if replaced {
-                return self.answer_again(role, ids, send_counter, x, ek);
+            if x == self.epoch {
+                return self.offered_again(role, ids, send_counter, x, ek);
             }
             return Ok(());
         }
@@ -967,11 +1056,13 @@ impl PqState {
         self.offer = None;
         let rk_prev = self.rk;
         let th_prev = self.th.as_deref().map(exact);
-        self.answer_with(role, ids, send_counter, x, ek, rk_prev, th_prev)
+        let aside = Vec::with_capacity(ASIDE_CAPACITY);
+        self.answer_with(role, ids, send_counter, x, ek, rk_prev, th_prev, aside)
     }
 
     /// Encapsulates to `ek`, derives epoch `x` from `rk_prev` / `th_prev`,
-    /// installs it and keeps the answer and what [`PqAnswered`] needs.
+    /// installs it and keeps the answer and what [`PqAnswered`] needs
+    /// (`aside` carried over from an earlier answer of the same epoch).
     #[allow(clippy::too_many_arguments)]
     fn answer_with(
         &mut self,
@@ -982,34 +1073,52 @@ impl PqState {
         ek: &[u8],
         rk_prev: Option<[u8; 32]>,
         th_prev: Option<Vec<u8>>,
+        aside: Vec<PqAside>,
     ) -> Result<(), CoreError> {
-        let (ct, ss) = kem_encaps(ek)?;
-        let offerer = peer_direction_byte(role);
-        let th = th_rekey(ids, offerer, x, th_prev.as_deref(), ek, &ct)?;
-        let epoch = derive_epoch(role, rk_prev.as_ref(), &ss, th, x)?;
-        drop(ss);
-        self.install(send_counter, epoch, None);
-        self.answer = Some(PqAnswer { epoch: x, ct });
-        self.answered = Some(PqAnswered {
+        // Owned here first, so an early return wipes it.
+        let mut answered = PqAnswered {
             epoch: x,
             ek_hash: ek_hash(ek),
             rk_prev,
             th_prev,
-        });
+            aside,
+        };
+        let (ct, ss) = kem_encaps(ek)?;
+        let offerer = peer_direction_byte(role);
+        let th = th_rekey(ids, offerer, x, answered.th_prev.as_deref(), ek, &ct)?;
+        let epoch = derive_epoch(role, answered.rk_prev.as_ref(), &ss, th, x)?;
+        drop(ss);
+        self.install(send_counter, epoch, None);
+        self.answer = Some(PqAnswer { epoch: x, ct });
+        reserve_wiped(
+            &mut answered.aside,
+            ASIDE_CAPACITY,
+            PqAside::try_clone_zeroizing,
+        )?;
+        self.answered = Some(answered);
         Ok(())
     }
 
-    /// The partner offered epoch `x` (which this device answered) again with
-    /// another key: its state was put back to before its first offer, so it
-    /// can never open the first answer. Epoch `x` is derived again from the
-    /// same previous root key and transcript and the new key, and replaces the
-    /// first one (its sending and receiving chains, `rk`, `th`; for epoch 1
-    /// also `bind`, and with it a quantum check made on the old number). What
-    /// this device sent under the first answer stays unreadable to the
-    /// partner — it no longer has the seed. Only the partner (or whoever holds
-    /// its state) can send an authenticated offer, so nobody else can make
-    /// this happen.
-    fn answer_again(
+    /// The partner offered epoch `x` — the newest, which this device
+    /// answered — once more (§8.2). Nothing happens unless the answer is
+    /// still out: once the partner was seen using the epoch its key is
+    /// settled for good. While it is out:
+    /// - the key of the derivation in use: nothing (the offer repeated);
+    /// - a key whose derivation was set aside: that derivation comes back as
+    ///   it stood (no new encapsulation, no index used twice) and the one in
+    ///   use is set aside;
+    /// - a new key: the partner's state was put back to before its first
+    ///   offer, so it can never open the earlier answer. The derivation in
+    ///   use is set aside and the epoch is derived again from the same
+    ///   previous root key and transcript and the new key. Beyond
+    ///   [`PQ_MAX_ANSWERED_KEYS`] keys a new one is not answered.
+    ///
+    /// For epoch 1 the number (`bind`) follows the derivation in use, and a
+    /// quantum check made on another number is withdrawn. What this device
+    /// sent under a derivation the partner cannot follow stays unreadable to
+    /// it. Only the partner (or whoever holds a copy of its state) can send
+    /// an authenticated offer, so nobody else can make this happen.
+    fn offered_again(
         &mut self,
         role: Role,
         ids: &ChatIds<'_>,
@@ -1017,15 +1126,172 @@ impl PqState {
         x: u32,
         ek: &[u8],
     ) -> Result<(), CoreError> {
-        let answered = self.answered.as_ref().ok_or(CoreError::Internal)?;
+        let Some(answered) = self.answered.as_ref() else {
+            return Ok(());
+        };
+        let pending = self.answer.as_ref().is_some_and(|answer| answer.epoch == x);
+        if answered.epoch != x || !pending {
+            return Ok(());
+        }
+        let hash = ek_hash(ek);
+        if bool::from(answered.ek_hash.ct_eq(&hash)) {
+            return Ok(());
+        }
+        let kept = answered
+            .aside
+            .iter()
+            .position(|kept| bool::from(kept.ek_hash.ct_eq(&hash)));
+        if let Some(index) = kept {
+            return self.use_aside(index);
+        }
+        if answered.aside.len() + 1 >= PQ_MAX_ANSWERED_KEYS {
+            return Ok(());
+        }
         let rk_prev = answered.rk_prev;
         let th_prev = answered.th_prev.as_deref().map(exact);
-        self.answer_with(role, ids, send_counter, x, ek, rk_prev, th_prev)?;
-        if x == 1 {
+        self.set_aside()?;
+        let aside = match self.answered.as_mut() {
+            Some(answered) => std::mem::take(&mut answered.aside),
+            None => return Err(CoreError::Internal),
+        };
+        self.answer_with(role, ids, send_counter, x, ek, rk_prev, th_prev, aside)?;
+        self.follow_first_epoch(x);
+        Ok(())
+    }
+
+    /// For epoch 1 of an upgraded chat the number is the transcript of the
+    /// derivation in use; a quantum check made on another one is withdrawn.
+    fn follow_first_epoch(&mut self, x: u32) {
+        if x == 1 && self.bind != self.th {
             self.bind = self.th.as_deref().map(exact);
             self.verified_pq = false;
         }
+    }
+
+    /// Moves the derivation in use of the answered epoch (its root key,
+    /// transcript, both chains and the pending answer) into
+    /// [`PqAnswered::aside`]. The caller puts another in its place before the
+    /// state is used.
+    fn set_aside(&mut self) -> Result<(), CoreError> {
+        let answered = self.answered.as_mut().ok_or(CoreError::Internal)?;
+        let x = answered.epoch;
+        let position = self
+            .recv
+            .iter()
+            .position(|chain| chain.epoch == x)
+            .ok_or(CoreError::Internal)?;
+        let send = self.send.take().ok_or(CoreError::Internal)?;
+        let answer = self.answer.take().ok_or(CoreError::Internal)?;
+        let rk = Zeroizing::new(self.rk.take().ok_or(CoreError::Internal)?);
+        let th = self.th.take().ok_or(CoreError::Internal)?;
+        if send.epoch != x || answer.epoch != x {
+            return Err(CoreError::Internal);
+        }
+        let recv = self.recv.remove(position);
+        reserve_wiped(
+            &mut answered.aside,
+            ASIDE_CAPACITY,
+            PqAside::try_clone_zeroizing,
+        )?;
+        if answered.aside.len() >= ASIDE_CAPACITY {
+            return Err(CoreError::Internal);
+        }
+        answered.aside.push(PqAside {
+            ek_hash: answered.ek_hash,
+            rk: *rk,
+            th,
+            send,
+            recv,
+            ct: exact(&answer.ct),
+        });
         Ok(())
+    }
+
+    /// Makes the derivation at `index` of [`PqAnswered::aside`] the one in
+    /// use, exactly as it was set aside, and sets the one in use aside.
+    fn use_aside(&mut self, index: usize) -> Result<(), CoreError> {
+        let answered = self.answered.as_mut().ok_or(CoreError::Internal)?;
+        if index >= answered.aside.len() {
+            return Err(CoreError::Internal);
+        }
+        let x = answered.epoch;
+        let chosen = answered.aside.remove(index);
+        self.set_aside()?;
+        self.rk = Some(chosen.rk);
+        self.th = Some(exact(&chosen.th));
+        self.send = Some(chosen.send.copy());
+        if self.recv.len() == self.recv.capacity() {
+            reserve_wiped(
+                &mut self.recv,
+                RECV_CAPACITY,
+                PqRecvChain::try_clone_zeroizing,
+            )?;
+        }
+        // The answered epoch is the newest, so `recv` stays ascending.
+        self.recv.push(chosen.recv.try_clone_zeroizing());
+        self.answer = Some(PqAnswer {
+            epoch: x,
+            ct: exact(&chosen.ct),
+        });
+        if let Some(answered) = self.answered.as_mut() {
+            answered.ek_hash = chosen.ek_hash;
+        }
+        self.follow_first_epoch(x);
+        Ok(())
+    }
+
+    /// A message of `epoch` did not open on the receiving chain in use.
+    /// While this device's answer for that epoch is still out, `open` is
+    /// tried on the receiving chain of each derivation set aside (§8.2); the
+    /// first that opens becomes the one in use and its result is returned.
+    /// `None` when there is nothing to try or nothing opens. Call on a
+    /// working copy: chains that were tried have moved.
+    pub(crate) fn open_with_aside<T>(
+        &mut self,
+        epoch: u32,
+        mut open: impl FnMut(&mut PqRecvChain) -> Result<T, CoreError>,
+    ) -> Result<Option<T>, CoreError> {
+        let Some(answered) = self.answered.as_mut() else {
+            return Ok(None);
+        };
+        if answered.epoch != epoch {
+            return Ok(None);
+        }
+        let mut found = None;
+        for (index, kept) in answered.aside.iter_mut().enumerate() {
+            if let Ok(value) = open(&mut kept.recv) {
+                found = Some((index, value));
+                break;
+            }
+        }
+        match found {
+            None => Ok(None),
+            Some((index, value)) => {
+                self.use_aside(index)?;
+                Ok(Some(value))
+            }
+        }
+    }
+
+    /// The partner was seen using `epoch` (a message of it passed every
+    /// check): a pending answer for it has arrived, and the question which
+    /// key the partner holds is settled — the answer, the record for
+    /// answering again and every derivation set aside are dropped (§8.2).
+    pub(crate) fn partner_uses(&mut self, epoch: u32) {
+        if self
+            .answer
+            .as_ref()
+            .is_some_and(|answer| epoch >= answer.epoch)
+        {
+            self.answer = None;
+        }
+        if self
+            .answered
+            .as_ref()
+            .is_some_and(|answered| epoch >= answered.epoch)
+        {
+            self.answered = None;
+        }
     }
 }
 

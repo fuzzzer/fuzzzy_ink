@@ -159,6 +159,7 @@ fn load_invariants_refuse_an_inconsistent_state() {
                     ek_hash: [0; 32],
                     rk_prev: Some([0; 32]),
                     th_prev: Some(vec![0; 64]),
+                    aside: Vec::new(),
                 })
             }),
         ),

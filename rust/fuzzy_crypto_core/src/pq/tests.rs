@@ -1976,3 +1976,407 @@ mod gap {
         assert!(epoch(&a) >= 2 && epoch(&a) == epoch(&b));
     }
 }
+
+/// Security analysis round 2: the repair for an offerer whose state was put
+/// back (an offer for the answered epoch with another key is answered again)
+/// let a late message with an earlier key undo a later answer, and stayed
+/// open for the whole epoch, so a copy of the offerer's old state could take
+/// the epoch over at any time. Now every derivation the answerer made waits
+/// until the offerer's first message on the epoch shows which key it holds;
+/// from then on no offer for that epoch is honoured.
+mod reanswer {
+    use super::*;
+    use crate::messages;
+    use crate::state::ChatState;
+
+    /// `rounds` of A→B then B→A; returns how many of each direction opened.
+    fn talk(a: &mut ChatState, b: &mut ChatState, rounds: usize) -> (usize, usize) {
+        let (mut to_b, mut to_a) = (0, 0);
+        for _ in 0..rounds {
+            let blob = send(a, "a");
+            to_b += usize::from(recv(b, &blob).is_ok());
+            let blob = send(b, "b");
+            to_a += usize::from(recv(a, &blob).is_ok());
+        }
+        (to_b, to_a)
+    }
+
+    /// Every message of `rounds` round trips opened, but for at most one
+    /// each way: a sender whose file was put back (or a copy of it) used
+    /// one counter the other one meets again, which is a replay (§4.6), and
+    /// the answer to it is written before the next message settles the key.
+    fn assert_talks(a: &mut ChatState, b: &mut ChatState, rounds: usize) {
+        let (to_b, to_a) = talk(a, b, rounds);
+        assert!(
+            to_b + 1 >= rounds && to_a + 1 >= rounds,
+            "A to B {to_b}, B to A {to_a} of {rounds}"
+        );
+        let (to_b, to_a) = talk(a, b, 10);
+        assert_eq!((to_b, to_a), (10, 10));
+    }
+
+    /// A warmed-up protected pair whose inviter offers on its next message.
+    fn about_to_offer() -> (ChatState, ChatState) {
+        let (mut a, mut b) = born_pair(CHAT_X);
+        exchange(&mut a, &mut b, "a1");
+        exchange(&mut b, &mut a, "b1");
+        exchange(&mut a, &mut b, "a2");
+        a.pq_mut().unwrap().since_epoch = crate::pq::PQ_REKEY_AFTER_INVITER;
+        (a, b)
+    }
+
+    fn sends(from: &mut ChatState, label: &str, count: usize) -> Vec<Vec<u8>> {
+        (0..count)
+            .map(|i| send(from, &format!("{label} {i}")))
+            .collect()
+    }
+
+    #[test]
+    fn a_late_message_with_the_lost_key_does_not_undo_the_second_answer() {
+        let (mut a, mut b) = about_to_offer();
+        let snapshot = copy_state(&a);
+        // Before the restore A writes nine messages; 0, 4 and 8 carry key 1.
+        let old = sends(&mut a, "old", 9);
+        assert!(carries_offer(&old[0]) && carries_offer(&old[4]) && carries_offer(&old[8]));
+        recv(&mut b, &old[0]).unwrap();
+        assert_eq!(epoch(&b), 2);
+        // A's file is put back; its fifth new message carries key 2.
+        let mut a = snapshot;
+        let new = sends(&mut a, "new", 5);
+        assert_eq!(recv(&mut b, &new[0]), Err(CoreError::Replay));
+        recv(&mut b, &new[4]).unwrap(); // B answers again, for key 2
+        let reply = send(&mut b, "answer 2");
+        recv(&mut a, &reply).unwrap(); // A installs epoch 2 from answer 2
+        assert_eq!(pq(&a).th, pq(&b).th);
+        // The ninth message from before the restore arrives late (or is
+        // replayed by someone on the channel): authentic and unopened.
+        assert_eq!(recv(&mut b, &old[8]).as_deref(), Ok("old 8"));
+        // B's state survives a restart in between.
+        let mut b = copy_state(&b);
+        assert_talks(&mut a, &mut b, 150);
+        assert_eq!(pq(&a).th, pq(&b).th);
+        assert!(epoch(&a) > 2, "re-keying goes on");
+    }
+
+    #[test]
+    fn a_late_lost_key_the_answerer_never_saw_does_not_undo_the_answer() {
+        let (mut a, mut b) = about_to_offer();
+        let snapshot = copy_state(&a);
+        let old = sends(&mut a, "old", 9);
+        // B opens nothing before the restore.
+        let mut a = snapshot;
+        let new = sends(&mut a, "new", 1);
+        recv(&mut b, &new[0]).unwrap(); // B's first answer is for key 2
+        let reply = send(&mut b, "answer 2");
+        recv(&mut a, &reply).unwrap();
+        assert_eq!(pq(&a).th, pq(&b).th);
+        assert_eq!(recv(&mut b, &old[8]).as_deref(), Ok("old 8"));
+        assert_talks(&mut a, &mut b, 150);
+        assert_eq!(pq(&a).th, pq(&b).th);
+    }
+
+    #[test]
+    fn a_late_lost_key_while_the_restored_offerer_still_offers_converges() {
+        let (mut a, mut b) = about_to_offer();
+        let snapshot = copy_state(&a);
+        let old = sends(&mut a, "old", 9);
+        let mut a = snapshot;
+        let new = sends(&mut a, "new", 9);
+        recv(&mut b, &new[0]).unwrap(); // the live key 2 is answered first
+        let th_live = pq(&b).th.clone();
+        // The answer is still on its way when a late message with the lost
+        // key 1 arrives: B follows it for now.
+        recv(&mut b, &old[4]).unwrap();
+        assert_ne!(pq(&b).th, th_live);
+        let lost = send(&mut b, "under the key nobody holds");
+        assert!(recv(&mut a, &lost).is_err());
+        // A's offer repeated: B goes back to the derivation it kept for key
+        // 2, without a new encapsulation.
+        recv(&mut b, &new[8]).unwrap();
+        assert_eq!(pq(&b).th, th_live);
+        assert_talks(&mut a, &mut b, 100);
+        assert_eq!(pq(&a).th, pq(&b).th);
+    }
+
+    /// Someone holds a copy of A's state from before A's offer. Once A has
+    /// been heard on the new epoch, an offer from that copy is not answered:
+    /// the copy stays locked out (PQ_LAYER.md §8.4).
+    #[test]
+    fn an_old_copy_of_the_offerer_cannot_take_a_confirmed_epoch_over() {
+        let (mut a, mut b) = about_to_offer();
+        let mut thief = copy_state(&a);
+        let offer = exchange(&mut a, &mut b, "offer");
+        assert!(carries_offer(&offer));
+        let answer = exchange(&mut b, &mut a, "answer");
+        assert!(has_kem_ct(&answer));
+        // A confirms; a few more round trips.
+        for _ in 0..3 {
+            exchange(&mut a, &mut b, "epoch 2, from A");
+            exchange(&mut b, &mut a, "epoch 2, from B");
+        }
+        assert!(pq(&b).answer.is_none());
+        let th = pq(&b).th.clone();
+        // The copy writes until one message carries its own offer for epoch 2
+        // on an index A never used.
+        let mut injected = None;
+        for _ in 0..12 {
+            let blob = send(&mut thief, "from the copy");
+            if carries_offer(&blob) {
+                injected = Some(blob);
+            }
+        }
+        // Authentic under the old chains, so the text opens; the offer in it
+        // changes nothing.
+        assert_eq!(
+            recv(&mut b, &injected.unwrap()).as_deref(),
+            Ok("from the copy")
+        );
+        assert_eq!(pq(&b).th, th);
+        let mut followed = 0;
+        for i in 0..20 {
+            let blob = send(&mut b, &format!("secret {i}"));
+            assert!(!has_kem_ct(&blob));
+            followed += usize::from(messages::spy_outer(&mut thief, &blob));
+            assert!(recv(&mut a, &blob).is_ok());
+        }
+        assert_eq!(followed, 0, "the copy opens no outer layer");
+        assert_talks(&mut a, &mut b, 50);
+    }
+
+    /// The same copy, injecting before A was heard on the new epoch: B
+    /// follows it only until A's first message on the epoch arrives, which
+    /// opens with the derivation B kept for A's key.
+    #[test]
+    fn an_old_copy_that_injects_before_the_confirmation_is_out_once_the_offerer_is_heard() {
+        let (mut a, mut b) = about_to_offer();
+        let mut thief = copy_state(&a);
+        exchange(&mut a, &mut b, "offer");
+        exchange(&mut b, &mut a, "answer"); // A installed; B has not heard it yet
+        let th_honest = pq(&a).th.clone();
+        let mut injected = None;
+        for _ in 0..5 {
+            let blob = send(&mut thief, "from the copy");
+            if carries_offer(&blob) {
+                injected = Some(blob);
+            }
+        }
+        recv(&mut b, &injected.unwrap()).unwrap();
+        assert_ne!(pq(&b).th, th_honest, "B follows the newest key for now");
+        let leaked = send(&mut b, "while B follows the copy");
+        assert!(messages::spy_outer(&mut thief, &leaked));
+        assert!(recv(&mut a, &leaked).is_err());
+        // A's first message on epoch 2 settles it.
+        exchange(&mut a, &mut b, "A, on epoch 2");
+        assert_eq!(pq(&b).th, th_honest);
+        assert!(pq(&b).answered.is_none() && pq(&b).answer.is_none());
+        let mut followed = 0;
+        for i in 0..20 {
+            let blob = send(&mut b, &format!("secret {i}"));
+            followed += usize::from(messages::spy_outer(&mut thief, &blob));
+            assert!(recv(&mut a, &blob).is_ok());
+        }
+        assert_eq!(followed, 0);
+        assert_talks(&mut a, &mut b, 50);
+    }
+
+    /// The honest offerer that never got an answer it can open asks again
+    /// with its own key, and B comes back to the derivation kept for it.
+    #[test]
+    fn an_old_copy_that_injects_before_the_offerer_installed_is_out_after_the_next_offer() {
+        let (mut a, mut b) = about_to_offer();
+        let mut thief = copy_state(&a);
+        exchange(&mut a, &mut b, "offer");
+        let th_honest = pq(&b).th.clone();
+        let mut injected = None;
+        for _ in 0..5 {
+            let blob = send(&mut thief, "from the copy");
+            if carries_offer(&blob) {
+                injected = Some(blob);
+            }
+        }
+        recv(&mut b, &injected.unwrap()).unwrap();
+        let unreadable = send(&mut b, "answer for the copy's key");
+        assert!(recv(&mut a, &unreadable).is_err());
+        let mut again = None;
+        for _ in 0..8 {
+            let blob = send(&mut a, "A goes on");
+            if carries_offer(&blob) {
+                again = Some(blob);
+            }
+        }
+        recv(&mut b, &again.unwrap()).unwrap();
+        assert_eq!(pq(&b).th, th_honest);
+        assert_talks(&mut a, &mut b, 50);
+        let after = send(&mut b, "after");
+        assert!(!messages::spy_outer(&mut thief, &after));
+    }
+
+    #[test]
+    fn no_more_than_four_keys_are_answered_for_one_epoch() {
+        let (a, mut b) = about_to_offer();
+        // Five lives of A from the same file; life i offers on message 4·i.
+        let mut lives: Vec<ChatState> = (0..5).map(|_| copy_state(&a)).collect();
+        let mut seen = Vec::new();
+        for (i, life) in lives.iter_mut().enumerate() {
+            let blobs = sends(life, "life", 4 * i + 1);
+            let offer = blobs.last().unwrap();
+            assert!(carries_offer(offer));
+            recv(&mut b, offer).unwrap();
+            let th = pq(&b).th.clone();
+            if i < 4 {
+                assert!(!seen.contains(&th), "key {i} is answered");
+            } else {
+                assert_eq!(Some(&th), seen.last(), "a fifth key is not answered");
+            }
+            seen.push(th);
+        }
+        // The fourth life is the one in use, and goes on.
+        let mut a = lives.remove(3);
+        assert_talks(&mut a, &mut b, 40);
+    }
+
+    #[test]
+    fn an_upgraded_chat_shows_the_number_of_the_key_the_offerer_holds() {
+        let (mut a, mut b) = classical_pair(CHAT_X);
+        exchange(&mut a, &mut b, "m0");
+        a.pq_mut().unwrap().peer_capable = true; // as if B's flag arrived
+        let snapshot = copy_state(&a);
+        let old = sends(&mut a, "old", 3); // each carries key 1
+        recv(&mut b, &old[0]).unwrap();
+        assert_eq!(epoch(&b), 1);
+        let mut a = snapshot;
+        let new = sends(&mut a, "new", 2); // each carries key 2
+        recv(&mut b, &new[1]).unwrap();
+        let reply = send(&mut b, "answer 2");
+        recv(&mut a, &reply).unwrap();
+        assert_eq!(pq(&a).bind, pq(&b).bind);
+        b.pq_mut().unwrap().verified_pq = true;
+        // A late classical message from before the restore, with key 1.
+        assert_eq!(recv(&mut b, &old[2]).as_deref(), Ok("old 2"));
+        assert_ne!(pq(&a).bind, pq(&b).bind);
+        assert!(
+            !pq(&b).verified_pq,
+            "a check of another number is withdrawn"
+        );
+        assert_talks(&mut a, &mut b, 30);
+        assert_eq!(pq(&a).bind, pq(&b).bind, "both show the same number");
+        assert!(!pq(&b).verified_pq);
+    }
+
+    /// Dropping the record at the confirmation loses no repair: an offerer
+    /// put back to before its offer after its partner heard it on the new
+    /// epoch has also lost an Olm ratchet key its partner already uses, so
+    /// that direction is gone with or without the outer layer (§19).
+    #[test]
+    fn a_restore_across_the_confirmation_is_beyond_repair_in_olm_too() {
+        let (mut a, mut b) = about_to_offer();
+        let snapshot = copy_state(&a);
+        exchange(&mut a, &mut b, "offer");
+        exchange(&mut b, &mut a, "answer");
+        exchange(&mut a, &mut b, "A, on epoch 2");
+        assert!(pq(&b).answered.is_none());
+        let mut a = snapshot;
+        let (_, to_a) = talk(&mut a, &mut b, 30);
+        assert_eq!(to_a, 0);
+
+        // The same restore in a classical chat, on Olm alone.
+        let (mut a, mut b) = classical_pair(CHAT_Y);
+        as_old(|| {
+            exchange_old(&mut a, &mut b, "m0");
+            exchange_old(&mut b, &mut a, "m1");
+            let snapshot = copy_state(&a);
+            exchange_old(&mut a, &mut b, "A's message");
+            exchange_old(&mut b, &mut a, "B's reply");
+            exchange_old(&mut a, &mut b, "A, on a new Olm key");
+            let mut a = snapshot;
+            let mut opened = 0;
+            for _ in 0..30 {
+                let blob = send(&mut b, "b");
+                opened += usize::from(legacy_receive(&mut a, &blob).is_ok());
+            }
+            assert_eq!(opened, 0);
+        });
+    }
+
+    fn exchange_old(from: &mut ChatState, to: &mut ChatState, text: &str) {
+        let blob = send(from, text);
+        assert_eq!(legacy_receive(to, &blob).as_deref(), Ok(text));
+    }
+
+    /// The limit of PQ_LAYER.md §19: the repair covers the device that
+    /// offered. A device put back to before it answered cannot be brought
+    /// back in step — the offerer dropped its seed when it installed — and
+    /// the chat has to be paired again.
+    #[test]
+    fn restoring_the_answerer_across_its_answer_stops_the_offerers_direction() {
+        let (mut a, mut b) = about_to_offer();
+        let offer = send(&mut a, "offer");
+        let snapshot = copy_state(&b);
+        recv(&mut b, &offer).unwrap();
+        exchange(&mut b, &mut a, "answer");
+        assert_eq!(epoch(&a), 2);
+        let mut b = snapshot;
+        let mut opened = 0;
+        for _ in 0..20 {
+            let blob = send(&mut a, "a");
+            opened += usize::from(recv(&mut b, &blob).is_ok());
+        }
+        assert_eq!(opened, 0);
+    }
+
+    #[test]
+    fn setting_a_derivation_aside_leaves_no_key_in_freed_memory() {
+        use crate::alloc_spy::{found_in, freed_during};
+
+        fn keys(state: &ChatState, into: &mut Vec<Vec<u8>>) {
+            let pq = pq(state);
+            into.push(pq.rk.unwrap().to_vec());
+            let send = pq.send.as_ref().unwrap();
+            into.push(send.ck.to_vec());
+            into.push(send.seed.to_vec());
+            for chain in &pq.recv {
+                into.push(chain.ck.to_vec());
+                into.push(chain.seed.to_vec());
+            }
+        }
+
+        let (mut a, mut b) = about_to_offer();
+        let snapshot = copy_state(&a);
+        let old = sends(&mut a, "old", 9);
+        recv(&mut b, &old[0]).unwrap();
+        let mut a = snapshot;
+        let new = sends(&mut a, "new", 5);
+        let mut secrets = Vec::new();
+        let mut freed = Vec::new();
+        keys(&b, &mut secrets);
+        // A second answer (the first set aside), a reload, the first brought
+        // back, and the settlement that drops what is left.
+        let (result, bytes) = freed_during(|| recv(&mut b, &new[4]));
+        result.unwrap();
+        freed.extend(bytes);
+        keys(&b, &mut secrets);
+        let json = body(&b);
+        let (_, bytes) = freed_during(|| {
+            let state: ChatState = serde_json::from_slice(&json).unwrap();
+            drop(state);
+        });
+        freed.extend(bytes);
+        let (result, bytes) = freed_during(|| recv(&mut b, &old[8]));
+        result.unwrap();
+        freed.extend(bytes);
+        keys(&b, &mut secrets);
+        let reply = send(&mut b, "answer 1, which A cannot open");
+        assert!(recv(&mut a, &reply).is_err());
+        let again = sends(&mut a, "A asks again", 8);
+        recv(&mut b, &again[7]).unwrap();
+        let reply = send(&mut b, "answer 2");
+        recv(&mut a, &reply).unwrap();
+        let confirm = send(&mut a, "A, on epoch 2");
+        let (result, bytes) = freed_during(|| recv(&mut b, &confirm));
+        result.unwrap();
+        freed.extend(bytes);
+        assert!(pq(&b).answered.is_none());
+        let secrets: Vec<&[u8]> = secrets.iter().map(Vec::as_slice).collect();
+        assert_eq!(found_in(&freed, &secrets), 0, "of {}", secrets.len());
+    }
+}
