@@ -1,3 +1,4 @@
+export 'boot_clock.dart';
 export 'copy_guard.dart';
 export 'debouncer.dart';
 export 'device_file_interactor.dart';

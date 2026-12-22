@@ -1,104 +1,201 @@
 import 'package:flutter/foundation.dart';
 import 'package:fuzzzy_ink/src/src.dart';
 
-/// Never throws, and never answers "no wait" when it cannot tell: a count
-/// that cannot be read is a wait ([AppLockThrottleData.unreadable]); a write
-/// failure is logged.
+/// The wrong-password count and the wait it imposes. Never throws, and
+/// never answers "no wait" when it cannot tell.
 ///
-/// The wait is kept on the wall clock (so it survives a restart) and, while
-/// the app runs, on a monotonic clock as well (security review 2026-10-26):
-/// moving the device clock forward does not end a wait in the running app;
-/// [read] answers whichever end is later. A clock moved back never makes a
-/// wait longer than its step ([AppLockThrottleData.remainingAt]).
+/// **One clock.** The wait is measured on the device's boot clock
+/// ([BootClock]: time since the device started, sleep included), which
+/// nobody can set (security analysis round 2, 2026-12-22). The record keeps
+/// how much of the wait had passed and the boot clock's reading at that
+/// moment ([AppLockThrottleData.served], [AppLockThrottleData.bootMark]);
+/// whatever the clock has moved on since counts, with the app open, closed
+/// or the phone asleep. So:
 ///
-/// Across a restart the wall clock alone is not trusted either (security
-/// analysis round 1, 2026-12-21): the part of the wait a running app has
-/// measured is stored with it ([AppLockThrottleData.served], updated at
-/// every read), and a new process waits out the rest on its own monotonic
-/// clock. So a restart after moving the clock forward does not end a wait;
-/// the cost is that time with the app closed does not count either.
+/// - moving the device's date and time changes nothing, in a running app
+///   or across a restart of it (security review 2026-10-26, analysis round
+///   1);
+/// - a phone that slept through the wait has served it (before, the
+///   process stopwatch stood still while the lock screen's countdown ran
+///   down, and the right password was refused at zero);
+/// - closing the app does not start the wait again;
+/// - after the device itself restarted, the clock reads less than the
+///   mark: only what was recorded as served counts and the rest is waited
+///   again. Progress is recorded every few seconds while it is read
+///   ([read], which the lock screen's countdown calls), so that rest is
+///   short.
+///
+/// What [read] answers carries the wait as an end on the wall clock of this
+/// moment, for the callers' `remainingAt(now)`; [remainingNow] gives the
+/// same without a storage read, for a countdown.
+///
+/// **A count that cannot be read** (a storage error, a damaged value) is a
+/// wait, never "none". The first time it happens in a process, the entry
+/// is replaced by a readable record of that wait, so a damaged count heals
+/// after one wait instead of refusing every password for good. If the
+/// storage takes no write either, the count lives in memory for this
+/// process: still a wait, then tries, never open by default.
 class AppLockThrottleRepository {
   AppLockThrottleRepository({
     required AppLockThrottleLocalDataSource localDataSource,
     DateTime Function()? now,
-    @visibleForTesting Duration Function()? monotonic,
+    @visibleForTesting Duration Function()? bootClock,
   })  : _localDataSource = localDataSource,
         _now = now ?? DateTime.now {
+    // Where the device has no boot clock, this process's own: a new
+    // process then reads less than any mark and waits out the unserved
+    // rest, as after a restart of the device.
     final watch = Stopwatch()..start();
-    _elapsed = monotonic ?? () => watch.elapsed;
+    _bootClock = bootClock ?? () => BootClock.read() ?? watch.elapsed;
   }
+
+  /// How far the wait must have moved on before its progress is written
+  /// again.
+  static const _recordEvery = Duration(seconds: 5);
 
   final AppLockThrottleLocalDataSource _localDataSource;
   final DateTime Function() _now;
+  late final Duration Function() _bootClock;
 
-  /// Time on this process's monotonic clock.
-  late final Duration Function() _elapsed;
+  /// The end of the current wait on [_bootClock]; `null` when none runs.
+  Duration? _bootEnd;
 
-  /// The end of the current wait on [_elapsed], or `null`.
-  Duration? _monotonicEnd;
+  /// Whether [_bootEnd] reflects a read or a save of this process.
+  bool _known = false;
+
+  /// The count while the storage can be neither read nor written.
+  AppLockThrottleData? _memory;
+
+  /// A mark taken by this process for a record whose own mark is unusable
+  /// (an older build's, or one from before the device restarted) when the
+  /// new mark could not be written: the wait still ends.
+  ({DateTime? lockedUntil, int failedAttempts, Duration mark})? _ownMark;
+
+  /// The wait left right now, without a storage read; `null` before the
+  /// first [read] or [save] of this process.
+  Duration? remainingNow() {
+    if (!_known) return null;
+    final end = _bootEnd;
+    if (end == null) return Duration.zero;
+    final left = end - _bootClock();
+    return left > Duration.zero ? left : Duration.zero;
+  }
 
   Future<AppLockThrottleData> read() async {
     AppLockThrottleData data;
     try {
       data = await _localDataSource.read();
     } catch (e) {
-      logger.w('App-lock throttle could not be read: $e');
-      return AppLockThrottleData.unreadable(_now());
+      logger.w('App-lock throttle could not be read: ${e.runtimeType}');
+      return _measured(await _repaired());
     }
+    _memory = null;
+    return _measured(data);
+  }
+
+  /// The record a damaged entry is replaced with, once per process.
+  Future<AppLockThrottleData> _repaired() async {
+    final kept = _memory;
+    if (kept != null) return kept;
+    final fresh = AppLockThrottleData.unreadable(
+      _now(),
+      bootMark: _bootClock(),
+    );
+    _memory = fresh;
+    try {
+      await _localDataSource.write(fresh);
+    } catch (e) {
+      logger.w('App-lock throttle could not be repaired: ${e.runtimeType}');
+    }
+    return fresh;
+  }
+
+  /// [data] with its wait as it stands on the boot clock now.
+  Future<AppLockThrottleData> _measured(AppLockThrottleData data) async {
+    _known = true;
     final wait = AppLockThrottleData.waitAfter(data.failedAttempts);
     if (data.failedAttempts == 0 ||
         data.lockedUntil == null ||
         wait == Duration.zero) {
+      _bootEnd = null;
       return data;
     }
-    var end = _monotonicEnd;
-    if (end == null) {
-      // A new process: what no running app measured yet is waited out now.
-      final unserved = wait - data.served;
-      if (unserved <= Duration.zero) return data;
-      end = _monotonicEnd = _elapsed() + unserved;
+    final boot = _bootClock();
+    var mark = data.bootMark;
+    if (mark == null || boot < mark) {
+      // An older build's record, or the device restarted: nothing but
+      // `served` counts, and the rest is measured from now.
+      final own = _ownMark;
+      if (own != null &&
+          own.lockedUntil == data.lockedUntil &&
+          own.failedAttempts == data.failedAttempts &&
+          boot >= own.mark) {
+        mark = own.mark;
+      } else {
+        mark = boot;
+        _ownMark = (
+          lockedUntil: data.lockedUntil,
+          failedAttempts: data.failedAttempts,
+          mark: boot,
+        );
+        await _record(data.withProgress(data.served, boot));
+      }
     }
-    final left = end - _elapsed();
-    if (left <= Duration.zero) return data;
-    await _keepServed(data, wait - left);
-    final monotonicUntil = _now().add(left);
-    final until = data.lockedUntil;
-    if (until != null && !until.isBefore(monotonicUntil)) return data;
+    final credit = boot - mark;
+    final served = data.served + credit;
+    if (served >= wait) {
+      _bootEnd = null;
+      // The count stays; its wait is over, whatever the wall clock says.
+      return AppLockThrottleData(failedAttempts: data.failedAttempts);
+    }
+    if (credit >= _recordEvery) {
+      await _record(data.withProgress(served, boot));
+    }
+    final left = wait - served;
+    _bootEnd = boot + left;
     return AppLockThrottleData(
       failedAttempts: data.failedAttempts,
-      lockedUntil: monotonicUntil,
-      served: data.served,
+      lockedUntil: _now().add(left),
+      served: served,
+      bootMark: boot,
     );
   }
 
-  /// Stores how much of the wait was measured, when it moved by a second
-  /// or more since it was last stored.
-  Future<void> _keepServed(AppLockThrottleData data, Duration served) async {
-    if (served - data.served < const Duration(seconds: 1)) return;
+  Future<void> _record(AppLockThrottleData data) async {
+    if (_memory != null) _memory = data;
     try {
-      await _localDataSource.write(data.withServed(served));
+      await _localDataSource.write(data);
     } catch (e) {
       logger.w('App-lock throttle progress could not be saved: $e');
     }
   }
 
+  /// Keeps [data]; a wait in it starts on the boot clock now. A wait given
+  /// as shorter than its step (its end on the wall clock is nearer) keeps
+  /// that length.
   Future<void> save(AppLockThrottleData data) async {
-    final until = data.lockedUntil;
-    if (until != null) {
-      var left = until.difference(_now());
-      final cap = AppLockThrottleData.waitAfter(data.failedAttempts);
-      if (left > cap) left = cap;
-      _monotonicEnd = left > Duration.zero ? _elapsed() + left : null;
-    }
+    _known = true;
+    _ownMark = null;
+    final boot = _bootClock();
+    final wait = AppLockThrottleData.waitAfter(data.failedAttempts);
+    final left = data.remainingAt(_now());
+    final kept = left > Duration.zero
+        ? data.withProgress(wait - left, boot)
+        : data.withProgress(Duration.zero, null);
+    _bootEnd = left > Duration.zero ? boot + left : null;
+    if (_memory != null) _memory = kept;
     try {
-      await _localDataSource.write(data);
+      await _localDataSource.write(kept);
     } catch (e) {
       logger.w('App-lock throttle could not be saved: $e');
     }
   }
 
   Future<void> clear() async {
-    _monotonicEnd = null;
+    _known = true;
+    _bootEnd = null;
+    _ownMark = null;
+    _memory = null;
     try {
       await _localDataSource.delete();
     } catch (e) {
@@ -113,6 +210,6 @@ class VaultPasswordThrottleRepository extends AppLockThrottleRepository {
   VaultPasswordThrottleRepository({
     required super.localDataSource,
     super.now,
-    super.monotonic,
+    super.bootClock,
   });
 }

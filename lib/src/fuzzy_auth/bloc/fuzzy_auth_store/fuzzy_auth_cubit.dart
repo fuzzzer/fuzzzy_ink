@@ -133,7 +133,13 @@ class FuzzyAuthStore extends Cubit<FuzzyAuthState> {
       secret: secret,
     );
     if (unlockRes is CryptoCoreSuccess<void>) {
-      await appLockThrottleRepository.clear();
+      // The fingerprint or face is its own way in and may open the app
+      // during a wait. It proves nothing about the master password, so the
+      // wrong-password count and its wait stay as they are (security
+      // analysis round 2, 2026-12-22): the safe, a password change and a
+      // new recovery key ask for that password and share the count, and
+      // "five tries, lock, fingerprint, five more" must not work. Only the
+      // lock screen's countdown stops; [lock] reads the wait again.
       emit(
         state.copyWith(
           status: AuthStateStatus.authenticated,
@@ -290,8 +296,20 @@ class FuzzyAuthStore extends Cubit<FuzzyAuthState> {
     }
   }
 
+  /// How often the running countdown asks the repository itself, which
+  /// also records the wait's progress.
+  static const _waitCheckEvery = 5;
+
+  int _waitTicks = 0;
+
   /// Starts (or with [remaining] zero, stops) the one-second countdown that
   /// keeps [FuzzyAuthState.lockoutRemaining] current; returns [remaining].
+  ///
+  /// The countdown shows the clock the check uses (security analysis round
+  /// 2, 2026-12-22): every second it asks the repository for the wait left
+  /// on the device's boot clock, every few seconds and at the end it reads
+  /// the stored record again, so the button never enables before a
+  /// password would be tried, nor stays disabled after.
   Duration _startWait(Duration remaining) {
     _waitTicker?.cancel();
     _waitTicker = null;
@@ -300,18 +318,40 @@ class FuzzyAuthStore extends Cubit<FuzzyAuthState> {
       return Duration.zero;
     }
     _waitEndsAt = _now().add(remaining);
+    _waitTicks = 0;
     _waitTicker = Timer.periodic(const Duration(seconds: 1), (_) {
-      final endsAt = _waitEndsAt;
-      var left = endsAt == null ? Duration.zero : endsAt.difference(_now());
-      if (left <= Duration.zero) {
-        left = Duration.zero;
-        _waitTicker?.cancel();
-        _waitTicker = null;
-        _waitEndsAt = null;
-      }
-      if (!isClosed) emit(state.copyWith(lockoutRemaining: left));
+      unawaited(_onWaitTick());
     });
     return remaining;
+  }
+
+  Future<void> _onWaitTick() async {
+    final ticker = _waitTicker;
+    _waitTicks++;
+    var left = _waitLeft();
+    if (left <= Duration.zero || _waitTicks % _waitCheckEvery == 0) {
+      // The stored record decides, and its progress is saved by the read.
+      final throttle = await appLockThrottleRepository.read();
+      if (isClosed || !identical(ticker, _waitTicker)) return;
+      left = throttle.remainingAt(_now());
+      _waitEndsAt = _now().add(left);
+    }
+    if (left <= Duration.zero) {
+      left = Duration.zero;
+      _waitTicker?.cancel();
+      _waitTicker = null;
+      _waitEndsAt = null;
+    }
+    if (!isClosed) emit(state.copyWith(lockoutRemaining: left));
+  }
+
+  /// The wait left as the repository measures it; before it measured
+  /// anything, as this countdown started it.
+  Duration _waitLeft() {
+    final measured = appLockThrottleRepository.remainingNow();
+    if (measured != null) return measured;
+    final endsAt = _waitEndsAt;
+    return endsAt == null ? Duration.zero : endsAt.difference(_now());
   }
 
   @override
@@ -329,6 +369,13 @@ class FuzzyAuthStore extends Cubit<FuzzyAuthState> {
     await cryptoCoreService.close();
     if (!state.status.isAuthenticated) return;
     emit(state.copyWith(status: AuthStateStatus.locked, lockedByUser: byUser));
+    // A wait a fingerprint or face unlock passed by is still running.
+    final throttle = await appLockThrottleRepository.read();
+    if (isClosed || !state.status.isLocked) return;
+    final remaining = throttle.remainingAt(_now());
+    if (remaining > Duration.zero) {
+      emit(state.copyWith(lockoutRemaining: _startWait(remaining)));
+    }
   }
 
   /// The first run finished (master password set, recovery key saved or

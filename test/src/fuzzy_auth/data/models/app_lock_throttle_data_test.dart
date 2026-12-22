@@ -82,14 +82,28 @@ void main() {
       expect(await source.read(), AppLockThrottleData.none);
     });
 
-    test('an unreadable entry reads as no wait', () async {
+    test(
+        'a damaged entry is an error, never "no wrong tries" (security '
+        'analysis round 2, 2026-12-22)', () async {
       FlutterSecureStorage.setMockInitialValues({
         AppLockThrottleLocalDataSource.storageKey: 'garbage',
       });
-      expect(
-        await AppLockThrottleLocalDataSource().read(),
-        AppLockThrottleData.none,
+      await expectLater(
+        AppLockThrottleLocalDataSource().read(),
+        throwsFormatException,
       );
+    });
+
+    test('the boot-clock mark is kept with the progress', () async {
+      final source = AppLockThrottleLocalDataSource();
+      final data = AppLockThrottleData(
+        failedAttempts: 6,
+        lockedUntil: DateTime.fromMillisecondsSinceEpoch(1800000000000),
+        served: const Duration(seconds: 12),
+        bootMark: const Duration(hours: 3, milliseconds: 5),
+      );
+      await source.write(data);
+      expect(await source.read(), data);
     });
   });
 }

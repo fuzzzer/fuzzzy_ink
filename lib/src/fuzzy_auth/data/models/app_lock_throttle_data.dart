@@ -5,17 +5,21 @@ class AppLockThrottleData {
     this.failedAttempts = 0,
     this.lockedUntil,
     this.served = Duration.zero,
+    this.bootMark,
   });
 
   static const none = AppLockThrottleData();
 
-  /// What a count that cannot be read answers: a wait, never "none" (fail
+  /// What a count that cannot be read becomes: a wait, never "none" (fail
   /// closed, security analysis round 1, 2026-12-21). The first wait's
-  /// length, so a passing storage fault costs half a minute, and a lasting
-  /// one keeps every password from being tried.
-  factory AppLockThrottleData.unreadable(DateTime now) => AppLockThrottleData(
+  /// length, so a storage fault costs half a minute. The repository writes
+  /// it over the damaged entry, so the count heals instead of refusing
+  /// every password for good (round 2, 2026-12-22).
+  factory AppLockThrottleData.unreadable(DateTime now, {Duration? bootMark}) =>
+      AppLockThrottleData(
         failedAttempts: freeAttempts,
         lockedUntil: now.add(waitAfter(freeAttempts)),
+        bootMark: bootMark,
       );
 
   /// Wrong passwords allowed before the first wait.
@@ -34,10 +38,15 @@ class AppLockThrottleData {
   final int failedAttempts;
   final DateTime? lockedUntil;
 
-  /// How much of the current wait a running app has already measured on its
-  /// monotonic clock. A new process cannot trust the wall clock (it may have
-  /// been moved forward), so it waits out the rest: `wait - served`.
+  /// How much of the current wait had passed when [bootMark] was taken.
   final Duration served;
+
+  /// The device's boot clock (time since it started, sleep included) at the
+  /// moment [served] was recorded. Whatever that clock has moved on since
+  /// counts toward the wait, with the app open, closed or the phone asleep;
+  /// a clock that reads less than the mark means the device restarted, and
+  /// only [served] counts. `null` in what older builds wrote.
+  final Duration? bootMark;
 
   static Duration waitAfter(int failedAttempts) {
     if (failedAttempts < freeAttempts) return Duration.zero;
@@ -54,12 +63,13 @@ class AppLockThrottleData {
     );
   }
 
-  /// The same count and wait, [served] of it measured so far.
-  AppLockThrottleData withServed(Duration served) {
+  /// The same count and wait, [served] of it passed at [bootMark].
+  AppLockThrottleData withProgress(Duration served, Duration? bootMark) {
     return AppLockThrottleData(
       failedAttempts: failedAttempts,
       lockedUntil: lockedUntil,
       served: served,
+      bootMark: bootMark,
     );
   }
 
@@ -79,12 +89,14 @@ class AppLockThrottleData {
       other is AppLockThrottleData &&
       other.failedAttempts == failedAttempts &&
       other.lockedUntil == lockedUntil &&
-      other.served == served;
+      other.served == served &&
+      other.bootMark == bootMark;
 
   @override
-  int get hashCode => Object.hash(failedAttempts, lockedUntil, served);
+  int get hashCode =>
+      Object.hash(failedAttempts, lockedUntil, served, bootMark);
 
   @override
   String toString() =>
-      'AppLockThrottleData(failedAttempts: $failedAttempts, lockedUntil: $lockedUntil, served: $served)';
+      'AppLockThrottleData(failedAttempts: $failedAttempts, lockedUntil: $lockedUntil, served: $served, bootMark: $bootMark)';
 }

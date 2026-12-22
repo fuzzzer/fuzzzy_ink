@@ -413,8 +413,14 @@ void main() {
     late AppLockThrottleRepository throttleRepo;
     var throttleBuilt = false;
 
+    var wallMoved = Duration.zero;
+    var bootedAt = Duration.zero;
+    const bootUptime = Duration(hours: 3);
+
     setUp(() {
       throttleBuilt = false;
+      wallMoved = Duration.zero;
+      bootedAt = Duration.zero;
       FlutterSecureStorage.setMockInitialValues({});
       when(() => mockChatAuth.unlock('bad')).thenAnswer(
         (_) async =>
@@ -424,13 +430,14 @@ void main() {
           .thenAnswer((_) async => const CryptoCoreSuccess(null));
     });
 
-    /// One process's count: its wall and monotonic clocks follow the fake
-    /// time.
+    /// One process's count. The wall clock and the device's boot clock
+    /// follow the fake time; [wallMoved] is the person changing the date,
+    /// [bootedAt] the fake time at which the device last started.
     AppLockThrottleRepository throttleOf(FakeAsync async) =>
         AppLockThrottleRepository(
           localDataSource: AppLockThrottleLocalDataSource(),
-          now: () => start.add(async.elapsed),
-          monotonic: () => async.elapsed,
+          now: () => start.add(async.elapsed + wallMoved),
+          bootClock: () => bootUptime + async.elapsed - bootedAt,
         );
 
     FuzzyAuthStore buildTimedStore(
@@ -447,12 +454,21 @@ void main() {
         cryptoCoreService: mockService,
         appLockThrottleRepository: throttleRepo,
         appResetRepository: mockReset,
-        now: () => start.add(async.elapsed),
+        now: () => start.add(async.elapsed + wallMoved),
       );
     }
 
     void failTimes(FuzzyAuthStore store, FakeAsync async, int times) {
       for (var i = 0; i < times; i++) {
+        store.unlock('bad');
+        async.flushMicrotasks();
+      }
+    }
+
+    /// [times] wrong passwords in a row, each after the wait before it.
+    void failWaiting(FuzzyAuthStore store, FakeAsync async, int times) {
+      for (var i = 0; i < times; i++) {
+        async.elapse(store.state.lockoutRemaining);
         store.unlock('bad');
         async.flushMicrotasks();
       }
@@ -561,15 +577,15 @@ void main() {
     });
 
     test(
-        'a new process waits out what no running app measured, whatever the '
-        'wall clock says (security analysis round 1)', () {
+        'moving the date a day forward and starting the app again does not '
+        'end the wait (security analysis round 1)', () {
       fakeAsync((async) {
         final first = buildTimedStore(async);
         failTimes(first, async, 5);
         first.close();
         async.flushMicrotasks();
         // App closed, the clock moved a day forward, a new process.
-        async.elapse(const Duration(days: 1));
+        wallMoved = const Duration(days: 1);
         when(() => mockChatAuth.status()).thenAnswer(
           (_) async => const CryptoCoreSuccess(MasterKeyStatus.ready),
         );
@@ -592,7 +608,103 @@ void main() {
       });
     });
 
-    test('a biometric unlock during the wait gets in and clears the count', () {
+    test(
+        'time with the app closed counts: a new process waits only the rest, '
+        'and none once the wait has passed (security analysis round 2)', () {
+      fakeAsync((async) {
+        when(() => mockChatAuth.status()).thenAnswer(
+          (_) async => const CryptoCoreSuccess(MasterKeyStatus.ready),
+        );
+        final first = buildTimedStore(async);
+        failWaiting(first, async, 10);
+        expect(first.state.lockoutRemaining, const Duration(minutes: 15));
+        first.close();
+        async.flushMicrotasks();
+
+        // The system ended the app; 14 minutes 50 seconds later it starts.
+        async.elapse(const Duration(minutes: 14, seconds: 50));
+        final second = buildTimedStore(async, newProcess: true);
+        second.checkAuthStatus();
+        async.flushMicrotasks();
+        expect(second.state.lockoutRemaining, const Duration(seconds: 10));
+        second.close();
+        async.flushMicrotasks();
+
+        async.elapse(const Duration(seconds: 10));
+        final third = buildTimedStore(async, newProcess: true);
+        third.checkAuthStatus();
+        async.flushMicrotasks();
+        expect(third.state.isLockedOut, isFalse);
+        third.unlock('pw');
+        async.flushMicrotasks();
+        expect(third.state.status, AuthStateStatus.authenticated);
+
+        third.close();
+        async.flushMicrotasks();
+      });
+    });
+
+    test(
+        'after the device itself restarted only the recorded part counts; '
+        'the countdown records it every few seconds without any try', () {
+      fakeAsync((async) {
+        when(() => mockChatAuth.status()).thenAnswer(
+          (_) async => const CryptoCoreSuccess(MasterKeyStatus.ready),
+        );
+        final first = buildTimedStore(async);
+        failWaiting(first, async, 6);
+        expect(first.state.lockoutRemaining, const Duration(minutes: 1));
+        // The lock screen is open and counts down; nobody types.
+        async.elapse(const Duration(seconds: 42));
+        expect(first.state.lockoutRemaining, const Duration(seconds: 18));
+        first.close();
+        async.flushMicrotasks();
+
+        // The phone is switched off and on: its boot clock starts again.
+        async.elapse(const Duration(minutes: 10));
+        bootedAt = async.elapsed + bootUptime;
+        final second = buildTimedStore(async, newProcess: true);
+        second.checkAuthStatus();
+        async.flushMicrotasks();
+        // 40 s were recorded (every 5 s), so 20 s are waited again.
+        expect(second.state.lockoutRemaining, const Duration(seconds: 20));
+
+        async.elapse(const Duration(seconds: 20));
+        expect(second.state.isLockedOut, isFalse);
+        second.unlock('pw');
+        async.flushMicrotasks();
+        expect(second.state.status, AuthStateStatus.authenticated);
+
+        second.close();
+        async.flushMicrotasks();
+      });
+    });
+
+    test(
+        'the countdown and the check use one clock: when it shows zero the '
+        'right password is tried, also after the date was moved back', () {
+      fakeAsync((async) {
+        final store = buildTimedStore(async);
+        failTimes(store, async, 5);
+        wallMoved = const Duration(days: -2);
+        async.elapse(const Duration(seconds: 29));
+        expect(store.state.lockoutRemaining, const Duration(seconds: 1));
+        async.elapse(const Duration(seconds: 1));
+        expect(store.state.isLockedOut, isFalse);
+
+        store.unlock('pw');
+        async.flushMicrotasks();
+        expect(store.state.status, AuthStateStatus.authenticated);
+
+        store.close();
+        async.flushMicrotasks();
+      });
+    });
+
+    test(
+        'a biometric unlock during the wait gets in, but the wrong-password '
+        'count and its wait stay: no password was proven (security analysis '
+        'round 2)', () {
       fakeAsync((async) {
         when(() => mockBiometricRepo.readSecret(BiometricScope.chat))
             .thenAnswer((_) async => quickUnlockRead);
@@ -610,10 +722,33 @@ void main() {
         store.unlockWithBiometrics();
         async.flushMicrotasks();
         expect(store.state.status, AuthStateStatus.authenticated);
+        // The countdown is gone from the open app, the stored count is not.
         expect(store.state.isLockedOut, isFalse);
-        expect(stored(async), AppLockThrottleData.none);
+        expect(stored(async).failedAttempts, 5);
+        expect(
+          stored(async).remainingAt(start.add(async.elapsed)),
+          const Duration(seconds: 30),
+        );
         // No password was involved.
         verifyNever(() => mockChatAuth.unlock(any()));
+
+        // Lock now: the wait is still there, and a password is not tried.
+        async.elapse(const Duration(seconds: 10));
+        store.lock(byUser: true);
+        async.flushMicrotasks();
+        expect(store.state.status, AuthStateStatus.locked);
+        expect(store.state.lockoutRemaining, const Duration(seconds: 20));
+        store.unlock('bad');
+        async.flushMicrotasks();
+        verifyNever(() => mockChatAuth.unlock(any()));
+        expect(stored(async).failedAttempts, 5);
+
+        // After the wait a sixth wrong password earns the next, longer one.
+        async.elapse(const Duration(seconds: 20));
+        store.unlock('bad');
+        async.flushMicrotasks();
+        expect(stored(async).failedAttempts, 6);
+        expect(store.state.lockoutRemaining, const Duration(minutes: 1));
 
         store.close();
         async.flushMicrotasks();
