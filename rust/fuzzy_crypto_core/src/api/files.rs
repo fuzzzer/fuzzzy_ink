@@ -38,18 +38,22 @@ fn note_damaged_run(receipt: &str) {
 }
 
 /// Whether the run of the kept receive `receipt` proved its container
-/// damaged; the note is taken out.
-pub(crate) fn take_damaged_run(receipt: &str) -> bool {
-    let mut runs = DAMAGED_RUNS
+/// damaged. The note stays: the acknowledgement that asks may still fail to
+/// write and be tried again.
+pub(crate) fn is_damaged_run(receipt: &str) -> bool {
+    DAMAGED_RUNS
         .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    match runs.iter().position(|noted| noted == receipt) {
-        Some(position) => {
-            runs.remove(position);
-            true
-        }
-        None => false,
-    }
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .iter()
+        .any(|noted| noted == receipt)
+}
+
+/// Forgets the note of `receipt`: its acknowledgement is on disk.
+pub(crate) fn forget_damaged_run(receipt: &str) {
+    DAMAGED_RUNS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .retain(|noted| noted != receipt);
 }
 
 /// One event of a file job — maps 1:1 onto the app's `FileProcessingProgress`.
@@ -325,7 +329,8 @@ impl CryptoCore {
     /// check and is only found out by the run, after its key message is
     /// spent. When such a run ends `corrupt` and the app acknowledges the
     /// receipt, the file key is set aside in the chat's state (at most 4 per
-    /// chat, each for at most 64 further kept results). A later call on an
+    /// chat, each for at most 64 further kept results and seven days from
+    /// the first proof of damage, never started over). A later call on an
     /// intact copy of the same container — the same header, byte for byte —
     /// then answers a ticket from that key instead of `Replay`, as a new
     /// kept result.
@@ -341,10 +346,10 @@ impl CryptoCore {
         let fingerprint = files::header_fingerprint(&header)?;
         let (key, original_name, receipt, seal) =
             self.opened_mut()?.with_state_mut(&chat_id, |state| {
-                let (key, name, seal) = match files::unwrap_file_key(state, &header) {
+                let (key, name, seal, waited) = match files::unwrap_file_key(state, &header) {
                     Ok((key, name)) => {
                         let seal = seal_kept_file_key(&state.history_key, &chat_id, &key)?;
-                        (key, name, seal)
+                        (key, name, seal, None)
                     }
                     // The key message is spent. If it was spent on a copy
                     // that then proved damaged, the key waited for this one.
@@ -353,7 +358,7 @@ impl CryptoCore {
                             return Err(error);
                         };
                         let key = open_kept_file_key(&state.history_key, &chat_id, &kept.seal)?;
-                        (key, kept.name.clone(), kept.seal.clone())
+                        (key, kept.name.clone(), kept.seal.clone(), Some(kept.wait))
                     }
                     Err(error) => return Err(error),
                 };
@@ -362,6 +367,7 @@ impl CryptoCore {
                     seal.clone(),
                     name.clone(),
                     fingerprint,
+                    waited,
                 )?;
                 Ok((key, name, receipt, seal))
             })?;

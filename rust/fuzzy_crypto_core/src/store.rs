@@ -440,6 +440,29 @@ fn open_history_key(store_key: &[u8; 32], chat_id: &str, file: &[u8]) -> Result<
     Ok(Zeroizing::new(part.history_key))
 }
 
+/// The device's clock, seconds since 1970 (0 if it stands before that).
+/// Only the wait of a damaged file's key is measured with it.
+pub(crate) fn now_secs() -> u64 {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    #[cfg(test)]
+    let now = now.saturating_add(CLOCK_AHEAD.with(std::cell::Cell::get));
+    now
+}
+
+// Test-only: seconds the clock of this thread runs ahead.
+#[cfg(test)]
+thread_local! {
+    static CLOCK_AHEAD: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Moves this thread's clock `secs` further ahead (tests only).
+#[cfg(test)]
+pub(crate) fn advance_clock(secs: u64) {
+    CLOCK_AHEAD.with(|cell| cell.set(cell.get().saturating_add(secs)));
+}
+
 /// Creates the temp file, `0o600` on unix so the sealed state is never group- or
 /// world-readable (F2-2 review nit).
 pub(crate) fn create_tmp(path: &Path) -> io::Result<File> {
@@ -739,9 +762,15 @@ impl OpenStore {
             let state = self.load_state(chat_id)?;
             cache.insert(chat_id.to_string(), Box::new(state));
         }
+        let now = now_secs();
         let result = match cache.get_mut(chat_id) {
-            Some(state) => mutate(state)
-                .and_then(|value| seal_state(&self.store_key, state).map(|file| (value, file))),
+            Some(state) => {
+                // Before anything else: a damaged file's key never outlives
+                // its wait in a state that is written (PROTOCOL.md §10.3a).
+                state.expire_damaged(now);
+                mutate(state)
+                    .and_then(|value| seal_state(&self.store_key, state).map(|file| (value, file)))
+            }
             None => Err(CoreError::Internal),
         };
         let saved = result.and_then(|(value, file)| write_atomically(&path, &file).map(|()| value));

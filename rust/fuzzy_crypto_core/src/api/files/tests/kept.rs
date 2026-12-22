@@ -273,3 +273,146 @@ fn damaged_file_keys_wait_within_bounds() {
     assert_eq!(waiting(&b), 0);
     assert!(replays(&mut b, &files[1]));
 }
+
+fn damaged_waiting(b: &Device) -> usize {
+    b.core
+        .opened()
+        .unwrap()
+        .load_state(CHAT_X)
+        .unwrap()
+        .damaged
+        .len()
+}
+
+/// Security analysis round 3: the bound counts from the first proof of
+/// damage. Showing the damaged copy again does not start it over.
+#[test]
+fn a_damaged_copy_shown_again_does_not_keep_the_key_past_the_bound() {
+    use crate::state::DAMAGED_FILE_KEPT_FOR;
+
+    let mut a = Device::new();
+    let mut b = Device::new();
+    pair(&mut a, &mut b, CHAT_X);
+    let sealed = send(&mut a, CHAT_X, "f.bin", &pattern(20_000));
+    let keep = |b: &Device, n: usize| damaged_copy(b, &sealed, &format!("d{n}.fuzz"), true);
+    let first = keep(&b, 0);
+    receive_damaged(&mut b, &first);
+    let mut further = 0;
+    for round in 1..=3 {
+        for index in 0..20 {
+            let sent = b
+                .core
+                .encrypt_text_kept(CHAT_X.into(), format!("m{index}"))
+                .unwrap();
+            b.core.acknowledge(CHAT_X.into(), sent.receipt).unwrap();
+            further += 1;
+        }
+        assert!(further < DAMAGED_FILE_KEPT_FOR);
+        assert_eq!(damaged_waiting(&b), 1, "inside the bound it still waits");
+        let again = keep(&b, round);
+        receive_damaged(&mut b, &again);
+        further += 1;
+    }
+    // 63 further results so far; the 64th ends the wait.
+    assert_eq!(further, DAMAGED_FILE_KEPT_FOR - 1);
+    assert_eq!(damaged_waiting(&b), 1);
+    let again = keep(&b, 9);
+    receive_damaged(&mut b, &again);
+    assert_eq!(damaged_waiting(&b), 0, "damaged again at the bound: gone");
+    assert!(replays(&mut b, &sealed));
+}
+
+/// Security analysis round 3: the bound in time. A chat in which nothing
+/// else happens drops the key seven days after the first proof of damage,
+/// at the unlock's listing of the chats; a retry does not move the end.
+#[test]
+fn a_damaged_file_key_is_dropped_when_its_time_is_up() {
+    use crate::state::DAMAGED_FILE_KEPT_SECS;
+
+    let mut a = Device::new();
+    let mut b = Device::new();
+    pair(&mut a, &mut b, CHAT_X);
+    let sealed = send(&mut a, CHAT_X, "f.bin", &pattern(20_000));
+    let first = damaged_copy(&b, &sealed, "d0.fuzz", true);
+    receive_damaged(&mut b, &first);
+    let until = |b: &Device| {
+        let state = b.core.opened().unwrap().load_state(CHAT_X).unwrap();
+        state.damaged[0].wait.until
+    };
+    let end = until(&b);
+
+    crate::store::advance_clock(DAMAGED_FILE_KEPT_SECS - 3_600);
+    let again = damaged_copy(&b, &sealed, "d1.fuzz", true);
+    receive_damaged(&mut b, &again);
+    assert_eq!(until(&b), end, "a retry never moves the end");
+    b.core.stored_chats().unwrap();
+    assert_eq!(damaged_waiting(&b), 1);
+
+    crate::store::advance_clock(3_600);
+    b.restart();
+    assert_eq!(damaged_waiting(&b), 1, "still in the file, nothing ran yet");
+    b.core.stored_chats().unwrap();
+    assert_eq!(damaged_waiting(&b), 0, "the unlock's listing dropped it");
+    assert!(replays(&mut b, &sealed));
+}
+
+/// A clock set back never makes the wait longer than seven days.
+#[test]
+fn a_clock_set_back_does_not_lengthen_the_wait() {
+    use crate::state::{ChatState, DamagedFile, DamagedWait, DAMAGED_FILE_KEPT_SECS};
+
+    let now = 1_800_000_000;
+    let mut state: ChatState = crate::store::test_support::fresh_state(CHAT_X);
+    let entry = |until| DamagedFile {
+        header: [1; 16],
+        seal: vec![2; 8],
+        name: "f".into(),
+        wait: DamagedWait { age: 0, until },
+    };
+    state.damaged.push(entry(now + DAMAGED_FILE_KEPT_SECS));
+    assert!(!state.expire_damaged(now));
+    assert!(!state.expire_damaged(now + DAMAGED_FILE_KEPT_SECS - 1));
+    assert!(state.has_expired_damaged(now - 1));
+    assert!(state.expire_damaged(now - 1));
+    state.damaged.push(entry(now + DAMAGED_FILE_KEPT_SECS));
+    assert!(state.expire_damaged(now + DAMAGED_FILE_KEPT_SECS));
+    assert!(state.damaged.is_empty());
+}
+
+/// Security analysis round 3: an acknowledgement whose state write fails
+/// loses nothing; the next one sets the key aside as the first would have.
+#[cfg(unix)]
+#[test]
+fn a_failed_acknowledgement_write_keeps_the_word_of_damage() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let mut a = Device::new();
+    let mut b = Device::new();
+    pair(&mut a, &mut b, CHAT_X);
+    let plaintext = pattern(20_000);
+    let sealed = send(&mut a, CHAT_X, "f.bin", &plaintext);
+    let damaged = damaged_copy(&b, &sealed, "d.fuzz", true);
+    let mut ticket = received(&mut b, &damaged);
+    assert_eq!(
+        run(&mut ticket, &b.path("damaged.out")).err(),
+        Some(CoreError::Corrupt)
+    );
+    let receipt = ticket.receipt().unwrap();
+    let root = b.dir.join(crate::store::STORE_SUBDIR);
+    fs::set_permissions(&root, fs::Permissions::from_mode(0o500)).unwrap();
+    let first = b.core.acknowledge(CHAT_X.into(), receipt.clone());
+    fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(first, Err(CoreError::Io));
+    let state = b.core.opened().unwrap().load_state(CHAT_X).unwrap();
+    assert_eq!((state.pending.len(), state.damaged.len()), (1, 0));
+
+    b.core.acknowledge(CHAT_X.into(), receipt.clone()).unwrap();
+    let state = b.core.opened().unwrap().load_state(CHAT_X).unwrap();
+    assert_eq!((state.pending.len(), state.damaged.len()), (0, 1));
+    // Any number of times, as before.
+    b.core.acknowledge(CHAT_X.into(), receipt).unwrap();
+    let mut ticket = received(&mut b, &sealed);
+    let output = b.path("late.out");
+    run(&mut ticket, &output).unwrap();
+    assert_eq!(fs::read(&output).unwrap(), plaintext);
+}

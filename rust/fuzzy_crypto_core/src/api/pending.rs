@@ -231,6 +231,8 @@ impl CryptoCore {
     /// proved its container damaged keeps its file key in the chat's state
     /// (bounded, see [`crate::state::DamagedFile`]), so an intact copy of
     /// the same container still opens although its key message is spent.
+    /// An acknowledgement whose state write failed (`Io`) changed nothing,
+    /// the word of damage included: acknowledging again is the same call.
     pub fn acknowledge(&mut self, chat_id: String, receipt: String) -> Result<(), CoreError> {
         validate_chat_id(&chat_id)?;
         let store = self.opened_mut()?;
@@ -244,21 +246,40 @@ impl CryptoCore {
         if !held {
             return Ok(());
         }
+        // The word of damage is only read here and forgotten once the write
+        // is on disk: a write that fails leaves the kept result and the word
+        // as they were, so the app's next acknowledgement does the same.
+        let damaged = crate::api::files::is_damaged_run(&receipt);
+        let now = crate::store::now_secs();
         store.with_state_mut(&chat_id, |state| {
-            let damaged = crate::api::files::take_damaged_run(&receipt);
-            state.acknowledge(&receipt, damaged);
+            state.acknowledge(&receipt, damaged, now);
             Ok(())
-        })
+        })?;
+        crate::api::files::forget_damaged_run(&receipt);
+        Ok(())
     }
 
     /// Every chat the store holds a state file for, with its handshake
     /// status and its number of unsaved results, sorted by chat id. A state
     /// that does not open (damaged, or written by a newer build) is left
-    /// out, never an error for the whole list.
+    /// out, never an error for the whole list. Also drops, with one state
+    /// write per chat that has one, every damaged file's key whose wait is
+    /// over (PROTOCOL.md §10.3a).
     pub fn stored_chats(&mut self) -> Result<Vec<StoredChat>, CoreError> {
         let store = self.opened_mut()?;
         let mut chats = Vec::new();
+        let now = crate::store::now_secs();
         for chat_id in store.chat_ids()? {
+            // The app asks at every unlock: the moment a damaged file's key
+            // whose time is up leaves a chat in which nothing else happens.
+            // (`with_state_mut` drops them before it writes.) A failure here
+            // never hides the chat; the next state change drops them too.
+            if matches!(
+                store.with_state(&chat_id, |state| state.has_expired_damaged(now)),
+                Ok(true)
+            ) {
+                let _ = store.with_state_mut(&chat_id, |_| Ok(()));
+            }
             if let Ok((status, pending)) = store.with_state(&chat_id, |state| {
                 (
                     status_of(state),

@@ -155,6 +155,42 @@ pub struct PendingItem {
     /// intact copy when this one turns out damaged (see [`DamagedFile`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub header: Option<[u8; 16]>,
+    /// A received file only, when its key came from [`ChatState::damaged`]
+    /// (an earlier copy of the container proved damaged): how long the key
+    /// has waited already. Carried through the retry so that showing a
+    /// damaged copy again never starts the wait over.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waited: Option<DamagedWait>,
+}
+
+/// How long a damaged file's key has waited for an intact copy, counted
+/// both ways from the first proof of damage (PROTOCOL.md §10.3a).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Zeroize)]
+pub struct DamagedWait {
+    /// Results kept in the chat since the key was first set aside.
+    pub age: u32,
+    /// The device's clock time (seconds since 1970) after which the key is
+    /// dropped: the first proof of damage plus [`DAMAGED_FILE_KEPT_SECS`].
+    pub until: u64,
+}
+
+impl DamagedWait {
+    /// A wait that starts at `now`.
+    fn starting(now: u64) -> Self {
+        Self {
+            age: 0,
+            until: now.saturating_add(DAMAGED_FILE_KEPT_SECS),
+        }
+    }
+
+    /// Whether the key must go: [`DAMAGED_FILE_KEPT_FOR`] results were kept
+    /// since, the time is up, or the clock stands further before the end
+    /// than a whole wait (it was set back; the wait is never made longer).
+    fn over(self, now: u64) -> bool {
+        self.age >= DAMAGED_FILE_KEPT_FOR
+            || now >= self.until
+            || self.until - now > DAMAGED_FILE_KEPT_SECS
+    }
 }
 
 /// The key of a received file whose container was proven damaged after its
@@ -169,8 +205,8 @@ pub struct DamagedFile {
     pub seal: Vec<u8>,
     /// The sender's file name, made safe.
     pub name: String,
-    /// Kept results of this chat since the key was set aside.
-    pub age: u32,
+    /// How long it has waited, from the first proof of damage.
+    pub wait: DamagedWait,
 }
 
 /// Most unsaved results one chat keeps (PROTOCOL.md §10.3a).
@@ -186,9 +222,14 @@ pub const MAX_PENDING_BYTES: usize = 8 << 20;
 /// Most damaged files one chat keeps a key for; the oldest goes first.
 pub const MAX_DAMAGED_FILES: usize = 4;
 /// A damaged file's key is dropped once this many further results were kept
-/// in the chat (the width of the counter window): the forward-secrecy bound
-/// of the wait for an intact copy.
+/// in the chat (the width of the counter window), counted from the first
+/// proof of damage: showing the damaged copy again does not start it over.
 pub const DAMAGED_FILE_KEPT_FOR: u32 = 64;
+/// A damaged file's key is dropped at the latest this many seconds (seven
+/// days) after the first proof of damage, whatever else happens in the
+/// chat. With [`DAMAGED_FILE_KEPT_FOR`] the forward-secrecy bound of the
+/// wait for an intact copy.
+pub const DAMAGED_FILE_KEPT_SECS: u64 = 7 * 24 * 60 * 60;
 
 impl PendingItem {
     fn size(&self) -> usize {
@@ -278,6 +319,7 @@ impl ChatState {
             seal,
             name,
             header: None,
+            waited: None,
         };
         let used: usize = self.pending.iter().map(PendingItem::size).sum();
         if self.pending.len() >= MAX_PENDING_ITEMS
@@ -295,35 +337,67 @@ impl ChatState {
         };
         item.receipt.clone_from(&receipt);
         self.pending.push(item);
-        // The wait of a damaged file's key is counted in kept results.
-        for kept in &mut self.damaged {
-            kept.age = kept.age.saturating_add(1);
+        // The wait of a damaged file's key is counted in kept results, also
+        // while the key is out for another try (the item just added carries
+        // its own count already).
+        for waiting in self.pending.iter_mut().rev().skip(1) {
+            if let Some(wait) = waiting.waited.as_mut() {
+                wait.age = wait.age.saturating_add(1);
+            }
         }
-        self.damaged.retain(|kept| kept.age < DAMAGED_FILE_KEPT_FOR);
+        for kept in &mut self.damaged {
+            kept.wait.age = kept.wait.age.saturating_add(1);
+        }
+        self.damaged
+            .retain(|kept| kept.wait.age < DAMAGED_FILE_KEPT_FOR);
         Ok(receipt)
     }
 
     /// [`ChatState::keep_pending`] for a received file, remembering the
-    /// fingerprint of its container's header.
+    /// fingerprint of its container's header and, for a key that came from
+    /// [`ChatState::take_damaged`], how long it has waited (`waited`, this
+    /// kept result counted in).
     pub fn keep_pending_file(
         &mut self,
         tag: Vec<u8>,
         seal: Vec<u8>,
         name: String,
         header: [u8; 16],
+        waited: Option<DamagedWait>,
     ) -> Result<String, CoreError> {
         let receipt = self.keep_pending(PendingKind::ReceivedFile, tag, seal, Some(name))?;
         if let Some(item) = self.pending.last_mut() {
             item.header = Some(header);
+            item.waited = waited.map(|wait| DamagedWait {
+                age: wait.age.saturating_add(1),
+                until: wait.until,
+            });
         }
         Ok(receipt)
+    }
+
+    /// Drops every damaged file's key whose wait is over at `now` (the
+    /// device's clock, seconds since 1970). `true` when one was dropped.
+    /// Run before every state change and at every unlock, so the bound holds
+    /// in a chat where nothing else happens.
+    pub fn expire_damaged(&mut self, now: u64) -> bool {
+        let before = self.damaged.len();
+        self.damaged.retain(|kept| !kept.wait.over(now));
+        self.damaged.len() != before
+    }
+
+    /// Whether [`ChatState::expire_damaged`] would drop a key at `now`.
+    pub fn has_expired_damaged(&self, now: u64) -> bool {
+        self.damaged.iter().any(|kept| kept.wait.over(now))
     }
 
     /// Drops the kept result of `receipt` (the app saved it, or gave it up).
     /// `damaged`: the run of this received file proved its container
     /// damaged — then the file key is not dropped but waits in
-    /// [`ChatState::damaged`] for an intact copy of the same container.
-    pub fn acknowledge(&mut self, receipt: &str, damaged: bool) {
+    /// [`ChatState::damaged`] for an intact copy of the same container, for
+    /// what is left of its wait: a key that waited before (`waited` on the
+    /// item) goes on from there, a first proof of damage starts at `now`.
+    pub fn acknowledge(&mut self, receipt: &str, damaged: bool, now: u64) {
         let Some(position) = self.pending.iter().position(|item| item.receipt == receipt) else {
             return;
         };
@@ -334,7 +408,11 @@ impl ChatState {
         let (Some(header), Some(name)) = (item.header, item.name.clone()) else {
             return;
         };
+        let wait = item.waited.unwrap_or_else(|| DamagedWait::starting(now));
         self.damaged.retain(|kept| kept.header != header);
+        if wait.over(now) {
+            return;
+        }
         while self.damaged.len() >= MAX_DAMAGED_FILES {
             self.damaged.remove(0);
         }
@@ -342,7 +420,7 @@ impl ChatState {
             header,
             seal: item.seal.clone(),
             name,
-            age: 0,
+            wait,
         });
     }
 
