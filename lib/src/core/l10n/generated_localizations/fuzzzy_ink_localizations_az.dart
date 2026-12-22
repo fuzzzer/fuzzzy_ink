@@ -2583,11 +2583,6 @@ class FuzzzyInkLocalizationsAz extends FuzzzyInkLocalizations {
       'Hər şeyi silmək alınmadı. Yenidən başlamaq üçün cihaz ayarlarında Fuzzzy Ink-in yaddaşını təmizləyin və ya tətbiqi silib yenidən quraşdırın.';
 
   @override
-  String safetyRecheckNeeded(String name) {
-    return 'Bu söhbətin qoruması $name telefonunda yenidən quruldu, ona görə əvvəlki yoxlama artıq sayılmır. İmkan olanda nömrələri yenidən müqayisə edin.';
-  }
-
-  @override
   String get lockTextTooLong =>
       'Bu mətn bir mesaj kimi kilidləmək üçün çox uzundur. Qısaldın və ya fayl kimi saxlayıb faylı kilidləyin.';
 

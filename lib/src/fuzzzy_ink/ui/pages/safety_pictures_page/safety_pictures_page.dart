@@ -81,9 +81,7 @@ class ProvidedSafetyPicturesPage extends StatelessWidget {
       );
       return;
     }
-    await listCubit.refreshVerification(
-      unmarkedByPerson: chatGeneralData.chatId,
-    );
+    await listCubit.refreshVerification();
     if (!context.mounted) return;
     showInkToast(
       context,

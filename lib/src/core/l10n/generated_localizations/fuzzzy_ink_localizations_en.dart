@@ -2575,11 +2575,6 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
       'Couldn\'t erase everything. To start over, clear Fuzzzy Ink\'s storage in the device settings, or delete the app and install it again.';
 
   @override
-  String safetyRecheckNeeded(String name) {
-    return 'The protection of this chat was set up again on $name\'s phone, so your earlier check no longer counts. Compare your numbers again when you can.';
-  }
-
-  @override
   String get lockTextTooLong =>
       'This text is too long to lock as a message. Shorten it, or save it as a file and lock the file.';
 

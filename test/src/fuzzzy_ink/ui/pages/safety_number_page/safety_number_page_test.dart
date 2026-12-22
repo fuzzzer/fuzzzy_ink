@@ -44,9 +44,7 @@ void main() {
     );
     final list = chatListOf([alice]);
     when(
-      () => list.refreshVerification(
-        unmarkedByPerson: any(named: 'unmarkedByPerson'),
-      ),
+      list.refreshVerification,
     ).thenAnswer((_) async {});
     when(() => list.deleteChat(chatId: any(named: 'chatId')))
         .thenAnswer((_) async {});
@@ -91,9 +89,7 @@ void main() {
 
     verify(() => cubit.setVerified(verified: true)).called(1);
     verify(
-      () => list.refreshVerification(
-        unmarkedByPerson: any(named: 'unmarkedByPerson'),
-      ),
+      list.refreshVerification,
     ).called(1);
     expect(find.text('to /person/checked Alice'), findsOneWidget);
   });
@@ -110,9 +106,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     verifyNever(
-      () => list.refreshVerification(
-        unmarkedByPerson: any(named: 'unmarkedByPerson'),
-      ),
+      list.refreshVerification,
     );
     expect(find.text("Couldn't save that. Try again."), findsOneWidget);
     await tester.pumpAndSettle(const Duration(seconds: 3));
@@ -150,7 +144,7 @@ void main() {
     // The list is told it was the person, so the missing check is not
     // reported as withdrawn by the core (security analysis round 2).
     verify(
-      () => list.refreshVerification(unmarkedByPerson: alice.chatId),
+      list.refreshVerification,
     ).called(1);
     expect(find.text('Alice is now Not checked.'), findsOneWidget);
     await tester.pumpAndSettle(const Duration(seconds: 3));
@@ -250,9 +244,7 @@ void main() {
       await tester.pumpAndSettle();
       verify(() => cubit.setVerified(verified: true)).called(1);
       verify(
-        () => list.refreshVerification(
-          unmarkedByPerson: any(named: 'unmarkedByPerson'),
-        ),
+        list.refreshVerification,
       ).called(1);
     });
 
@@ -318,9 +310,7 @@ void main() {
 
       verify(() => cubit.setVerified(verified: false)).called(1);
       verify(
-        () => list.refreshVerification(
-          unmarkedByPerson: any(named: 'unmarkedByPerson'),
-        ),
+        list.refreshVerification,
       ).called(1);
       expect(find.byKey(const Key('notice.mismatch')), findsOneWidget);
     });

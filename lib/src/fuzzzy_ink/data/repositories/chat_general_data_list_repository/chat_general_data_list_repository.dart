@@ -98,33 +98,6 @@ class ChatGeneralDataListRepository {
   Future<void> rememberQuantumCheckOffered(String chatId) =>
       quantumCheckOfferDataSource.markOffered(chatId);
 
-  /// Follows [chatId]'s quantum check as the core reports it ([checked]),
-  /// and answers whether a check that was in place has gone without the
-  /// person taking it back: the core withdraws it when the partner's side
-  /// of the protection is set up again, and the app must not stay silent
-  /// about that (security analysis round 2, 2026-12-22).
-  Future<bool> followQuantumCheck(
-    String chatId, {
-    required bool checked,
-  }) async {
-    if (checked) {
-      if (!quantumCheckOfferDataSource.wasChecked(chatId) ||
-          quantumCheckOfferDataSource.needsRecheck(chatId)) {
-        await quantumCheckOfferDataSource.markChecked(chatId);
-      }
-      return false;
-    }
-    if (quantumCheckOfferDataSource.wasChecked(chatId)) {
-      await quantumCheckOfferDataSource.markRecheckNeeded(chatId);
-    }
-    return quantumCheckOfferDataSource.needsRecheck(chatId);
-  }
-
-  /// The person marked [chatId] as not checked themselves: a missing check
-  /// is then nothing to warn about.
-  Future<void> forgetQuantumCheck(String chatId) =>
-      quantumCheckOfferDataSource.forgetChecked(chatId);
-
   /// Whether a reply that completed [chatId]'s pairing was remembered at
   /// all. Not for a pairing repaired from an older build's half-finished
   /// handshake, nor for one made before replies were remembered.

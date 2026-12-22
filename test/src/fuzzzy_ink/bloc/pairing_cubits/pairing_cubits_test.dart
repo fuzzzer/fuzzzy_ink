@@ -882,12 +882,9 @@ void main() {
           .thenAnswer((_) => const Stream.empty());
       when(() => mockChatRepo.appDataErased)
           .thenAnswer((_) => const Stream.empty());
-      when(
-        () => mockChatRepo.followQuantumCheck(
-          any(),
-          checked: any(named: 'checked'),
-        ),
-      ).thenAnswer((_) async => false);
+      when(() => mockService.safetyPictures(any())).thenAnswer(
+        (_) async => const CryptoCoreFailure(CryptoCoreFailureType.internal),
+      );
       when(() => mockChatRepo.getAllChats()).thenAnswer((_) async => chats);
       when(() => mockService.isVerified(any()))
           .thenAnswer((_) async => const CryptoCoreSuccess(false));
@@ -996,9 +993,7 @@ void main() {
           .thenAnswer((_) async => const CryptoCoreSuccess(false));
       when(() => mockService.pqStatus(verifiedId))
           .thenAnswer((_) async => const CryptoCoreSuccess(_notReady));
-      when(() => mockChatRepo.forgetQuantumCheck(verifiedId))
-          .thenAnswer((_) async {});
-      await cubit.refreshVerification(unmarkedByPerson: verifiedId);
+      await cubit.refreshVerification();
       expect(cubit.state.verifiedChatIds, isEmpty);
 
       // The held fetch completes with its old answer.
@@ -1009,7 +1004,6 @@ void main() {
       expect(cubit.state.verifiedChatIds, isEmpty);
       expect(cubit.state.status, StateStatus.success);
       expect(cubit.state.chatList, hasLength(chats.length));
-      verify(() => mockChatRepo.forgetQuantumCheck(verifiedId)).called(1);
     });
   });
 
@@ -1041,12 +1035,9 @@ void main() {
           .thenAnswer((_) => const Stream.empty());
       when(() => mockChatRepo.appDataErased)
           .thenAnswer((_) => const Stream.empty());
-      when(
-        () => mockChatRepo.followQuantumCheck(
-          any(),
-          checked: any(named: 'checked'),
-        ),
-      ).thenAnswer((_) async => false);
+      when(() => mockService.safetyPictures(any())).thenAnswer(
+        (_) async => const CryptoCoreFailure(CryptoCoreFailureType.internal),
+      );
       when(() => mockChatRepo.getAllChats()).thenAnswer((_) async => chats);
       when(() => mockService.isVerified(any()))
           .thenAnswer((_) async => const CryptoCoreSuccess(true));
@@ -1171,12 +1162,9 @@ void main() {
           .thenAnswer((_) => const Stream.empty());
       when(() => mockChatRepo.appDataErased)
           .thenAnswer((_) => const Stream.empty());
-      when(
-        () => mockChatRepo.followQuantumCheck(
-          any(),
-          checked: any(named: 'checked'),
-        ),
-      ).thenAnswer((_) async => false);
+      when(() => mockService.safetyPictures(any())).thenAnswer(
+        (_) async => const CryptoCoreFailure(CryptoCoreFailureType.internal),
+      );
       return ChatGeneralDataListCubit(
         cryptoCoreService: mockService,
         chatRepository: mockChatRepo,

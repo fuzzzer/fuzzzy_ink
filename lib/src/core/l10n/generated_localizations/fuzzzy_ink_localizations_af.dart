@@ -2606,11 +2606,6 @@ class FuzzzyInkLocalizationsAf extends FuzzzyInkLocalizations {
       'Kon nie alles uitvee nie. Om oor te begin, maak Fuzzzy Ink se berging in die toestel se instellings skoon, of skrap die app en installeer dit weer.';
 
   @override
-  String safetyRecheckNeeded(String name) {
-    return 'Hierdie klets se beskerming is weer op $name se foon opgestel, dus tel jou vorige kontrole nie meer nie. Vergelyk julle nommers weer wanneer jy kan.';
-  }
-
-  @override
   String get lockTextTooLong =>
       'Hierdie teks is te lank om as \'n boodskap te sluit. Maak dit korter, of stoor dit as \'n lêer en sluit die lêer.';
 

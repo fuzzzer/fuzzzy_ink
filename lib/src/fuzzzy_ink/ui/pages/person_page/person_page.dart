@@ -312,12 +312,12 @@ class _ProvidedPersonPageState extends State<ProvidedPersonPage> {
 
         final trust = HomePage.trustOf(chat, listState.verifiedChatIds);
         final protection = listState.protectionOf[chat.chatId];
-        // A check the core took back is said in its own words; the calm
-        // one-time offer is for a chat that only gained protection.
-        final recheck = listState.quantumRecheckIds.contains(chat.chatId) &&
-            !(protection?.checked ?? false);
+        // The pictures did not match the invite: said here in the same
+        // words as on the pictures screen, never calmly. The one-time
+        // offer is for a chat that only gained protection.
+        final mismatch = listState.picturesMismatchIds.contains(chat.chatId);
         _latchQuantumOffer(
-          !recheck && listState.quantumCheckOfferIds.contains(chat.chatId),
+          !mismatch && listState.quantumCheckOfferIds.contains(chat.chatId),
         );
         final initial = chat.chatName.trim().isEmpty
             ? '?'
@@ -357,7 +357,7 @@ class _ProvidedPersonPageState extends State<ProvidedPersonPage> {
                           chat,
                           trust,
                           protection,
-                          recheck: recheck,
+                          mismatch: mismatch,
                         ),
                 ),
               ],
@@ -403,7 +403,7 @@ class _ProvidedPersonPageState extends State<ProvidedPersonPage> {
     ChatGeneralData chat,
     PersonTrust trust,
     PqStatus? protection, {
-    required bool recheck,
+    required bool mismatch,
   }) {
     final localizations = context.fuzzzyInkLocalizations;
     final space = context.fuzzzySpace;
@@ -462,13 +462,14 @@ class _ProvidedPersonPageState extends State<ProvidedPersonPage> {
                       name: chat.chatName,
                     ),
                   ],
-                  if (recheck) ...[
+                  if (mismatch) ...[
                     SizedBox(height: space.s + space.xs / 2),
                     InkNotice(
-                      kind: InkNoticeKind.warning,
-                      text: localizations.safetyRecheckNeeded(chat.chatName),
-                      onTap: () => _compareNewNumber(chat),
-                      qaId: 'person.recheck',
+                      kind: InkNoticeKind.danger,
+                      lead: localizations.mismatchLead(chat.chatName),
+                      text: localizations.mismatchRest,
+                      onTap: () => _checkNumbers(chat),
+                      qaId: 'person.mismatch',
                     ),
                   ] else if (_quantumOfferShown &&
                       !_quantumOfferDismissed &&

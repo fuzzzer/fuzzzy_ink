@@ -55,9 +55,7 @@ class ProvidedSafetyNumberPage extends StatelessWidget {
       }
       return false;
     }
-    await listCubit.refreshVerification(
-      unmarkedByPerson: verified ? null : chatGeneralData.chatId,
-    );
+    await listCubit.refreshVerification();
     return true;
   }
 

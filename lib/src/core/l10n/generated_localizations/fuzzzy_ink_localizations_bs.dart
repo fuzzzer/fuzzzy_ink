@@ -2599,11 +2599,6 @@ class FuzzzyInkLocalizationsBs extends FuzzzyInkLocalizations {
       'Nije uspjelo brisanje svega. Da počnete ispočetka, obrišite pohranu aplikacije Fuzzzy Ink u postavkama uređaja ili izbrišite aplikaciju pa je ponovo instalirajte.';
 
   @override
-  String safetyRecheckNeeded(String name) {
-    return 'Zaštita ovog razgovora ponovo je postavljena na telefonu osobe $name, pa vaša ranija provjera više ne vrijedi. Uporedite brojeve ponovo kad budete mogli.';
-  }
-
-  @override
   String get lockTextTooLong =>
       'Ovaj tekst je predug da bi se zaključao kao poruka. Skratite ga ili ga sačuvajte kao datoteku i zaključajte datoteku.';
 

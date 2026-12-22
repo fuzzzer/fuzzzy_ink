@@ -731,7 +731,6 @@
   "openErrorKeptTitle": "Još nije otvoreno",
   "fileKeptInHistory": "Čuva se na sigurnom. Otvori je iz povijesti s tom osobom.",
   "eraseFailed": "Brisanje svega nije uspjelo. Da počneš ispočetka, obriši pohranu aplikacije Fuzzzy Ink u postavkama uređaja ili izbriši aplikaciju pa je ponovno instaliraj.",
-  "safetyRecheckNeeded": "Zaštita ovog razgovora ponovno je postavljena na telefonu osobe {name}, pa tvoja ranija provjera više ne vrijedi. Usporedi brojeve ponovno kad budeš mogao.",
   "lockTextTooLong": "Ovaj je tekst predug da bi se zaključao kao poruka. Skrati ga ili ga spremi kao datoteku i zaključaj datoteku.",
   "openErrorTooLongLine": "Ovaj je tekst duži nego što zaključana poruka može biti. Ako si kopirao više od poruke, kopiraj samo poruku. Ako je to doista jedna duga poruka, zamoli pošiljatelja da je pošalje kao datoteku.",
   "historyTooLargeToKeep": "Ova je poruka bila prevelika da bi se spremila u povijest."

@@ -30,9 +30,7 @@ void main() {
       initialState: const ChatGeneralDataListState(status: StateStatus.success),
     );
     when(
-      () => list.refreshVerification(
-        unmarkedByPerson: any(named: 'unmarkedByPerson'),
-      ),
+      () => list.refreshVerification(),
     ).thenAnswer((_) async {});
   });
 

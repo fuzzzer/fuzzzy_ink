@@ -2613,11 +2613,6 @@ class FuzzzyInkLocalizationsZu extends FuzzzyInkLocalizations {
       'Akukwazanga ukusula konke. Ukuze uqale kabusha, sula isitoreji se-Fuzzzy Ink kuzilungiselelo zedivayisi, noma ususe uhlelo bese ulufaka futhi.';
 
   @override
-  String safetyRecheckNeeded(String name) {
-    return 'Ukuvikelwa kwale ngxoxo kusethwe kabusha efonini ka-$name, ngakho ukuhlola kwakho kwangaphambili akusabalwa. Qhathanisani izinombolo futhi lapho ukwazi.';
-  }
-
-  @override
   String get lockTextTooLong =>
       'Lo mbhalo mude kakhulu ukuthi ukhiywe njengomlayezo. Wenze ube mfushane, noma uwulondoloze njengefayela bese ukhiya ifayela.';
 

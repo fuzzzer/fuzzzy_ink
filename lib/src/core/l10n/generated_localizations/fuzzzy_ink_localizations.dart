@@ -4502,12 +4502,6 @@ abstract class FuzzzyInkLocalizations {
   /// **'Couldn\'t erase everything. To start over, clear Fuzzzy Ink\'s storage in the device settings, or delete the app and install it again.'**
   String get eraseFailed;
 
-  /// Person page, calm warning (security analysis round 2, 2026-12-22): the core withdrew this chat's check because the partner's side of the protection was set up again. Tapping opens the numbers. {name} is the person.
-  ///
-  /// In en, this message translates to:
-  /// **'The protection of this chat was set up again on {name}\'s phone, so your earlier check no longer counts. Compare your numbers again when you can.'**
-  String safetyRecheckNeeded(String name);
-
   /// Lock screen, under the text field: the text is over the limit of one locked message (1 MiB of UTF-8).
   ///
   /// In en, this message translates to:

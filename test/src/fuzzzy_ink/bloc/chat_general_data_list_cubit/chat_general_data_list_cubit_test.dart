@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fuzzzy_ink/lib.dart';
@@ -130,20 +131,24 @@ void main() {
     expect(cubit.state.chatList, isEmpty);
   });
 
-  // Security analysis round 2 (2026-12-22): the core takes a quantum check
-  // back when the partner's side of the protection is set up again. The
-  // app said nothing; "Checked" and "Quantum-protected" stayed with no
-  // note, and the one-time offer was never shown again.
-  group('a check the core withdrew', () {
+  // Security analysis round 3 (2026-12-22): the "withdrawn check" note of
+  // round 2 could only be reached by a pictures mismatch (and by the
+  // person's own unmark when its bookkeeping write was lost), and then it
+  // gave a wrong, calming reason. The note and its bookkeeping are gone;
+  // the mismatch is said as what it is. The states below are ones the core
+  // produces.
+  group('a check the core took back', () {
     const ninoId = '11111111-1111-4111-8111-111111111111';
     late bool verified;
     late PqStatus status;
+    late SafetyPicturesStatus pictures;
 
-    PqStatus protected({required bool checked}) => PqStatus(
+    PqStatus protected({required bool checked, bool fromStart = true}) =>
+        PqStatus(
           state: PqChatState.protected,
-          fromStart: false,
+          fromStart: fromStart,
           refusesClassical: true,
-          epoch: 2,
+          epoch: 1,
           checked: checked,
         );
 
@@ -153,79 +158,107 @@ void main() {
           ..chatId = ninoId
           ..chatName = 'Nino'
           ..setupStatus = ChatSetupStatus.connected
-          ..didAcceptInvitation = false,
+          ..didAcceptInvitation = true,
       ];
       verified = true;
       status = protected(checked: true);
+      pictures = SafetyPicturesStatus.ready;
       when(() => cryptoCoreService.isVerified(ninoId))
           .thenAnswer((_) async => CryptoCoreSuccess(verified));
       when(() => cryptoCoreService.pqStatus(ninoId))
           .thenAnswer((_) async => CryptoCoreSuccess(status));
-    });
-
-    test(
-        'is said until the numbers are compared again, and the compare is '
-        'offered again', () async {
-      await cubit.fetchChats();
-      expect(cubit.state.quantumRecheckIds, isEmpty);
-      // The offer was shown once, long ago.
-      await cubit.quantumCheckOffered(ninoId);
-
-      // The partner's key changed: the core withdraws the quantum check,
-      // the identity check stays. A message arrives, the chips are read.
-      status = protected(checked: false);
-      newMessages.add(
-        NewMessageAdded(
-          message: MessageData(
-            id: 1,
-            chatId: ninoId,
-            type: MessageType.text,
-            encryptedMessage: 'Fuzz/x',
-            decryptedMessage: 'hi',
-            sentAt: DateTime(2026, 12, 22),
-            isSent: false,
+      when(() => cryptoCoreService.safetyPictures(ninoId)).thenAnswer(
+        (_) async => CryptoCoreSuccess(
+          SafetyPictures(
+            version: 4,
+            status: pictures,
+            indices: Uint8List(0),
           ),
         ),
       );
-      await pumpEventQueue();
-
-      expect(cubit.state.quantumRecheckIds, {ninoId});
-      expect(cubit.state.quantumCheckOfferIds, {ninoId});
-      expect(cubit.state.verifiedChatIds, {ninoId});
-      expect(cubit.state.protectionOf[ninoId]?.checked, isFalse);
-
-      // It stays said across reads (and restarts: it is kept on disk).
-      await cubit.refreshVerification();
-      expect(cubit.state.quantumRecheckIds, {ninoId});
-
-      // Compared again: the note goes.
-      status = protected(checked: true);
-      await cubit.refreshVerification();
-      expect(cubit.state.quantumRecheckIds, isEmpty);
     });
 
-    test('the person taking the check back themselves is not reported',
-        () async {
-      await cubit.fetchChats();
+    void messageArrives() => newMessages.add(
+          NewMessageAdded(
+            message: MessageData(
+              id: 1,
+              chatId: ninoId,
+              type: MessageType.text,
+              encryptedMessage: 'Fuzz/x',
+              decryptedMessage: 'hi',
+              sentAt: DateTime(2026, 12, 22),
+              isSent: false,
+            ),
+          ),
+        );
 
+    test(
+        'a pictures mismatch (the core clears both checks) is reported as a '
+        'mismatch, for as long as the core says so', () async {
+      await cubit.fetchChats();
+      expect(cubit.state.verifiedChatIds, {ninoId});
+      expect(cubit.state.picturesMismatchIds, isEmpty);
+
+      // The inviter's reveal arrives with a message and does not match.
       verified = false;
       status = protected(checked: false);
-      await cubit.refreshVerification(unmarkedByPerson: ninoId);
+      pictures = SafetyPicturesStatus.commitMismatch;
+      messageArrives();
+      await pumpEventQueue();
 
-      expect(cubit.state.quantumRecheckIds, isEmpty);
+      expect(cubit.state.picturesMismatchIds, {ninoId});
       expect(cubit.state.verifiedChatIds, isEmpty);
+      expect(cubit.state.protectionOf[ninoId]?.checked, isFalse);
+      // A chat created protected gets no "compare the new number" offer.
+      expect(cubit.state.quantumCheckOfferIds, isEmpty);
+
       await cubit.refreshVerification();
-      expect(cubit.state.quantumRecheckIds, isEmpty);
+      expect(cubit.state.picturesMismatchIds, {ninoId});
     });
 
-    test('a chat never checked on the new number has nothing withdrawn',
+    test(
+        'the person taking the check back themselves is reported as '
+        'nothing, also when the app is closed right after the core write',
         () async {
+      await cubit.fetchChats();
+
+      // Only the core write happened (the page was left, or the app was
+      // killed): nothing else is kept that could turn into a note later.
+      verified = false;
       status = protected(checked: false);
+      await cubit.refreshVerification();
+
+      expect(cubit.state.picturesMismatchIds, isEmpty);
+      expect(cubit.state.verifiedChatIds, isEmpty);
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        prefs.getKeys().where((key) => key.startsWith('quantum_check_')),
+        isEmpty,
+      );
+    });
+
+    test('an upgraded chat nobody compared yet still gets its one offer',
+        () async {
+      status = protected(checked: false, fromStart: false);
       await cubit.fetchChats();
       await cubit.refreshVerification();
 
-      expect(cubit.state.quantumRecheckIds, isEmpty);
+      expect(cubit.state.picturesMismatchIds, isEmpty);
       expect(cubit.state.quantumCheckOfferIds, {ninoId});
+    });
+
+    test('a checked chat is not asked for its pictures at all', () async {
+      await cubit.fetchChats();
+      verifyNever(() => cryptoCoreService.safetyPictures(any()));
+    });
+
+    test('pictures that cannot be read are no mismatch', () async {
+      verified = false;
+      when(() => cryptoCoreService.safetyPictures(ninoId)).thenAnswer(
+        (_) async => const CryptoCoreFailure(CryptoCoreFailureType.internal),
+      );
+      await cubit.fetchChats();
+      expect(cubit.state.picturesMismatchIds, isEmpty);
     });
   });
 }

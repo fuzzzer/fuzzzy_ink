@@ -2604,11 +2604,6 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
       'Nuk u fshi gjithçka. Për të filluar nga e para, pastro hapësirën e Fuzzzy Ink te cilësimet e pajisjes, ose fshije aplikacionin dhe instaloje sërish.';
 
   @override
-  String safetyRecheckNeeded(String name) {
-    return 'Mbrojtja e kësaj bisede u vendos sërish në telefonin e $name, ndaj kontrolli yt i mëparshëm nuk vlen më. Krahasoji numrat sërish kur të mundesh.';
-  }
-
-  @override
   String get lockTextTooLong =>
       'Ky tekst është shumë i gjatë për t\'u kyçur si mesazh. Shkurtoje, ose ruaje si skedar dhe kyçe skedarin.';
 

@@ -3034,15 +3034,6 @@
   "@eraseFailed": {
     "description": "Toast when 'Erase everything' could not finish (security analysis round 2, 2026-12-22): names the way out that always works."
   },
-  "safetyRecheckNeeded": "The protection of this chat was set up again on {name}'s phone, so your earlier check no longer counts. Compare your numbers again when you can.",
-  "@safetyRecheckNeeded": {
-    "description": "Person page, calm warning (security analysis round 2, 2026-12-22): the core withdrew this chat's check because the partner's side of the protection was set up again. Tapping opens the numbers. {name} is the person.",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "lockTextTooLong": "This text is too long to lock as a message. Shorten it, or save it as a file and lock the file.",
   "@lockTextTooLong": {
     "description": "Lock screen, under the text field: the text is over the limit of one locked message (1 MiB of UTF-8)."
