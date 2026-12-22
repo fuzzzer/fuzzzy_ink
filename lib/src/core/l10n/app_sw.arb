@@ -732,6 +732,6 @@
   "fileKeptInHistory": "Imehifadhiwa salama. Ifungue kutoka kwenye historia na mtu huyo.",
   "eraseFailed": "Haikuwezekana kufuta kila kitu. Ili kuanza upya, futa hifadhi ya Fuzzzy Ink kwenye mipangilio ya kifaa, au ondoa programu kisha uisakinishe tena.",
   "lockTextTooLong": "Maandishi haya ni marefu mno kufungwa kama ujumbe. Yafupishe, au yahifadhi kama faili kisha ufunge faili.",
-  "openErrorTooLongLine": "Maandishi haya ni marefu kuliko ujumbe uliofungwa unavyoweza kuwa. Ikiwa umenakili zaidi ya ujumbe, nakili ujumbe pekee. Ikiwa kweli ni ujumbe mmoja mrefu, mwombe aliyeutuma autume kama faili.",
+  "openErrorTooLongLine": "Maandishi haya ni marefu kuliko ujumbe uliofungwa unavyoweza kuwa. Ikiwa umenakili zaidi ya ujumbe, nakili ujumbe pekee. Ikiwa kweli ni ujumbe mmoja mrefu, mwombe aliyeutuma ahifadhi maandishi kama faili kisha afunge faili hiyo.",
   "historyTooLargeToKeep": "Ujumbe huu ulikuwa mkubwa mno kuhifadhiwa kwenye historia."
 }

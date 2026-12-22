@@ -2604,7 +2604,7 @@ class FuzzzyInkLocalizationsBs extends FuzzzyInkLocalizations {
 
   @override
   String get openErrorTooLongLine =>
-      'Ovaj tekst je duži nego što zaključana poruka može biti. Ako ste kopirali više od poruke, kopirajte samo poruku. Ako je to zaista jedna duga poruka, zamolite pošiljaoca da je pošalje kao datoteku.';
+      'Ovaj tekst je duži nego što zaključana poruka može biti. Ako ste kopirali više od poruke, kopirajte samo poruku. Ako je to zaista jedna duga poruka, zamolite pošiljaoca da tekst sačuva kao datoteku i zaključa tu datoteku.';
 
   @override
   String get historyTooLargeToKeep =>

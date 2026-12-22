@@ -732,6 +732,6 @@
   "fileKeptInHistory": "Təhlükəsiz saxlanılır. Onu həmin şəxslə tarixçədən açın.",
   "eraseFailed": "Hər şeyi silmək alınmadı. Yenidən başlamaq üçün cihaz ayarlarında Fuzzzy Ink-in yaddaşını təmizləyin və ya tətbiqi silib yenidən quraşdırın.",
   "lockTextTooLong": "Bu mətn bir mesaj kimi kilidləmək üçün çox uzundur. Qısaldın və ya fayl kimi saxlayıb faylı kilidləyin.",
-  "openErrorTooLongLine": "Bu mətn kilidli mesajın ola biləcəyindən uzundur. Mesajdan artıq nəsə kopyalamısınızsa, yalnız mesajı kopyalayın. Bu, həqiqətən bir uzun mesajdırsa, göndərəndən onu fayl kimi göndərməsini xahiş edin.",
+  "openErrorTooLongLine": "Bu mətn kilidli mesajın ola biləcəyindən uzundur. Mesajdan artıq nəsə kopyalamısınızsa, yalnız mesajı kopyalayın. Bu, həqiqətən bir uzun mesajdırsa, göndərəndən mətni fayl kimi saxlayıb həmin faylı kilidləməsini xahiş edin.",
   "historyTooLargeToKeep": "Bu mesaj tarixçədə saxlamaq üçün çox böyük idi."
 }

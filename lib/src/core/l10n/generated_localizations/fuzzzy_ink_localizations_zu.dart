@@ -2618,7 +2618,7 @@ class FuzzzyInkLocalizationsZu extends FuzzzyInkLocalizations {
 
   @override
   String get openErrorTooLongLine =>
-      'Lo mbhalo mude kunalokho umlayezo okhiyiwe ongaba yikho. Uma ukopishe okungaphezu komlayezo, kopisha umlayezo kuphela. Uma ngempela kungumlayezo owodwa omude, cela umthumeli awuthumele njengefayela.';
+      'Lo mbhalo mude kunalokho umlayezo okhiyiwe ongaba yikho. Uma ukopishe okungaphezu komlayezo, kopisha umlayezo kuphela. Uma ngempela kungumlayezo owodwa omude, cela umthumeli alondoloze umbhalo njengefayela bese ekhiya lelo fayela.';
 
   @override
   String get historyTooLargeToKeep =>

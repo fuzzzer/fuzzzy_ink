@@ -732,6 +732,6 @@
   "fileKeptInHistory": "Kugcinwe kuphephile. Kuvule emlandweni walowo muntu.",
   "eraseFailed": "Akukwazanga ukusula konke. Ukuze uqale kabusha, sula isitoreji se-Fuzzzy Ink kuzilungiselelo zedivayisi, noma ususe uhlelo bese ulufaka futhi.",
   "lockTextTooLong": "Lo mbhalo mude kakhulu ukuthi ukhiywe njengomlayezo. Wenze ube mfushane, noma uwulondoloze njengefayela bese ukhiya ifayela.",
-  "openErrorTooLongLine": "Lo mbhalo mude kunalokho umlayezo okhiyiwe ongaba yikho. Uma ukopishe okungaphezu komlayezo, kopisha umlayezo kuphela. Uma ngempela kungumlayezo owodwa omude, cela umthumeli awuthumele njengefayela.",
+  "openErrorTooLongLine": "Lo mbhalo mude kunalokho umlayezo okhiyiwe ongaba yikho. Uma ukopishe okungaphezu komlayezo, kopisha umlayezo kuphela. Uma ngempela kungumlayezo owodwa omude, cela umthumeli alondoloze umbhalo njengefayela bese ekhiya lelo fayela.",
   "historyTooLargeToKeep": "Lo mlayezo wawumkhulu kakhulu ukuthi ungagcinwa emlandweni."
 }

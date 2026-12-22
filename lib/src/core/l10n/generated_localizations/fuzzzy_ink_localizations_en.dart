@@ -2580,7 +2580,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
 
   @override
   String get openErrorTooLongLine =>
-      'This text is longer than a locked message can be. If you copied more than the message, copy only the message. If it really is one long message, ask the sender to send it as a file.';
+      'This text is longer than a locked message can be. If you copied more than the message, copy only the message. If it really is one long message, ask the sender to save the text as a file and lock that file.';
 
   @override
   String get historyTooLargeToKeep =>

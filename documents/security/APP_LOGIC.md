@@ -900,7 +900,7 @@ _openMessage(chat, blob)                                                        
           everything else (wrongChat, corrupt, unsupportedFormat, invalidSignature) -> damaged
   tooLong is also the answer, before the core is asked, to pasted text over 1 485 482 characters, and to a
   chosen or arrived text file the core calls NotFuzzzy that starts with "Fuzz/" and is larger than that. Its
-  words name both causes (too much copied, or a genuinely long text: ask the sender to send it as a file)
+  words name both causes (too much copied, or a genuinely long text: ask the sender to save the text as a file and lock that file, which is not the share button "Send as a file")
   3 addMessage(row{encryptedMessage = the core's row text, decrypted = text, sentAt = now, isSent = false},
                seal = the core's seal) (8.4), THEN CCS.acknowledge(chatId, receipt)
   4 emit openedText (non-selectable, SensitiveScreen), with the row id or none. Isar throws -> nothing

@@ -732,6 +732,6 @@
   "fileKeptInHistory": "Čuva se na sigurnom. Otvorite ga iz historije te osobe.",
   "eraseFailed": "Nije uspjelo brisanje svega. Da počnete ispočetka, obrišite pohranu aplikacije Fuzzzy Ink u postavkama uređaja ili izbrišite aplikaciju pa je ponovo instalirajte.",
   "lockTextTooLong": "Ovaj tekst je predug da bi se zaključao kao poruka. Skratite ga ili ga sačuvajte kao datoteku i zaključajte datoteku.",
-  "openErrorTooLongLine": "Ovaj tekst je duži nego što zaključana poruka može biti. Ako ste kopirali više od poruke, kopirajte samo poruku. Ako je to zaista jedna duga poruka, zamolite pošiljaoca da je pošalje kao datoteku.",
+  "openErrorTooLongLine": "Ovaj tekst je duži nego što zaključana poruka može biti. Ako ste kopirali više od poruke, kopirajte samo poruku. Ako je to zaista jedna duga poruka, zamolite pošiljaoca da tekst sačuva kao datoteku i zaključa tu datoteku.",
   "historyTooLargeToKeep": "Ova poruka je bila prevelika da bi se sačuvala u historiji."
 }

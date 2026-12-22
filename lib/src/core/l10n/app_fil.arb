@@ -732,6 +732,6 @@
   "fileKeptInHistory": "Ligtas itong nakatago. Buksan ito mula sa kasaysayan ninyo ng taong iyon.",
   "eraseFailed": "Hindi nabura ang lahat. Para magsimula ulit, i-clear ang storage ng Fuzzzy Ink sa settings ng device, o i-delete ang app at i-install ulit.",
   "lockTextTooLong": "Masyadong mahaba ang text na ito para i-lock bilang mensahe. Paikliin ito, o i-save bilang file at i-lock ang file.",
-  "openErrorTooLongLine": "Mas mahaba ang text na ito kaysa sa kayang haba ng naka-lock na mensahe. Kung higit pa sa mensahe ang nakopya mo, ang mensahe lang ang kopyahin. Kung talagang isang mahabang mensahe ito, hilingin sa nagpadala na ipadala ito bilang file.",
+  "openErrorTooLongLine": "Mas mahaba ang text na ito kaysa sa kayang haba ng naka-lock na mensahe. Kung higit pa sa mensahe ang nakopya mo, ang mensahe lang ang kopyahin. Kung talagang isang mahabang mensahe ito, hilingin sa nagpadala na i-save ang text bilang file at i-lock ang file na iyon.",
   "historyTooLargeToKeep": "Masyadong malaki ang mensaheng ito para itago sa kasaysayan."
 }
