@@ -10,8 +10,13 @@ Every push already runs the full matrix (`rust`, `flutter-test`, `android`, `lin
 runs the settings check `release-secrets-moved`, the three signing jobs (`android-sign`, `macos-sign`,
 `windows-sign`) and `attest`.
 
-Before the first release from this workflow the owner makes the GitHub settings of §2.1 once. Until they are
-complete the tag run stops in `release-secrets-moved` and nothing is signed.
+Before the first release from this workflow the owner makes the GitHub settings of §2.1 once. Until the
+environment and the move of the secrets (steps 1 to 5) are complete the tag run stops in
+`release-secrets-moved` and nothing is signed. The tag rule and the branch rule (steps 6 and 7) are **not**
+checked by the workflow, so a green settings check does not mean they exist: look at them by eye before the
+first tag (Settings → Rules → Rulesets lists both as *Active*, the tag ruleset targets `v*` with only the
+owner on its bypass list, and `CODEOWNERS` is on `main` and `dev`). Without the tag rule anyone with write
+access can create a `v*` tag on any commit; signing still waits for the reviewer's click.
 
 1. The commit to release is on a branch with a green run. Bump `version:` in `pubspec.yaml` (release
    candidates keep the previous version; only the final tag bumps it) and commit.
@@ -27,7 +32,7 @@ complete the tag run stops in `release-secrets-moved` and nothing is signed.
    the long pole, ≈ 11 min of machine time). The build and check jobs run on their own. Then the run **waits
    for the owner**: each of the three signing jobs shows "Waiting for review", and the owner opens the run on
    GitHub and clicks *Review deployments* → tick `release` → *Approve and deploy* (one click can approve all
-   three). `gh run watch` just sits there until then; it is not stuck. A job nobody approves is cancelled by
+   three). `gh run watch` just sits there until then; it is not stuck. A job nobody approves is failed by
    GitHub after 30 days. Approve only a run whose tag and commit are the ones you meant to release.
    Every job must be green — `attest` needs all of them, so a red or unapproved job means no attestation
    and no release.
@@ -238,15 +243,21 @@ run, the approval click must be given from another device, and that machine's cr
 by a separate account with write access only. Whether that holds today was not checked (it would mean
 reading credentials).
 
-Check twice after setting up, both with throwaway branches that are deleted afterwards:
+Check twice after setting up, both with throwaway branches that are deleted afterwards. Name each branch
+`agent/...` (for example `agent/check-release-settings`): the workflow runs only for `main`, `dev`,
+`agent/**`, tags and pull requests, so a branch with any other name starts no run at all.
 
 1. **The tag rule holds.** Push a branch whose workflow copy removes the `if:` from `android-sign` (and its
    `needs:`), keeping `environment: release`. The job must end as "not allowed to deploy to release", with no
    secret read.
-2. **Nothing is left outside the environment.** Push a branch whose workflow copy removes `environment:`,
-   `if:` and `needs:` from `android-sign`. The job must stop at "secrets ... are not set". If it gets
-   further, a signing secret is still a repository secret: delete it (step 5). The first check cannot see
-   this, because the tag rule refuses that job whatever secrets are left.
+2. **Nothing is left outside the environment.** Push a branch whose workflow copy removes only the `if:`
+   from `release-secrets-moved` and changes nothing else. That job then runs on the branch. Its first step
+   must end with "no signing secret is a repository secret"; if one of the thirteen is left, the step fails
+   and names it: delete it (step 5). Its second step must end with "the release environment is protected".
+   The signing jobs keep their `if:` and are skipped. The first check cannot see a leftover, because the tag
+   rule refuses that job whatever secrets are left. (Taking `environment:`, `if:` and `needs:` off
+   `android-sign` instead proves nothing: the job then starts before the APK is built and stops at the
+   download, with or without a leftover secret.)
 
 ### 2.2 What stays where third-party build code has run
 
