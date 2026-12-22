@@ -35,8 +35,8 @@ import 'dart:math' as math;
 /// - a word written with the usual swaps (`@` for a, `0` for o, `3` for e,
 ///   `1` for i or l, `!` for i, `5` and `$` for s, `4` for a) is that word
 ///   plus one bit per swap;
-/// - a date written with separators, and a phone number after a plus sign,
-///   are one piece each;
+/// - a date written with separators, and a phone number after a plus sign
+///   (with or without spaces, dashes or brackets), are one piece each;
 /// - letters of scripts without a word model here (Georgian, Cyrillic…)
 ///   count as word letters, never more; the Georgian keyboard rows and the
 ///   shifted number row are keyboard rows.
@@ -80,6 +80,7 @@ abstract final class PasswordGuessEstimate {
   static const _passphraseWords = 4;
 
   static const _separators = ' -_.,';
+  static const _phoneSeparators = ' -.()';
   static const _vowels = 'aeiouy';
   static const _keyboardRows = [
     'qwertyuiop',
@@ -412,17 +413,23 @@ abstract final class PasswordGuessEstimate {
             isDayMonth(parts[1], parts[2]));
   }
 
-  /// A plus sign and ten to thirteen digits: a phone number with its
-  /// country code. Whoever guesses knows the country and the operator
-  /// prefixes, so it is worth less than its digits.
+  /// A phone number with its country code: a plus sign and ten to thirteen
+  /// digits, written together or with spaces, dashes, dots or brackets
+  /// between them (`+995 577 34 91 82`, `+995(577)349182`). Whoever
+  /// guesses knows the country and the operator prefixes, so it is worth
+  /// less than its digits.
   static bool _isPhoneNumber(List<int> piece) {
-    if (piece.length < 11 || piece.length > 14 || piece.first != 0x2b) {
-      return false;
-    }
+    if (piece.first != 0x2b) return false;
+    if (piece.length > 22 || !_isDigit(piece.last)) return false;
+    var digits = 0;
     for (var i = 1; i < piece.length; i++) {
-      if (!_isDigit(piece[i])) return false;
+      if (_isDigit(piece[i])) {
+        digits++;
+      } else if (!_phoneSeparators.runes.contains(piece[i])) {
+        return false;
+      }
     }
-    return true;
+    return digits >= 10 && digits <= 13;
   }
 
   /// How many words a passphrase reading of [folded] sees: every run of

@@ -316,6 +316,11 @@ void main() {
       'purple-monkey-dishwasher',
       'monkey dragon master shadow',
       'summer dragon holiday',
+      // A phone number written with separators is still a phone number.
+      '+995 577 34 91 82',
+      '+995-577-349-182',
+      '+995(577)349182',
+      '+44 7911 853620',
     ]) {
       test('refuses "$password"', () {
         expect(service.isStrongEnough(password), isFalse);
@@ -336,6 +341,8 @@ void main() {
       'dolphin ivory kayak wizard',
       'thunder-magnet-apple-spider',
       'coffee candle window thunder',
+      // A plus sign and a few digits are no phone number.
+      'kq+7 3zt-91 xw',
     ]) {
       test('takes "$password"', () {
         expect(service.isStrongEnough(password), isTrue);

@@ -307,7 +307,7 @@ Round 3 (2026-12-22) added the patterns that sit between the characters, since `
   every letter followed by one that follows it in words (a table of letter pairs, `_wordPairs`: an English
   dictionary's pairs without the rare ones, plus those of Georgian names written in Latin letters);
 - **a written date** (`15.05.1990`, `1990-05-15`, `5/5/90`) is 16 bits; **a plus sign and ten to thirteen digits**
-  (a phone number) is 30;
+  (a phone number), written together or with spaces, dashes, dots or brackets between them, is 30;
 - **a keyboard walk in steps** of two or three keys (`qw12er34ty56`, four steps of two or three of three at least,
   not digits alone) is 4 bits plus 3 per step;
 - **keyboard rows** now include the shifted number row, the rows' last keys and the three Georgian letter rows;
@@ -326,8 +326,8 @@ hundred on the list, not 5, so four random words are not refused because one of 
 words alone stay under the bar. With the same 1000 random passwords per kind: twelve characters of every kind
 807 taken (816 before round 3, 712 in round 3), twelve small letters and digits 399 (436, 176), four random
 words with spaces 977 (989, 884). Everything round 3 refused is still refused, and the tests hold both
-directions (`password_strength_service_test.dart`). Still taken, known: a phone number written with separators or with
-two zeros for the plus sign, a common password dotted every two letters, well-known phrases of very short words.
+directions (`password_strength_service_test.dart`). Still taken, known: two zeros for the plus sign of a phone
+number, a common password dotted every two letters, well-known phrases of very short words.
 
 Levels: under 25 bits weak, under 40 fair, under 60 good, else strong. A password on the common list, one repeated
 piece or fewer than 5 different characters is weak outright. The level is also capped by length: under 8
