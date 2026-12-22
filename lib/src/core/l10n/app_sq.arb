@@ -730,5 +730,9 @@
   "historyNotSavedYet": "Nuk u shtua dot në historik tani. Ruhet i sigurt dhe do të shtohet herën tjetër që shkyç.",
   "openErrorKeptTitle": "Ende i pahapur",
   "fileKeptInHistory": "Ruhet i sigurt. Hape nga historiku me atë person.",
-  "eraseFailed": "Nuk u fshi gjithçka. Për të filluar nga e para, pastro hapësirën e Fuzzzy Ink te cilësimet e pajisjes, ose fshije aplikacionin dhe instaloje sërish."
+  "eraseFailed": "Nuk u fshi gjithçka. Për të filluar nga e para, pastro hapësirën e Fuzzzy Ink te cilësimet e pajisjes, ose fshije aplikacionin dhe instaloje sërish.",
+  "safetyRecheckNeeded": "Mbrojtja e kësaj bisede u vendos sërish në telefonin e {name}, ndaj kontrolli yt i mëparshëm nuk vlen më. Krahasoji numrat sërish kur të mundesh.",
+  "lockTextTooLong": "Ky tekst është shumë i gjatë për t'u kyçur si mesazh. Shkurtoje, ose ruaje si skedar dhe kyçe skedarin.",
+  "openErrorTooLongLine": "Ky tekst është më i gjatë se çdo mesazh i kyçur. Sigurohu që ke kopjuar vetëm mesazhin e kyçur, të gjithin dhe asgjë tjetër.",
+  "historyTooLargeToKeep": "Ky mesazh ishte shumë i madh për t'u mbajtur në historik."
 }

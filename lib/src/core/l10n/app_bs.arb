@@ -730,5 +730,9 @@
   "historyNotSavedYet": "Sada se nije moglo dodati u historiju. Čuva se na sigurnom i bit će dodano kad sljedeći put otključate.",
   "openErrorKeptTitle": "Još nije otvoreno",
   "fileKeptInHistory": "Čuva se na sigurnom. Otvorite ga iz historije te osobe.",
-  "eraseFailed": "Nije uspjelo brisanje svega. Da počneš ispočetka, obriši pohranu aplikacije Fuzzzy Ink u postavkama uređaja ili izbriši aplikaciju pa je ponovo instaliraj."
+  "eraseFailed": "Nije uspjelo brisanje svega. Da počnete ispočetka, obrišite pohranu aplikacije Fuzzzy Ink u postavkama uređaja ili izbrišite aplikaciju pa je ponovo instalirajte.",
+  "safetyRecheckNeeded": "Zaštita ovog razgovora ponovo je postavljena na telefonu osobe {name}, pa vaša ranija provjera više ne vrijedi. Uporedite brojeve ponovo kad budete mogli.",
+  "lockTextTooLong": "Ovaj tekst je predug da bi se zaključao kao poruka. Skratite ga ili ga sačuvajte kao datoteku i zaključajte datoteku.",
+  "openErrorTooLongLine": "Ovaj tekst je duži nego što ijedna zaključana poruka može biti. Provjerite da ste kopirali samo zaključanu poruku, cijelu i ništa drugo.",
+  "historyTooLargeToKeep": "Ova poruka je bila prevelika da bi se sačuvala u historiji."
 }

@@ -2604,4 +2604,21 @@ class FuzzzyInkLocalizationsAf extends FuzzzyInkLocalizations {
   @override
   String get eraseFailed =>
       'Kon nie alles uitvee nie. Om oor te begin, maak Fuzzzy Ink se berging in die toestel se instellings skoon, of skrap die app en installeer dit weer.';
+
+  @override
+  String safetyRecheckNeeded(String name) {
+    return 'Hierdie klets se beskerming is weer op $name se foon opgestel, dus tel jou vorige kontrole nie meer nie. Vergelyk julle nommers weer wanneer jy kan.';
+  }
+
+  @override
+  String get lockTextTooLong =>
+      'Hierdie teks is te lank om as \'n boodskap te sluit. Maak dit korter, of stoor dit as \'n lêer en sluit die lêer.';
+
+  @override
+  String get openErrorTooLongLine =>
+      'Hierdie teks is langer as wat enige geslote boodskap kan wees. Maak seker jy het net die geslote boodskap gekopieer, alles daarvan en niks anders nie.';
+
+  @override
+  String get historyTooLargeToKeep =>
+      'Hierdie boodskap was te groot om in die geskiedenis te hou.';
 }

@@ -2591,4 +2591,21 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
   @override
   String get eraseFailed =>
       'ყველაფრის წაშლა ვერ მოხერხდა. თავიდან დასაწყებად მოწყობილობის პარამეტრებში გაასუფთავეთ Fuzzzy Ink-ის მეხსიერება, ან წაშალეთ აპი და ხელახლა დააინსტალირეთ.';
+
+  @override
+  String safetyRecheckNeeded(String name) {
+    return 'ამ ჩატის დაცვა მეორე ტელეფონზე ($name) თავიდან დაყენდა, ამიტომ ადრინდელი შემოწმება აღარ ითვლება. როცა შეძლებთ, ციფრები ხელახლა შეადარეთ.';
+  }
+
+  @override
+  String get lockTextTooLong =>
+      'ეს ტექსტი ერთი შეტყობინებისთვის ძალიან გრძელია. შეამოკლეთ, ან ფაილად შეინახეთ და ფაილი ჩაკეტეთ.';
+
+  @override
+  String get openErrorTooLongLine =>
+      'ეს ტექსტი ნებისმიერ ჩაკეტილ შეტყობინებაზე გრძელია. დარწმუნდით, რომ მხოლოდ ჩაკეტილი შეტყობინება დააკოპირეთ, მთლიანად და სხვა არაფერი.';
+
+  @override
+  String get historyTooLargeToKeep =>
+      'ეს შეტყობინება ისტორიაში შესანახად ძალიან დიდი იყო.';
 }

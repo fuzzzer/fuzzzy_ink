@@ -730,5 +730,9 @@
   "historyNotSavedYet": "İndi tarixçəyə əlavə etmək alınmadı. Təhlükəsiz saxlanılır və növbəti dəfə kilidi açanda əlavə olunacaq.",
   "openErrorKeptTitle": "Hələ açılmayıb",
   "fileKeptInHistory": "Təhlükəsiz saxlanılır. Onu həmin şəxslə tarixçədən açın.",
-  "eraseFailed": "Hər şeyi silmək alınmadı. Yenidən başlamaq üçün cihaz ayarlarında Fuzzzy Ink-in yaddaşını təmizlə və ya tətbiqi silib yenidən quraşdır."
+  "eraseFailed": "Hər şeyi silmək alınmadı. Yenidən başlamaq üçün cihaz ayarlarında Fuzzzy Ink-in yaddaşını təmizləyin və ya tətbiqi silib yenidən quraşdırın.",
+  "safetyRecheckNeeded": "Bu söhbətin qoruması {name} telefonunda yenidən quruldu, ona görə əvvəlki yoxlama artıq sayılmır. İmkan olanda nömrələri yenidən müqayisə edin.",
+  "lockTextTooLong": "Bu mətn bir mesaj kimi kilidləmək üçün çox uzundur. Qısaldın və ya fayl kimi saxlayıb faylı kilidləyin.",
+  "openErrorTooLongLine": "Bu mətn istənilən kilidli mesajdan uzundur. Yalnız kilidli mesajı, onu bütöv və başqa heç nə olmadan kopyaladığınıza əmin olun.",
+  "historyTooLargeToKeep": "Bu mesaj tarixçədə saxlamaq üçün çox böyük idi."
 }

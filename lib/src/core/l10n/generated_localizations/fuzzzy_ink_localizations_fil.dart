@@ -2621,4 +2621,21 @@ class FuzzzyInkLocalizationsFil extends FuzzzyInkLocalizations {
   @override
   String get eraseFailed =>
       'Hindi nabura ang lahat. Para magsimula ulit, i-clear ang storage ng Fuzzzy Ink sa settings ng device, o i-delete ang app at i-install ulit.';
+
+  @override
+  String safetyRecheckNeeded(String name) {
+    return 'Na-set up ulit ang proteksyon ng chat na ito sa phone ni $name, kaya hindi na bilang ang naunang pagsuri mo. Ikumpara ulit ang mga numero ninyo kapag kaya mo na.';
+  }
+
+  @override
+  String get lockTextTooLong =>
+      'Masyadong mahaba ang text na ito para i-lock bilang mensahe. Paikliin ito, o i-save bilang file at i-lock ang file.';
+
+  @override
+  String get openErrorTooLongLine =>
+      'Mas mahaba ang text na ito kaysa sa anumang naka-lock na mensahe. Tiyaking ang naka-lock na mensahe lang ang kinopya mo, buo at wala nang iba.';
+
+  @override
+  String get historyTooLargeToKeep =>
+      'Masyadong malaki ang mensaheng ito para itago sa kasaysayan.';
 }

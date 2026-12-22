@@ -2602,4 +2602,21 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
   @override
   String get eraseFailed =>
       'Nuk u fshi gjithçka. Për të filluar nga e para, pastro hapësirën e Fuzzzy Ink te cilësimet e pajisjes, ose fshije aplikacionin dhe instaloje sërish.';
+
+  @override
+  String safetyRecheckNeeded(String name) {
+    return 'Mbrojtja e kësaj bisede u vendos sërish në telefonin e $name, ndaj kontrolli yt i mëparshëm nuk vlen më. Krahasoji numrat sërish kur të mundesh.';
+  }
+
+  @override
+  String get lockTextTooLong =>
+      'Ky tekst është shumë i gjatë për t\'u kyçur si mesazh. Shkurtoje, ose ruaje si skedar dhe kyçe skedarin.';
+
+  @override
+  String get openErrorTooLongLine =>
+      'Ky tekst është më i gjatë se çdo mesazh i kyçur. Sigurohu që ke kopjuar vetëm mesazhin e kyçur, të gjithin dhe asgjë tjetër.';
+
+  @override
+  String get historyTooLargeToKeep =>
+      'Ky mesazh ishte shumë i madh për t\'u mbajtur në historik.';
 }

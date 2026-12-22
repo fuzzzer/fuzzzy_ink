@@ -2608,4 +2608,21 @@ class FuzzzyInkLocalizationsSw extends FuzzzyInkLocalizations {
   @override
   String get eraseFailed =>
       'Haikuwezekana kufuta kila kitu. Ili kuanza upya, futa hifadhi ya Fuzzzy Ink kwenye mipangilio ya kifaa, au ondoa programu kisha uisakinishe tena.';
+
+  @override
+  String safetyRecheckNeeded(String name) {
+    return 'Ulinzi wa gumzo hili umewekwa upya kwenye simu ya $name, kwa hiyo ukaguzi wako wa awali hauhesabiki tena. Linganisheni nambari tena utakapoweza.';
+  }
+
+  @override
+  String get lockTextTooLong =>
+      'Maandishi haya ni marefu mno kufungwa kama ujumbe. Yafupishe, au yahifadhi kama faili kisha ufunge faili.';
+
+  @override
+  String get openErrorTooLongLine =>
+      'Maandishi haya ni marefu kuliko ujumbe wowote uliofungwa. Hakikisha umenakili ujumbe uliofungwa pekee, wote na si kitu kingine.';
+
+  @override
+  String get historyTooLargeToKeep =>
+      'Ujumbe huu ulikuwa mkubwa mno kuhifadhiwa kwenye historia.';
 }

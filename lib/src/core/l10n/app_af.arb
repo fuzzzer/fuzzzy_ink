@@ -730,5 +730,9 @@
   "historyNotSavedYet": "Kon dit nie nou by die geskiedenis voeg nie. Dit word veilig bewaar en word bygevoeg wanneer jy weer ontsluit.",
   "openErrorKeptTitle": "Nog nie oopgemaak nie",
   "fileKeptInHistory": "Dit word veilig bewaar. Maak dit oop uit die persoon se geskiedenis.",
-  "eraseFailed": "Kon nie alles uitvee nie. Om oor te begin, maak Fuzzzy Ink se berging in die toestel se instellings skoon, of skrap die app en installeer dit weer."
+  "eraseFailed": "Kon nie alles uitvee nie. Om oor te begin, maak Fuzzzy Ink se berging in die toestel se instellings skoon, of skrap die app en installeer dit weer.",
+  "safetyRecheckNeeded": "Hierdie klets se beskerming is weer op {name} se foon opgestel, dus tel jou vorige kontrole nie meer nie. Vergelyk julle nommers weer wanneer jy kan.",
+  "lockTextTooLong": "Hierdie teks is te lank om as 'n boodskap te sluit. Maak dit korter, of stoor dit as 'n lêer en sluit die lêer.",
+  "openErrorTooLongLine": "Hierdie teks is langer as wat enige geslote boodskap kan wees. Maak seker jy het net die geslote boodskap gekopieer, alles daarvan en niks anders nie.",
+  "historyTooLargeToKeep": "Hierdie boodskap was te groot om in die geskiedenis te hou."
 }

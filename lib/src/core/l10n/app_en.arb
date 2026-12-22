@@ -3033,5 +3033,26 @@
   "eraseFailed": "Couldn't erase everything. To start over, clear Fuzzzy Ink's storage in the device settings, or delete the app and install it again.",
   "@eraseFailed": {
     "description": "Toast when 'Erase everything' could not finish (security analysis round 2, 2026-12-22): names the way out that always works."
+  },
+  "safetyRecheckNeeded": "The protection of this chat was set up again on {name}'s phone, so your earlier check no longer counts. Compare your numbers again when you can.",
+  "@safetyRecheckNeeded": {
+    "description": "Person page, calm warning (security analysis round 2, 2026-12-22): the core withdrew this chat's check because the partner's side of the protection was set up again. Tapping opens the numbers. {name} is the person.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "lockTextTooLong": "This text is too long to lock as a message. Shorten it, or save it as a file and lock the file.",
+  "@lockTextTooLong": {
+    "description": "Lock screen, under the text field: the text is over the limit of one locked message (1 MiB of UTF-8)."
+  },
+  "openErrorTooLongLine": "This text is longer than any locked message can be. Make sure you copied only the locked message, all of it and nothing else.",
+  "@openErrorTooLongLine": {
+    "description": "Open problem screen line under openErrorDamagedTitle: the pasted text is longer than any locked message can be."
+  },
+  "historyTooLargeToKeep": "This message was too large to keep in the history.",
+  "@historyTooLargeToKeep": {
+    "description": "History row text written in place of a message the database can never store (too large), so the chat is not blocked (security analysis round 2, 2026-12-22)."
   }
 }

@@ -2580,5 +2580,22 @@ class FuzzzyInkLocalizationsAz extends FuzzzyInkLocalizations {
 
   @override
   String get eraseFailed =>
-      'Hər şeyi silmək alınmadı. Yenidən başlamaq üçün cihaz ayarlarında Fuzzzy Ink-in yaddaşını təmizlə və ya tətbiqi silib yenidən quraşdır.';
+      'Hər şeyi silmək alınmadı. Yenidən başlamaq üçün cihaz ayarlarında Fuzzzy Ink-in yaddaşını təmizləyin və ya tətbiqi silib yenidən quraşdırın.';
+
+  @override
+  String safetyRecheckNeeded(String name) {
+    return 'Bu söhbətin qoruması $name telefonunda yenidən quruldu, ona görə əvvəlki yoxlama artıq sayılmır. İmkan olanda nömrələri yenidən müqayisə edin.';
+  }
+
+  @override
+  String get lockTextTooLong =>
+      'Bu mətn bir mesaj kimi kilidləmək üçün çox uzundur. Qısaldın və ya fayl kimi saxlayıb faylı kilidləyin.';
+
+  @override
+  String get openErrorTooLongLine =>
+      'Bu mətn istənilən kilidli mesajdan uzundur. Yalnız kilidli mesajı, onu bütöv və başqa heç nə olmadan kopyaladığınıza əmin olun.';
+
+  @override
+  String get historyTooLargeToKeep =>
+      'Bu mesaj tarixçədə saxlamaq üçün çox böyük idi.';
 }

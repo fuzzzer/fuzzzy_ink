@@ -4501,6 +4501,30 @@ abstract class FuzzzyInkLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t erase everything. To start over, clear Fuzzzy Ink\'s storage in the device settings, or delete the app and install it again.'**
   String get eraseFailed;
+
+  /// Person page, calm warning (security analysis round 2, 2026-12-22): the core withdrew this chat's check because the partner's side of the protection was set up again. Tapping opens the numbers. {name} is the person.
+  ///
+  /// In en, this message translates to:
+  /// **'The protection of this chat was set up again on {name}\'s phone, so your earlier check no longer counts. Compare your numbers again when you can.'**
+  String safetyRecheckNeeded(String name);
+
+  /// Lock screen, under the text field: the text is over the limit of one locked message (1 MiB of UTF-8).
+  ///
+  /// In en, this message translates to:
+  /// **'This text is too long to lock as a message. Shorten it, or save it as a file and lock the file.'**
+  String get lockTextTooLong;
+
+  /// Open problem screen line under openErrorDamagedTitle: the pasted text is longer than any locked message can be.
+  ///
+  /// In en, this message translates to:
+  /// **'This text is longer than any locked message can be. Make sure you copied only the locked message, all of it and nothing else.'**
+  String get openErrorTooLongLine;
+
+  /// History row text written in place of a message the database can never store (too large), so the chat is not blocked (security analysis round 2, 2026-12-22).
+  ///
+  /// In en, this message translates to:
+  /// **'This message was too large to keep in the history.'**
+  String get historyTooLargeToKeep;
 }
 
 class _FuzzzyInkLocalizationsDelegate

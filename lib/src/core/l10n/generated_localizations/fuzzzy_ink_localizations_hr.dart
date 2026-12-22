@@ -2598,4 +2598,21 @@ class FuzzzyInkLocalizationsHr extends FuzzzyInkLocalizations {
   @override
   String get eraseFailed =>
       'Brisanje svega nije uspjelo. Da počneš ispočetka, obriši pohranu aplikacije Fuzzzy Ink u postavkama uređaja ili izbriši aplikaciju pa je ponovno instaliraj.';
+
+  @override
+  String safetyRecheckNeeded(String name) {
+    return 'Zaštita ovog razgovora ponovno je postavljena na telefonu osobe $name, pa tvoja ranija provjera više ne vrijedi. Usporedi brojeve ponovno kad budeš mogao.';
+  }
+
+  @override
+  String get lockTextTooLong =>
+      'Ovaj je tekst predug da bi se zaključao kao poruka. Skrati ga ili ga spremi kao datoteku i zaključaj datoteku.';
+
+  @override
+  String get openErrorTooLongLine =>
+      'Ovaj je tekst duži nego što ijedna zaključana poruka može biti. Provjeri jesi li kopirao samo zaključanu poruku, cijelu i ništa drugo.';
+
+  @override
+  String get historyTooLargeToKeep =>
+      'Ova je poruka bila prevelika da bi se spremila u povijest.';
 }
