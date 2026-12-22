@@ -66,10 +66,13 @@ Artifacts of a run (`gh run download <run-id> -D rel` puts each one in a directo
 
 | Artifact | Content | In `SHA256SUMS` / attested |
 |---|---|---|
-| `android-apk` | `app-production-release.apk` (production flavor, `--split-debug-info`) | the APK |
+| `android-apk` | `app-production-release.apk`, unsigned (production flavor, `--split-debug-info`) | — |
+| `android-apk-signed` | the same APK signed by `android-sign` (tags only) | the APK |
 | `linux-bundle` | `fuzzzy_ink` + `lib/` + `data/` (the whole bundle directory) | `fuzzzy_ink`, `lib/libfuzzy_crypto_core.so` |
-| `windows-bundle` | `fuzzzy_ink.exe` + plugin DLLs + `data/` | `fuzzzy_ink.exe`, `fuzzy_crypto_core.dll` |
-| `macos-app` | `fuzzzy_ink-macos.zip` (`ditto` archive of `Fuzzzy Ink.app`, symlinks and modes kept) | the zip |
+| `windows-bundle-unsigned` | `fuzzzy_ink.exe` + plugin DLLs + `data/`, unsigned | — |
+| `windows-bundle` | the same bundle signed by `windows-sign` (tags only) | `fuzzzy_ink.exe`, `fuzzy_crypto_core.dll` |
+| `macos-app-unsigned` | `fuzzzy_ink-macos-unsigned.zip` (`ditto` archive of `Fuzzzy Ink.app`, symlinks and modes kept) | — |
+| `macos-app` | `fuzzzy_ink-macos.zip`, signed and notarized by `macos-sign` (tags only) | the zip |
 | `sha256sums` | `SHA256SUMS` — `sha256sum` lines over the six files above, paths relative to the download directory | — |
 | `sbom-rust`, `sbom-flutter` | the CycloneDX SBOMs committed under `documents/security/sbom/` | — |
 | `rust-repro-1`, `rust-repro-2` | the Rust core built twice on separate runners + each run's `SHA256SUMS` (§4) | — |
@@ -99,30 +102,94 @@ which workflow produced these exact bytes* — nothing more.
     `build.gradle` still signs a local or Codemagic release build **only** from the four `ANDROID_KEYSTORE_*`
     environment variables (no `key.properties`, no fallback) and refuses a release build without them, naming
     the missing ones, unless the unsigned proof is asked for.
-  - **macOS:** `scripts/sign_macos_direct.sh` signs the finished app with a Developer ID certificate, the
-    hardened runtime and `macos/Runner/Release.entitlements`, stops unless the signed app carries
-    `com.apple.security.app-sandbox` and no network entitlement, then notarizes (status must be `Accepted`) and
-    staples it.
-  - **Windows:** `scripts/sign_windows_release.ps1` signs `fuzzzy_ink.exe` and `fuzzy_crypto_core.dll` with a
-    code-signing certificate and verifies both — a **placeholder** until the owner chooses a certificate; a
-    cloud or hardware-token service would replace it.
+  - **macOS:** the build and the signing are two jobs as well (since 2026-12-22, security analysis round 2).
+    The `macos` job always builds with Xcode signing off and uploads the app as a `ditto` zip
+    (`macos-app-unsigned`). On a tag, the `macos-sign` job takes that zip, and
+    `scripts/sign_macos_direct.sh` signs the app with a Developer ID certificate, the hardened runtime and
+    `macos/Runner/Release.entitlements`, stops unless the signed app carries `com.apple.security.app-sandbox`
+    and no network entitlement, then notarizes (status must be `Accepted`) and staples it. The job builds
+    nothing and runs no dependency code: its checkout fetches only that script and the entitlements file
+    (sparse checkout), and `codesign`, `security` and `notarytool` are the runner's own.
+  - **Windows:** the same split. The `windows` job uploads the unsigned bundle (`windows-bundle-unsigned`); on
+    a tag the `windows-sign` job checks out only `scripts/sign_windows_release.ps1`, which signs
+    `fuzzzy_ink.exe` and `fuzzy_crypto_core.dll` with a code-signing certificate and verifies both. It is a
+    **placeholder** until the owner chooses a certificate; a cloud or hardware-token service would replace it.
 
   Every other run (branches, pull requests) is a compile proof: the Android APK stays the **unsigned** release
-  build that no device installs (`android-sign` runs on tags only), and the macOS and Windows bundles are
-  unsigned. Nothing from such a run is attested or published.
+  build that no device installs, and the macOS and Windows bundles are unsigned (the three signing jobs run on
+  tags only). Nothing from such a run is attested or published.
 
-  Repository secrets a release tag needs (names only; values exist only in GitHub's secret store):
+  The secrets a release tag needs (names only; values exist only in GitHub's secret store) are **secrets of
+  the GitHub environment `release`, not repository secrets** (§2.1):
   `ANDROID_RELEASE_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_ALIAS`, `ANDROID_KEYSTORE_PASSWORD`,
-  `ANDROID_KEYSTORE_PRIVATE_KEY_PASSWORD` (read by `android-sign` only); `MACOS_DEVELOPER_ID_P12_BASE64`, `MACOS_DEVELOPER_ID_P12_PASSWORD`,
-  `MACOS_DEVELOPER_ID_PROFILE_BASE64`, `APPLE_TEAM_ID`, `APP_STORE_CONNECT_PRIVATE_KEY_BASE64`,
-  `APP_STORE_CONNECT_KEY_IDENTIFIER`, `APP_STORE_CONNECT_ISSUER_ID`; `WINDOWS_SIGNING_PFX_BASE64`,
-  `WINDOWS_SIGNING_PFX_PASSWORD`. Which Android key signs the downloadable APK is an owner decision: a phone
+  `ANDROID_KEYSTORE_PRIVATE_KEY_PASSWORD` (read by `android-sign` only); `MACOS_DEVELOPER_ID_P12_BASE64`,
+  `MACOS_DEVELOPER_ID_P12_PASSWORD`, `MACOS_DEVELOPER_ID_PROFILE_BASE64`, `APPLE_TEAM_ID`,
+  `APP_STORE_CONNECT_PRIVATE_KEY_BASE64`, `APP_STORE_CONNECT_KEY_IDENTIFIER`, `APP_STORE_CONNECT_ISSUER_ID`
+  (read by `macos-sign` only); `WINDOWS_SIGNING_PFX_BASE64`, `WINDOWS_SIGNING_PFX_PASSWORD` (read by
+  `windows-sign` only). Which Android key signs the downloadable APK is an owner decision: a phone
   that installed the Play build accepts an update only from the same signing key, and Play App Signing keeps
   Google's app key, not the upload key.
 - **iOS is not built here.** There is no iOS job in this workflow; the signed IPA comes from Codemagic (§6),
   which sends it to TestFlight.
 - **Provenance is not a review.** The attestation says who built the bytes, not that the code is correct.
   What the code does is documented in `PROTOCOL.md`; what it defends against, in `THREAT_MODEL.md`.
+
+### 2.1 GitHub settings the owner creates once (signing secrets behind a protected environment)
+
+Why: a repository secret is handed to any run of any workflow file pushed to any branch of the repository.
+Whoever can push a branch (people and AI agents on `agent/**`) writes the workflow that runs, so a tag check
+inside the workflow protects nothing. An environment's secrets are handed only to a job that names the
+environment, and GitHub itself decides whether that job may run. Until these settings exist, a release tag
+stops in the signing jobs ("secrets ... are not set in the release environment"), which is the safe failure.
+
+The workflow's part is already in `.github/workflows/main.yaml`: `android-sign`, `macos-sign` and
+`windows-sign` each say `environment: release` and `if: startsWith(github.ref, 'refs/tags/v')`, and
+`test/platform/ci_workflow_test.dart` fails if any job reads a signing secret without both.
+
+In the repository `fuzzzer/fuzzzy_ink` on GitHub, as an admin:
+
+1. **Create the environment.** Settings → Environments → New environment → name it exactly `release`.
+2. **Required reviewer.** In that environment: tick *Required reviewers*, add the owner's account (and at
+   most one more trusted person), and tick *Prevent self-review* if a second reviewer exists. Every signing
+   job then waits for a click on "Review deployments" in the run. Do not add a bot or agent account.
+3. **Tag rule.** In that environment: *Deployment branches and tags* → *Selected branches and tags* → *Add
+   deployment branch or tag rule* → Ref type **Tag**, name pattern `v*`. Add no branch rule. A run on any
+   branch that names the environment is then refused by GitHub before a secret is read.
+4. **Do not allow bypass.** Leave *Allow administrators to bypass configured protection rules* unticked.
+5. **Move the secrets.** In the environment, *Add environment secret* for each of the thirteen names listed
+   in §2 (four Android, seven macOS, two Windows), with the same values. Then delete every one of them under
+   Settings → Secrets and variables → Actions → *Repository secrets*. Only `FUZZY_DESIGN_DEPLOY_KEY` and
+   `FUZZZY_HANDBOOK_DEPLOY_KEY` (read-only deploy keys the build and check jobs need on every branch) stay
+   repository secrets. Check afterwards that the repository-secret list shows only those two.
+6. **Protect the tags.** Settings → Rules → Rulesets → New tag ruleset: name `release tags`, enforcement
+   *Active*, target tags by pattern `v*`, tick *Restrict creations*, *Restrict updates* and *Restrict
+   deletions*, and put only the owner (or the role that cuts releases) on the bypass list. Nobody else can
+   then create, move or delete a `v*` tag.
+7. **Protect the workflow on the release branches.** Settings → Rules → Rulesets → New branch ruleset for
+   `main` and `dev`: *Require a pull request before merging* with one approval and *Require review from Code
+   Owners*; add a `CODEOWNERS` line `/.github/ @<owner account>` and `/scripts/sign_* @<owner account>` so a
+   change to the workflow or a signing script on those branches needs the owner's review. (The environment
+   is what keeps the secrets safe; this rule keeps the released workflow honest.)
+
+Check once after setting up: push a throwaway branch whose workflow copy removes the `if:` from
+`android-sign`. The job must end as "not allowed to deploy to release" (the tag rule), with no secret read.
+
+### 2.2 What stays where third-party build code has run
+
+- **GitHub:** nothing. The three signing jobs take finished artifacts; the read-only deploy key for the
+  private design kit is deleted in every job right after `flutter pub get` and before the first build
+  command, the test job's `cargo build` included (since 2026-12-22).
+- **Codemagic (§6): accepted, documented risk.** Codemagic hands a workflow its keystore, its App Store
+  Connect key and its variable groups for the whole build; this is set in the Codemagic UI and cannot be
+  split from `codemagic.yaml` the way the GitHub jobs are. A malicious locked dependency could therefore read
+  the Play upload key or the App Store Connect key during a Codemagic build. What limits it: every dependency
+  is pinned by `Cargo.lock` and `pubspec.lock` with `--locked` / `--enforce-lockfile`; the upload key can be
+  replaced through Play Console support and the App Store Connect key revoked in App Store Connect; and the
+  key Google signs the Play app with never leaves Google. To narrow it further in the Codemagic UI: keep the
+  production keystore and the App Store Connect integration out of the development and staging workflows'
+  variable groups (they already use the separate `ink_internal` keystore), restrict who may start builds and
+  edit variables (Team settings), and mark every variable *Secret*. A stricter setup, building unsigned on
+  Codemagic and signing on a clean machine, is possible for Android only and is not done yet.
 
 ## 3. Verifying a release
 

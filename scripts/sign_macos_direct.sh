@@ -6,7 +6,7 @@
 #
 #   scripts/sign_macos_direct.sh <path/to/App.app> <bundle id>
 #
-# Every input comes from the environment (the release-tag job's repository secrets); nothing is
+# Every input comes from the environment (the signing job's secrets, from the GitHub environment `release`); nothing is
 # read from a file in the repository and no value is ever printed. Missing inputs are named and the
 # script stops before touching anything:
 #   MACOS_DEVELOPER_ID_P12_BASE64      Developer ID Application certificate + private key (.p12, base64)

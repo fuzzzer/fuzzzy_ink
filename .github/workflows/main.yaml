@@ -66,11 +66,12 @@ jobs:
         with: { deploy-key: "${{ secrets.FUZZY_DESIGN_DEPLOY_KEY }}" }
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with: { flutter-version: "${{ env.FLUTTER_VERSION }}", channel: stable, cache: true }
-      - run: cargo build --release --locked --manifest-path $CRATE/Cargo.toml   # for the Dart tests' ExternalLibrary
       # The lock file, exactly: a changed or missing entry fails instead of resolving anew.
       - run: flutter pub get --enforce-lockfile
-      # The deploy key leaves the disk once the private kit is fetched, before any build code runs.
+      # The deploy key leaves the disk once the private kit is fetched, before any build code runs: the core's
+      # build scripts and proc macros below included (security analysis round 2, 2026-12-22).
       - uses: ./.github/actions/pub-git-auth-cleanup
+      - run: cargo build --release --locked --manifest-path $CRATE/Cargo.toml   # for the Dart tests' ExternalLibrary
       - run: dart format --set-exit-if-changed --output=none lib test
       - run: flutter analyze --fatal-infos --fatal-warnings
       - run: flutter test
@@ -140,13 +141,21 @@ jobs:
           [ "$checked" -ge 8 ] && [ "$bad" -eq 0 ]
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: android-apk, path: build/app/outputs/flutter-apk/*.apk }
+  # --- Signing --------------------------------------------------------------------------------------------
+  # Every signing secret lives in the GitHub environment `release`, never in the repository secrets (security
+  # analysis round 2, 2026-12-22). A repository secret is handed to any run of any workflow file pushed to any
+  # branch, so the `if:` below alone protects nothing: the pusher writes the workflow. An environment hands its
+  # secrets only to a job that names it, and GitHub itself refuses the job unless the ref is a `v*` tag and a
+  # required reviewer approved the run (settings: documents/security/RELEASE.md §2.1). The signing jobs run no
+  # build and no dependency code: they take the finished, unsigned artifact of the build job.
   android-sign:
-    # Release tags only: signs the APK the android job built, with the real release key from the repository
-    # secrets, and stops, naming them, if any is missing. No checkout and no dependency code: the key is
-    # present for the one signing step only and its file is deleted when that step ends, whatever happens
-    # (security analysis round 1, 2026-12-21). apksigner and zipalign come from the runner's Android SDK.
+    # Release tags only: signs the APK the android job built, with the real release key from the `release`
+    # environment, and stops, naming the secrets, if any is missing. No checkout and no dependency code: the
+    # key is present for the one signing step only and its file is deleted when that step ends, whatever
+    # happens (security analysis round 1, 2026-12-21). apksigner and zipalign come from the runner's Android SDK.
     if: startsWith(github.ref, 'refs/tags/v')
     needs: android
+    environment: release
     permissions: {}   # only reads and writes this run's artifacts
     runs-on: ubuntu-latest
     steps:
@@ -165,7 +174,7 @@ jobs:
             [ -n "${!name:-}" ] || missing+=("$name")
           done
           if [ ${#missing[@]} -gt 0 ]; then
-            echo "::error::Release tag without the Android release key: repository secrets ${missing[*]} are not set (documents/security/RELEASE.md §2)."
+            echo "::error::Release tag without the Android release key: secrets ${missing[*]} are not set in the release environment (documents/security/RELEASE.md §2.1)."
             exit 1
           fi
           tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
@@ -227,18 +236,36 @@ jobs:
       # The deploy key leaves the disk once the private kit is fetched, before any build code runs.
       - uses: ./.github/actions/pub-git-auth-cleanup
       - run: flutter build windows --release -t lib/main_production.dart
-      - name: Sign the Windows build (release tags only; placeholder until the certificate exists)
-        # Placeholder: signs with a code-signing certificate given as a PFX in repository secrets. If the owner
-        # picks a cloud signing service instead (Azure Trusted Signing, a hardware-token EV certificate), this
-        # step is replaced, not extended. On a release tag it stops, naming the secrets, when they are missing.
-        if: startsWith(github.ref, 'refs/tags/v')
+      # Unsigned, always: this job ran every build script and plugin's build code. A release tag's bundle is
+      # signed afterwards in windows-sign.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: windows-bundle-unsigned, path: build/windows/x64/runner/Release }
+  windows-sign:
+    # Release tags only (placeholder until the certificate exists): signs the bundle the windows job built with
+    # a code-signing certificate given as a PFX in the `release` environment. If the owner picks a cloud signing
+    # service instead (Azure Trusted Signing, a hardware-token EV certificate), this job is replaced, not
+    # extended. It stops, naming the secrets, when they are missing. Nothing is built here and no dependency
+    # code runs: the checkout fetches the one signing script and nothing else.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: windows
+    environment: release
+    permissions: { contents: read }
+    runs-on: windows-2025-vs2026
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts/sign_windows_release.ps1
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with: { name: windows-bundle-unsigned, path: bundle }
+      - name: Sign the Windows build
         shell: pwsh
         env:
           WINDOWS_SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
           WINDOWS_SIGNING_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
-        run: ./scripts/sign_windows_release.ps1 build/windows/x64/runner/Release
+        run: ./scripts/sign_windows_release.ps1 bundle
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: windows-bundle, path: build/windows/x64/runner/Release }
+        with: { name: windows-bundle, path: bundle }
   macos:
     permissions: { contents: read }
     runs-on: macos-latest
@@ -258,9 +285,9 @@ jobs:
         with: { deploy-key: "${{ secrets.FUZZY_DESIGN_DEPLOY_KEY }}" }
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with: { flutter-version: "${{ env.FLUTTER_VERSION }}", channel: stable, cache: true }
-      # The Xcode project only has flavored configurations (Release-production). Xcode signing is off here; on a
-      # release tag the next step signs the finished app (Developer ID, hardened runtime, sandbox checked) and
-      # notarizes it. Any other run ships nothing and stays an unsigned compile+link proof.
+      # The Xcode project only has flavored configurations (Release-production). Xcode signing is off here, always:
+      # this job ran every build script, proc macro and pod script. A release tag's app is signed (Developer ID,
+      # hardened runtime, sandbox checked) and notarized afterwards in macos-sign.
       - run: flutter pub get --enforce-lockfile
       # The deploy key leaves the disk once the private kit is fetched, before any build code runs.
       - uses: ./.github/actions/pub-git-auth-cleanup
@@ -269,8 +296,32 @@ jobs:
           FLUTTER_XCODE_CODE_SIGNING_ALLOWED: "NO"
           FLUTTER_XCODE_CODE_SIGNING_REQUIRED: "NO"
           FLUTTER_XCODE_CODE_SIGN_IDENTITY: ""
-      - name: Sign, check the sandbox and notarize (release tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+      # upload-artifact drops symlinks and file modes, which a .app bundle needs (Frameworks/*/Versions/Current);
+      # ditto keeps them.
+      - run: ditto -c -k --keepParent "build/macos/Build/Products/Release-production/Fuzzzy Ink.app" build/macos/fuzzzy_ink-macos-unsigned.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: macos-app-unsigned, path: build/macos/fuzzzy_ink-macos-unsigned.zip }
+  macos-sign:
+    # Release tags only: signs, checks the sandbox of and notarizes the app the macos job built, with the
+    # Developer ID identity and the notary key from the `release` environment. Nothing is built here and no
+    # dependency code runs: the checkout fetches the signing script and the entitlements file it signs with,
+    # nothing else, and codesign, security and notarytool are the runner's own.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: macos
+    environment: release
+    permissions: { contents: read }
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            scripts/sign_macos_direct.sh
+            macos/Runner/Release.entitlements
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with: { name: macos-app-unsigned, path: unsigned }
+      - run: ditto -x -k unsigned/fuzzzy_ink-macos-unsigned.zip app
+      - name: Sign, check the sandbox and notarize
         env:
           MACOS_DEVELOPER_ID_P12_BASE64: ${{ secrets.MACOS_DEVELOPER_ID_P12_BASE64 }}
           MACOS_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.MACOS_DEVELOPER_ID_P12_PASSWORD }}
@@ -279,12 +330,11 @@ jobs:
           APP_STORE_CONNECT_PRIVATE_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY_BASE64 }}
           APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.APP_STORE_CONNECT_KEY_IDENTIFIER }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-        run: ./scripts/sign_macos_direct.sh "build/macos/Build/Products/Release-production/Fuzzzy Ink.app" com.fuzzzycore.ink
-      # upload-artifact drops symlinks and file modes, which a .app bundle needs (Frameworks/*/Versions/Current);
-      # ditto keeps them, and the zip is the one file SHA256SUMS + the attestation can name.
-      - run: ditto -c -k --keepParent "build/macos/Build/Products/Release-production/Fuzzzy Ink.app" build/macos/fuzzzy_ink-macos.zip
+        run: ./scripts/sign_macos_direct.sh "app/Fuzzzy Ink.app" com.fuzzzycore.ink
+      # The zip is the one file SHA256SUMS and the attestation can name.
+      - run: ditto -c -k --keepParent "app/Fuzzzy Ink.app" fuzzzy_ink-macos.zip
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: macos-app, path: build/macos/fuzzzy_ink-macos.zip }
+        with: { name: macos-app, path: fuzzzy_ink-macos.zip }
   # ios: optional, `flutter build ios --release --no-codesign` on macos-latest; allowed to be added in Phase 5.
   rust-linux-arm64:
     # The ML-KEM known answers on aarch64 Linux (the Android arm64 code path, NEON), on GitHub's arm runner.
@@ -382,7 +432,7 @@ jobs:
     # bundles, published as an artifact and used as the subject list of the provenance attestation
     # (verify: `gh attestation verify <file> -R fuzzzer/fuzzzy_ink`). Release procedure: documents/security/RELEASE.md.
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [rust, rust-linux-arm64, rust-armv7, flutter-test, android, android-sign, linux, windows, macos, rust-repro-compare]
+    needs: [rust, rust-linux-arm64, rust-armv7, flutter-test, android, android-sign, linux, windows, windows-sign, macos, macos-sign, rust-repro-compare]
     runs-on: ubuntu-latest
     permissions: { id-token: write, attestations: write, contents: read }
     steps:
