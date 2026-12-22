@@ -297,18 +297,37 @@ Round 3 (2026-12-22) added the patterns that sit between the characters, since `
 
 - **woven strands:** the password is also read as two, three or four strands (every second, third, fourth
   character), each priced by the same search, plus log2 of the number of strands; the cheapest reading counts. In
-  a strand only five letters or more are priced as a word, so a random password is not marked down for the look
-  of its strands;
-- **the usual swaps:** a piece of letters with `@ 4` (a), `0` (o), `3` (e), `1` (i or l), `5 $` (s) is read with
-  the swaps undone: a common password costs 5 bits plus 1 per swap; a piece that is mostly letters (at most a
-  third swaps, five characters or more) and reads like words costs its word price plus 1 per swap;
+  a strand letters are never priced as a word and digits never as a year or a date (only as a common password, a
+  keyboard row, a run in order or a repeat), so a random password is not marked down for the look of its strands;
+- **the usual swaps:** a piece of letters with `@ 4` (a), `0` (o), `3` (e), `1` (i or l), `!` (i), `5 $` (s) is
+  read with the swaps undone: a common password costs 5 bits plus 1 per swap; a word that is not on the list costs
+  its word price plus 1 per swap, but only when it stands as a word: five characters or more, at most a third
+  swaps and no two side by side, capitals at the front at most, a whole stretch of letters (it begins the password,
+  follows something that is not a small letter or begins with a capital, and no small letter follows it), and
+  every letter followed by one that follows it in words (a table of letter pairs, `_wordPairs`: an English
+  dictionary's pairs without the rare ones, plus those of Georgian names written in Latin letters);
 - **a written date** (`15.05.1990`, `1990-05-15`, `5/5/90`) is 16 bits; **a plus sign and ten to thirteen digits**
   (a phone number) is 30;
+- **a keyboard walk in steps** of two or three keys (`qw12er34ty56`, four steps of two or three of three at least,
+  not digits alone) is 4 bits plus 3 per step;
 - **keyboard rows** now include the shifted number row, the rows' last keys and the three Georgian letter rows;
   letters of scripts with no word model here cost 2.0 a letter (2.5 before), never more than word letters;
 - **a bundled list** of about 540 common passwords, names and words (`common_passwords.dart`, in the app, no
   network), matched on the lower-cased text, on the text without digits and symbols at its edges, and on the text
   with its swaps undone.
+
+The final check (2026-12-22) found that these readings also refused noticeably more passwords that are truly
+random (of 1000 with twelve small letters and digits 176 were taken, 436 before round 3), because any five
+characters of a random mix read as a disguised word and any strand as words or dates. The limits above (a
+disguised word must stand as a word, strands hold no words, years or dates) are from that check, and one more:
+**in a passphrase of four words or more** (a run of three letters or more is a word; twelve letters and more
+written together count one word per five letters) **a word of the common list costs 8.5 bits**, one of the few
+hundred on the list, not 5, so four random words are not refused because one of them is on the list; four list
+words alone stay under the bar. With the same 1000 random passwords per kind: twelve characters of every kind
+807 taken (816 before round 3, 712 in round 3), twelve small letters and digits 399 (436, 176), four random
+words with spaces 977 (989, 884). Everything round 3 refused is still refused, and the tests hold both
+directions (`password_strength_service_test.dart`). Still taken, known: a phone number written with separators or with
+two zeros for the plus sign, a common password dotted every two letters, well-known phrases of very short words.
 
 Levels: under 25 bits weak, under 40 fair, under 60 good, else strong. A password on the common list, one repeated
 piece or fewer than 5 different characters is weak outright. The level is also capped by length: under 8

@@ -159,6 +159,7 @@ const commonPasswords = <String>{
   'lover',
   'loveyou',
   'iloveu',
+  'mickey',
   'forever',
   'family',
   'friend',

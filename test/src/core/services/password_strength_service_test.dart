@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fuzzzy_ink/src/core/services/password_strength_service/password_strength_service.dart';
@@ -270,5 +271,265 @@ void main() {
         );
       }
     });
+  });
+
+  // The readings of round 3 also marked down passwords that are random.
+  // They are kept to what people write, and nothing that was refused came
+  // back.
+  group('patterns without a price on random ones (final check, 2026-12-22)',
+      () {
+    for (final password in [
+      // Refused by the round-three rules, of the kind of its list: these
+      // rested on the loose readings that are gone, and stay refused.
+      'qw12er34ty56',
+      '12qw34er56ty',
+      'qwe123rty456',
+      '1qa2ws3ed4rf',
+      'y6t5r4e3w2q1',
+      'M!ck3yM0use1',
+      'Tr0ub4dor&3xyz',
+      'S3cur1ty2024!',
+      'Pr1nc3ss1990',
+      'W3lc0me2024!',
+      'Ch@ngeM3N0w!',
+      'D3c3mb3r2026!',
+      'Adm1n1str@t0r',
+      r'$uperm@n2024',
+      'B@tum12024!!',
+      'G1org1G1org1',
+      'Passw0rd!Passw0rd!',
+      'i-l-o-v-e-u-2-0-2-4',
+      'p_a_s_s_w_0_r_d',
+      'pas.swo.rd1.234',
+      'aaa111bbb222',
+      'abcd1234efgh',
+      '15may1990tamar',
+      '15.05.90 22.11.15',
+      '1990-05-15T22:11',
+      'internationalization',
+      'correcthorsebatterystaple',
+      'giorgigiorgi1990',
+      'Giorgi Giorgi Giorgi',
+      'მე მიყვარს საქართველო',
+      // A list word is a word like the others only among four or more:
+      // three words, or four that are all on the list, stay under the bar.
+      'purple-monkey-dishwasher',
+      'monkey dragon master shadow',
+      'summer dragon holiday',
+    ]) {
+      test('refuses "$password"', () {
+        expect(service.isStrongEnough(password), isFalse);
+        expect(
+          service.guessBits(password),
+          lessThan(PasswordStrengthService.goodBits),
+        );
+      });
+    }
+
+    for (final password in [
+      // The examples of the final check: a random mix whose pieces read
+      // like disguised words, and random words of which some are on the
+      // common list.
+      'n1xfek8pv3dl',
+      'hazel yarn socket silver',
+      'wagon eagle piano coffee unicorn',
+      'dolphin ivory kayak wizard',
+      'thunder-magnet-apple-spider',
+      'coffee candle window thunder',
+    ]) {
+      test('takes "$password"', () {
+        expect(service.isStrongEnough(password), isTrue);
+      });
+    }
+
+    // The same random passwords every run. The floors sit a little under
+    // what this estimate takes (in brackets: the estimate before round 3,
+    // then round 3, of 1000 with the final check's seed), far above what
+    // round 3 took.
+    const lower = 'abcdefghijklmnopqrstuvwxyz';
+    const upper = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const digits = '0123456789';
+    const words = [
+      'apple',
+      'river',
+      'stone',
+      'cloud',
+      'tiger',
+      'lemon',
+      'piano',
+      'candle',
+      'forest',
+      'window',
+      'silver',
+      'rocket',
+      'garden',
+      'bridge',
+      'pencil',
+      'marble',
+      'button',
+      'coffee',
+      'jungle',
+      'mirror',
+      'planet',
+      'ribbon',
+      'saddle',
+      'tunnel',
+      'violet',
+      'walnut',
+      'yellow',
+      'zipper',
+      'anchor',
+      'basket',
+      'camera',
+      'dragonfly',
+      'engine',
+      'falcon',
+      'guitar',
+      'hammer',
+      'island',
+      'jacket',
+      'kettle',
+      'ladder',
+      'magnet',
+      'needle',
+      'orange',
+      'pepper',
+      'quartz',
+      'rabbit',
+      'sailor',
+      'ticket',
+      'umbrella',
+      'valley',
+      'wizard',
+      'yogurt',
+      'zebra',
+      'acorn',
+      'blanket',
+      'cactus',
+      'dolphin',
+      'elbow',
+      'feather',
+      'glacier',
+      'harbor',
+      'iceberg',
+      'jigsaw',
+      'kitten',
+      'lantern',
+      'meadow',
+      'nickel',
+      'oyster',
+      'parrot',
+      'quiver',
+      'raven',
+      'spider',
+      'thunder',
+      'unicorn',
+      'velvet',
+      'whistle',
+      'xylophone',
+      'yonder',
+      'zenith',
+      'almond',
+      'bucket',
+      'copper',
+      'dagger',
+      'ember',
+      'fossil',
+      'gravel',
+      'helmet',
+      'insect',
+      'jersey',
+      'kernel',
+      'lizard',
+      'mitten',
+      'napkin',
+      'otter',
+      'pillow',
+      'quill',
+      'radish',
+      'socket',
+      'turnip',
+      'urchin',
+      'vessel',
+      'wagon',
+      'yarn',
+      'zinc',
+      'arrow',
+      'bamboo',
+      'cradle',
+      'donkey',
+      'eagle',
+      'fiddle',
+      'goblet',
+      'hazel',
+      'ivory',
+      'juniper',
+      'kayak',
+      'locket',
+      'muffin',
+      'nutmeg',
+      'onion',
+      'puddle',
+    ];
+    String characters(Random random, String from, int count) => [
+          for (var i = 0; i < count; i++) from[random.nextInt(from.length)],
+        ].join();
+    String phrase(Random random, int count, String between) => [
+          for (var i = 0; i < count; i++) words[random.nextInt(words.length)],
+        ].join(between);
+    final controls = <String, (String Function(Random), double)>{
+      // (816, 712)
+      '12 characters of every kind': (
+        (random) => characters(
+              random,
+              '$lower$upper$digits!@#\$%^&*()-_=+',
+              12,
+            ),
+        0.78,
+      ),
+      // (538, 357)
+      '12 letters of both cases and digits': (
+        (random) => characters(random, '$lower$upper$digits', 12),
+        0.48,
+      ),
+      // (436, 176)
+      '12 small letters and digits': (
+        (random) => characters(random, '$lower$digits', 12),
+        0.33,
+      ),
+      // (909, 737)
+      '16 small letters and digits': (
+        (random) => characters(random, '$lower$digits', 16),
+        0.86,
+      ),
+      // (721, 589)
+      '14 digits': ((random) => characters(random, digits, 14), 0.63),
+      // (989, 884)
+      'four random words with spaces': (
+        (random) => phrase(random, 4, ' '),
+        0.95,
+      ),
+      // (964, 725)
+      'four random words written together': (
+        (random) => phrase(random, 4, ''),
+        0.87,
+      ),
+      // (1000, 998)
+      'five random words with spaces': (
+        (random) => phrase(random, 5, ' '),
+        0.99,
+      ),
+    };
+    for (final MapEntry(key: kind, value: (make, floor)) in controls.entries) {
+      test('takes most of: $kind', () {
+        final random = Random(20261222);
+        const tries = 500;
+        var taken = 0;
+        for (var i = 0; i < tries; i++) {
+          if (service.isStrongEnough(make(random))) taken++;
+        }
+        expect(taken / tries, greaterThanOrEqualTo(floor), reason: kind);
+      });
+    }
   });
 }

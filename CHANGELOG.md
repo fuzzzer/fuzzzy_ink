@@ -140,7 +140,8 @@ All notable changes to Fuzzzy Ink are documented here. The format follows
     to ask for it as a file. This holds for a paste and for a text file.
   - **More well-known password patterns are refused for new passwords:** letters and digits in turn
     (`1q2w3e4r5t6y`), a letter between dots, words with the usual swaps (`P@ssw0rd`), written dates, phone
-    numbers, keyboard rows (Georgian ones too), and a longer built-in list of common passwords. Your current
+    numbers, keyboard rows (Georgian ones too), and a longer built-in list of common passwords. A password
+    from a password manager, or four random words, is not turned down for looking like one of these. Your current
     passwords keep working.
   - On Android, a leftover note from version 1.1.7 could make the update delete the kept fingerprint copy before
     its one unlock. It is kept now.
