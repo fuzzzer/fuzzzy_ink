@@ -733,6 +733,6 @@
   "eraseFailed": "Kon nie alles uitvee nie. Om oor te begin, maak Fuzzzy Ink se berging in die toestel se instellings skoon, of skrap die app en installeer dit weer.",
   "safetyRecheckNeeded": "Hierdie klets se beskerming is weer op {name} se foon opgestel, dus tel jou vorige kontrole nie meer nie. Vergelyk julle nommers weer wanneer jy kan.",
   "lockTextTooLong": "Hierdie teks is te lank om as 'n boodskap te sluit. Maak dit korter, of stoor dit as 'n lêer en sluit die lêer.",
-  "openErrorTooLongLine": "Hierdie teks is langer as wat enige geslote boodskap kan wees. Maak seker jy het net die geslote boodskap gekopieer, alles daarvan en niks anders nie.",
+  "openErrorTooLongLine": "Hierdie teks is langer as wat 'n geslote boodskap kan wees. As jy meer as die boodskap gekopieer het, kopieer net die boodskap. As dit werklik een lang boodskap is, vra die sender om dit as 'n lêer te stuur.",
   "historyTooLargeToKeep": "Hierdie boodskap was te groot om in die geskiedenis te hou."
 }

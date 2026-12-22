@@ -733,6 +733,6 @@
   "eraseFailed": "Hindi nabura ang lahat. Para magsimula ulit, i-clear ang storage ng Fuzzzy Ink sa settings ng device, o i-delete ang app at i-install ulit.",
   "safetyRecheckNeeded": "Na-set up ulit ang proteksyon ng chat na ito sa phone ni {name}, kaya hindi na bilang ang naunang pagsuri mo. Ikumpara ulit ang mga numero ninyo kapag kaya mo na.",
   "lockTextTooLong": "Masyadong mahaba ang text na ito para i-lock bilang mensahe. Paikliin ito, o i-save bilang file at i-lock ang file.",
-  "openErrorTooLongLine": "Mas mahaba ang text na ito kaysa sa anumang naka-lock na mensahe. Tiyaking ang naka-lock na mensahe lang ang kinopya mo, buo at wala nang iba.",
+  "openErrorTooLongLine": "Mas mahaba ang text na ito kaysa sa kayang haba ng naka-lock na mensahe. Kung higit pa sa mensahe ang nakopya mo, ang mensahe lang ang kopyahin. Kung talagang isang mahabang mensahe ito, hilingin sa nagpadala na ipadala ito bilang file.",
   "historyTooLargeToKeep": "Masyadong malaki ang mensaheng ito para itago sa kasaysayan."
 }

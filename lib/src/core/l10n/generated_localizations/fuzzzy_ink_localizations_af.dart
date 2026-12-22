@@ -2616,7 +2616,7 @@ class FuzzzyInkLocalizationsAf extends FuzzzyInkLocalizations {
 
   @override
   String get openErrorTooLongLine =>
-      'Hierdie teks is langer as wat enige geslote boodskap kan wees. Maak seker jy het net die geslote boodskap gekopieer, alles daarvan en niks anders nie.';
+      'Hierdie teks is langer as wat \'n geslote boodskap kan wees. As jy meer as die boodskap gekopieer het, kopieer net die boodskap. As dit werklik een lang boodskap is, vra die sender om dit as \'n lêer te stuur.';
 
   @override
   String get historyTooLargeToKeep =>

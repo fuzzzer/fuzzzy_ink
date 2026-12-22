@@ -4514,10 +4514,10 @@ abstract class FuzzzyInkLocalizations {
   /// **'This text is too long to lock as a message. Shorten it, or save it as a file and lock the file.'**
   String get lockTextTooLong;
 
-  /// Open problem screen line under openErrorDamagedTitle: the pasted text is longer than any locked message can be.
+  /// Open problem screen line under openErrorDamagedTitle: the text is longer than a locked message can be. Either more than the message was copied, or an app without the length limit (1.1.7 and older) locked a genuinely long text; the words must not blame the copy alone.
   ///
   /// In en, this message translates to:
-  /// **'This text is longer than any locked message can be. Make sure you copied only the locked message, all of it and nothing else.'**
+  /// **'This text is longer than a locked message can be. If you copied more than the message, copy only the message. If it really is one long message, ask the sender to send it as a file.'**
   String get openErrorTooLongLine;
 
   /// History row text written in place of a message the database can never store (too large), so the chat is not blocked (security analysis round 2, 2026-12-22).

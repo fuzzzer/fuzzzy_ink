@@ -149,6 +149,32 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
   /// rest is room for the prefix and for line breaks a messenger added.
   static const maxPastedLength = ((1 << 20) + (16 << 10)) * 4 ~/ 3 + (64 << 10);
 
+  /// The pasted length of a message that holds exactly the longest text
+  /// the core locks ([LockFlowCubit.maxTextBytes]), without its envelope:
+  /// anything the core calls unreadable that is longer than this is a
+  /// message over the limit, not a damaged one. The published 1.1.7 had no
+  /// limit, so a partner who has not updated can send one (security
+  /// analysis round 3, 2026-12-22).
+  static const longestTextAsPasted = LockFlowCubit.maxTextBytes * 4 ~/ 3;
+
+  static bool _isOverLong(String blob) =>
+      blob.replaceAll(RegExp(r'\s'), '').length > longestTextAsPasted;
+
+  /// Whether the file the core did not recognise is a locked text that is
+  /// simply too long: it starts as one and is longer than the longest one.
+  static Future<bool> _isOverLongTextFile(String filePath) async {
+    try {
+      final file = File(filePath);
+      if (await file.length() <= longestTextAsPasted) return false;
+      final start = await file.openRead(0, 64).expand((part) => part).toList();
+      return String.fromCharCodes(start)
+          .trimLeft()
+          .startsWith(fuzzIdentificator);
+    } on FileSystemException {
+      return false;
+    }
+  }
+
   Future<void> _openText(String pasted) async {
     if (pasted.isEmpty) return _problem(OpenProblem.notFuzzzy);
     var text = pasted;
@@ -191,6 +217,12 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
       return _problem(OpenProblem.failed);
     }
     final peek = (res as CryptoCoreSuccess<CryptoCorePeek>).data;
+    // A locked text saved as a file that is longer than any message: the
+    // same words as for a paste, not "this isn't from Fuzzzy Ink".
+    if (peek.kind == CryptoCorePeekKind.notFuzzzy &&
+        await _isOverLongTextFile(filePath)) {
+      return _problem(OpenProblem.tooLong);
+    }
     if (peek.isTextFile) {
       String text;
       try {
@@ -411,6 +443,11 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
           CryptoCoreFailureType.io ||
           CryptoCoreFailureType.internal =>
             OpenProblem.failed,
+          // The core refuses a message over its length limit this way,
+          // before anything is spent: said as "too long", never as "cut
+          // off, ask them to send it again" (the same message would come).
+          CryptoCoreFailureType.unsupportedFormat when _isOverLong(blob) =>
+            OpenProblem.tooLong,
           _ => OpenProblem.damaged,
         },
         chat: chat,

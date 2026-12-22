@@ -88,8 +88,9 @@ enum OpenProblem {
   /// downgrade attempt, not damage (`PQ_LAYER.md` §9.4).
   downgradedReply,
 
-  /// Pasted text longer than any locked message can be: nothing is read
-  /// from it.
+  /// Longer than a locked message can be: too much was copied, or an app
+  /// without the length limit locked a genuinely long text. Nothing is
+  /// read from it and nothing is spent.
   tooLong,
   failed,
 }

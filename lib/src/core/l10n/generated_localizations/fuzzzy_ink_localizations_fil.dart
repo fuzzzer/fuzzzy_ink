@@ -2633,7 +2633,7 @@ class FuzzzyInkLocalizationsFil extends FuzzzyInkLocalizations {
 
   @override
   String get openErrorTooLongLine =>
-      'Mas mahaba ang text na ito kaysa sa anumang naka-lock na mensahe. Tiyaking ang naka-lock na mensahe lang ang kinopya mo, buo at wala nang iba.';
+      'Mas mahaba ang text na ito kaysa sa kayang haba ng naka-lock na mensahe. Kung higit pa sa mensahe ang nakopya mo, ang mensahe lang ang kopyahin. Kung talagang isang mahabang mensahe ito, hilingin sa nagpadala na ipadala ito bilang file.';
 
   @override
   String get historyTooLargeToKeep =>

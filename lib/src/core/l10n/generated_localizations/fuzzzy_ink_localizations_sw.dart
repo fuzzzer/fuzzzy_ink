@@ -2620,7 +2620,7 @@ class FuzzzyInkLocalizationsSw extends FuzzzyInkLocalizations {
 
   @override
   String get openErrorTooLongLine =>
-      'Maandishi haya ni marefu kuliko ujumbe wowote uliofungwa. Hakikisha umenakili ujumbe uliofungwa pekee, wote na si kitu kingine.';
+      'Maandishi haya ni marefu kuliko ujumbe uliofungwa unavyoweza kuwa. Ikiwa umenakili zaidi ya ujumbe, nakili ujumbe pekee. Ikiwa kweli ni ujumbe mmoja mrefu, mwombe aliyeutuma autume kama faili.';
 
   @override
   String get historyTooLargeToKeep =>

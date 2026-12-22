@@ -3047,9 +3047,9 @@
   "@lockTextTooLong": {
     "description": "Lock screen, under the text field: the text is over the limit of one locked message (1 MiB of UTF-8)."
   },
-  "openErrorTooLongLine": "This text is longer than any locked message can be. Make sure you copied only the locked message, all of it and nothing else.",
+  "openErrorTooLongLine": "This text is longer than a locked message can be. If you copied more than the message, copy only the message. If it really is one long message, ask the sender to send it as a file.",
   "@openErrorTooLongLine": {
-    "description": "Open problem screen line under openErrorDamagedTitle: the pasted text is longer than any locked message can be."
+    "description": "Open problem screen line under openErrorDamagedTitle: the text is longer than a locked message can be. Either more than the message was copied, or an app without the length limit (1.1.7 and older) locked a genuinely long text; the words must not blame the copy alone."
   },
   "historyTooLargeToKeep": "This message was too large to keep in the history.",
   "@historyTooLargeToKeep": {

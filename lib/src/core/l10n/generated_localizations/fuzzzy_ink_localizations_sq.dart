@@ -2614,7 +2614,7 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
 
   @override
   String get openErrorTooLongLine =>
-      'Ky tekst është më i gjatë se çdo mesazh i kyçur. Sigurohu që ke kopjuar vetëm mesazhin e kyçur, të gjithin dhe asgjë tjetër.';
+      'Ky tekst është më i gjatë se sa mund të jetë një mesazh i kyçur. Nëse ke kopjuar më shumë se mesazhin, kopjo vetëm mesazhin. Nëse është vërtet një mesazh i gjatë, kërkoji dërguesit ta dërgojë si skedar.';
 
   @override
   String get historyTooLargeToKeep =>

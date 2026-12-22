@@ -445,6 +445,102 @@ void main() {
       await cubit.close();
     });
 
+    group(
+        'a genuine long message from an app without the limit (security '
+        'analysis round 3)', () {
+      test(
+          'a pasted message the core refuses as over its limit is "too '
+          'long", not "cut off, ask them to send it again"', () async {
+        peekAnswers(
+          const CryptoCorePeek(
+            kind: CryptoCorePeekKind.message,
+            chatId: _ninoId,
+          ),
+        );
+        decryptAnswers(
+          const CryptoCoreFailure(CryptoCoreFailureType.unsupportedFormat),
+        );
+        final cubit = build();
+        // Longer than the longest text the core locks, shorter than what
+        // the app refuses on its own.
+        final long = 'Fuzz/${'A' * (OpenFlowCubit.longestTextAsPasted + 8)}';
+        expect(long.length, lessThan(OpenFlowCubit.maxPastedLength));
+
+        await cubit.open(OpenPastedText(long));
+
+        expect(cubit.state.problem, OpenProblem.tooLong);
+        await cubit.close();
+      });
+
+      test('the same refusal for a message of ordinary length stays "damaged"',
+          () async {
+        peekAnswers(
+          const CryptoCorePeek(
+            kind: CryptoCorePeekKind.message,
+            chatId: _ninoId,
+          ),
+        );
+        decryptAnswers(
+          const CryptoCoreFailure(CryptoCoreFailureType.unsupportedFormat),
+        );
+        final cubit = build();
+
+        await cubit.open(const OpenPastedText('Fuzz/AwEC'));
+
+        expect(cubit.state.problem, OpenProblem.damaged);
+        await cubit.close();
+      });
+
+      test(
+          'a locked text saved as a file that is longer than any message is '
+          '"too long", not "this is not from Fuzzzy Ink"', () async {
+        final file = path.join(dir.path, 'long.txt');
+        File(file).writeAsStringSync(
+          'Fuzz/${'A' * (OpenFlowCubit.longestTextAsPasted + 8)}',
+        );
+        when(
+          () => crypto.peekFile(
+            inputPath: file,
+            chatIds: any(named: 'chatIds'),
+          ),
+        ).thenAnswer(
+          (_) async => const CryptoCoreSuccess(
+            CryptoCorePeek(kind: CryptoCorePeekKind.notFuzzzy),
+          ),
+        );
+        final cubit = build();
+
+        await cubit.open(OpenChosenFile(file));
+
+        expect(cubit.state.problem, OpenProblem.tooLong);
+        await cubit.close();
+      });
+
+      test('any other large file the core does not know stays "not Fuzzzy"',
+          () async {
+        final file = path.join(dir.path, 'photo.jpg');
+        File(file).writeAsBytesSync(
+          List.filled(OpenFlowCubit.longestTextAsPasted + 8, 0x41),
+        );
+        when(
+          () => crypto.peekFile(
+            inputPath: file,
+            chatIds: any(named: 'chatIds'),
+          ),
+        ).thenAnswer(
+          (_) async => const CryptoCoreSuccess(
+            CryptoCorePeek(kind: CryptoCorePeekKind.notFuzzzy),
+          ),
+        );
+        final cubit = build();
+
+        await cubit.open(OpenChosenFile(file));
+
+        expect(cubit.state.problem, OpenProblem.notFuzzzy);
+        await cubit.close();
+      });
+    });
+
     test('the same reply again, a second reply, a stranger', () async {
       peekAnswers(
         const CryptoCorePeek(

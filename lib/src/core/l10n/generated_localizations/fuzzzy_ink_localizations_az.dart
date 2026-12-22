@@ -2593,7 +2593,7 @@ class FuzzzyInkLocalizationsAz extends FuzzzyInkLocalizations {
 
   @override
   String get openErrorTooLongLine =>
-      'Bu mətn istənilən kilidli mesajdan uzundur. Yalnız kilidli mesajı, onu bütöv və başqa heç nə olmadan kopyaladığınıza əmin olun.';
+      'Bu mətn kilidli mesajın ola biləcəyindən uzundur. Mesajdan artıq nəsə kopyalamısınızsa, yalnız mesajı kopyalayın. Bu, həqiqətən bir uzun mesajdırsa, göndərəndən onu fayl kimi göndərməsini xahiş edin.';
 
   @override
   String get historyTooLargeToKeep =>
