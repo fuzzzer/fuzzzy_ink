@@ -3,11 +3,20 @@
 
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
+import '../error.dart';
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `finished`, `note_damaged_run`, `run_ticket`, `run`, `running`, `take_damaged_run`
+// These functions are ignored because they are not marked as `pub`: `finished`, `forget_damaged_run`, `is_damaged_run`, `note_damaged_run`, `run_ticket`, `run`, `running`, `sync_to_disk`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `JobKind`, `PreparedJob`
+
+/// Forces a kept container and its folder's entry for it to disk
+/// (PROTOCOL.md §10.3a). The app calls it after it renamed or moved a kept
+/// container and before it acknowledges the receipt, so the name its
+/// history row points at survives a power loss. `Io` when the file is not
+/// there or cannot be synced; nothing else is touched.
+Future<void> syncKeptFile({required String path}) =>
+    FuzzyCryptoCoreLib.instance.api.crateApiFilesSyncKeptFile(path: path);
 
 Future<FileJob> newFileJob() =>
     FuzzyCryptoCoreLib.instance.api.crateApiFilesNewFileJob();

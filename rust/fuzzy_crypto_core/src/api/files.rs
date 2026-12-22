@@ -56,6 +56,37 @@ pub(crate) fn forget_damaged_run(receipt: &str) {
         .retain(|noted| noted != receipt);
 }
 
+/// Forces the file at `path` and, on unix, its folder's entry for it to
+/// disk. `Io` when the file cannot be opened or synced.
+fn sync_to_disk(path: &Path) -> Result<(), CoreError> {
+    (|| -> std::io::Result<()> {
+        // Syncing needs no write access on unix; elsewhere it does, and a
+        // read-only file is then left to the system.
+        #[cfg(unix)]
+        std::fs::File::open(path)?.sync_all()?;
+        #[cfg(not(unix))]
+        match std::fs::OpenOptions::new().write(true).open(path) {
+            Ok(file) => file.sync_all()?,
+            Err(_) => drop(std::fs::File::open(path)?),
+        }
+        #[cfg(unix)]
+        if let Some(parent) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
+            std::fs::File::open(parent)?.sync_all()?;
+        }
+        Ok(())
+    })()
+    .map_err(|_| CoreError::Io)
+}
+
+/// Forces a kept container and its folder's entry for it to disk
+/// (PROTOCOL.md §10.3a). The app calls it after it renamed or moved a kept
+/// container and before it acknowledges the receipt, so the name its
+/// history row points at survives a power loss. `Io` when the file is not
+/// there or cannot be synced; nothing else is touched.
+pub fn sync_kept_file(path: String) -> Result<(), CoreError> {
+    sync_to_disk(Path::new(&path))
+}
+
 /// One event of a file job — maps 1:1 onto the app's `FileProcessingProgress`.
 ///
 /// `progress` is the fraction of chunks done (one event per chunk). The last
@@ -320,7 +351,11 @@ impl CryptoCore {
     /// write that spends the container's key message, the file key is sealed
     /// under the chat's history key (the seal [`CryptoCore::keep_received_file`]
     /// makes) and kept with `tag` — the app's name for the kept container,
-    /// its stored path — and the sender's file name. The ticket carries the
+    /// its stored path — and the sender's file name. Before that write the
+    /// container at `input` and its folder are synced to disk (`Io` if that
+    /// fails, nothing spent): the app copied it there a moment ago, and a
+    /// power loss must not leave a spent key with a short container. The
+    /// ticket carries the
     /// seal ([`FileTicket::kept_key`]) and the receipt the app acknowledges
     /// once its history row is written. A chat with too many unsaved results
     /// is `Io`, before anything is spent.
@@ -344,6 +379,9 @@ impl CryptoCore {
         let input = PathBuf::from(input);
         let header = files::peek_header(&input)?;
         let fingerprint = files::header_fingerprint(&header)?;
+        // The kept container is the only copy the spent key will ever open:
+        // it is on disk, with its name, before the key message is spent.
+        sync_to_disk(&input)?;
         let (key, original_name, receipt, seal) =
             self.opened_mut()?.with_state_mut(&chat_id, |state| {
                 let (key, name, seal, waited) = match files::unwrap_file_key(state, &header) {

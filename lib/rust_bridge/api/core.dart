@@ -118,6 +118,8 @@ abstract class CryptoCore implements RustOpaqueInterface {
   /// proved its container damaged keeps its file key in the chat's state
   /// (bounded, see [`crate::state::DamagedFile`]), so an intact copy of
   /// the same container still opens although its key message is spent.
+  /// An acknowledgement whose state write failed (`Io`) changed nothing,
+  /// the word of damage included: acknowledging again is the same call.
   Future<void> acknowledge({required String chatId, required String receipt});
 
   /// `Connected` once this side holds a session, `Invited` before.
@@ -301,7 +303,11 @@ abstract class CryptoCore implements RustOpaqueInterface {
   /// write that spends the container's key message, the file key is sealed
   /// under the chat's history key (the seal [`CryptoCore::keep_received_file`]
   /// makes) and kept with `tag` — the app's name for the kept container,
-  /// its stored path — and the sender's file name. The ticket carries the
+  /// its stored path — and the sender's file name. Before that write the
+  /// container at `input` and its folder are synced to disk (`Io` if that
+  /// fails, nothing spent): the app copied it there a moment ago, and a
+  /// power loss must not leave a spent key with a short container. The
+  /// ticket carries the
   /// seal ([`FileTicket::kept_key`]) and the receipt the app acknowledges
   /// once its history row is written. A chat with too many unsaved results
   /// is `Io`, before anything is spent.
@@ -310,7 +316,8 @@ abstract class CryptoCore implements RustOpaqueInterface {
   /// check and is only found out by the run, after its key message is
   /// spent. When such a run ends `corrupt` and the app acknowledges the
   /// receipt, the file key is set aside in the chat's state (at most 4 per
-  /// chat, each for at most 64 further kept results). A later call on an
+  /// chat, each for at most 64 further kept results and seven days from
+  /// the first proof of damage, never started over). A later call on an
   /// intact copy of the same container — the same header, byte for byte —
   /// then answers a ticket from that key instead of `Replay`, as a new
   /// kept result.
@@ -381,7 +388,9 @@ abstract class CryptoCore implements RustOpaqueInterface {
   /// Every chat the store holds a state file for, with its handshake
   /// status and its number of unsaved results, sorted by chat id. A state
   /// that does not open (damaged, or written by a newer build) is left
-  /// out, never an error for the whole list.
+  /// out, never an error for the whole list. Also drops, with one state
+  /// write per chat that has one, every damaged file's key whose wait is
+  /// over (PROTOCOL.md §10.3a).
   Future<List<StoredChat>> storedChats();
 }
 

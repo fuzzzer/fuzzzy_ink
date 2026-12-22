@@ -416,3 +416,44 @@ fn a_failed_acknowledgement_write_keeps_the_word_of_damage() {
     run(&mut ticket, &output).unwrap();
     assert_eq!(fs::read(&output).unwrap(), plaintext);
 }
+
+/// Security analysis round 3: the kept container is synced before its key
+/// message is spent; one that cannot be synced spends nothing.
+#[cfg(unix)]
+#[test]
+fn a_container_that_cannot_be_synced_spends_nothing() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let mut a = Device::new();
+    let mut b = Device::new();
+    pair(&mut a, &mut b, CHAT_X);
+    let plaintext = pattern(20_000);
+    let sealed = send(&mut a, CHAT_X, "f.bin", &plaintext);
+    let folder = b.path("kept");
+    fs::create_dir(&folder).unwrap();
+    let copy = folder.join("f.bin.fuzz");
+    fs::copy(&sealed, &copy).unwrap();
+    // The folder can be searched but not opened: its entry cannot be synced.
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o300)).unwrap();
+    let refused = b
+        .core
+        .prepare_file_receive_kept(
+            CHAT_X.into(),
+            copy.to_string_lossy().into_owned(),
+            TAG.into(),
+        )
+        .err();
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(refused, Some(CoreError::Io));
+    assert!(b.core.pending_items(CHAT_X.into()).unwrap().is_empty());
+
+    let mut ticket = received(&mut b, &copy);
+    let output = b.path("f.out");
+    run(&mut ticket, &output).unwrap();
+    assert_eq!(fs::read(&output).unwrap(), plaintext);
+    crate::api::files::sync_kept_file(copy.to_string_lossy().into_owned()).unwrap();
+    assert_eq!(
+        crate::api::files::sync_kept_file(b.path("missing").to_string_lossy().into_owned()),
+        Err(CoreError::Io)
+    );
+}
