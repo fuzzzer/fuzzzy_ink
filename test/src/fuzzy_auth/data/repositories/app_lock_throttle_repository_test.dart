@@ -312,6 +312,83 @@ void main() {
     });
   });
 
+  group('security analysis round 3 (2026-12-22)', () {
+    late Duration boot;
+    AppLockThrottleRepository process() => AppLockThrottleRepository(
+          localDataSource: AppLockThrottleLocalDataSource(),
+          now: () => wall,
+          bootClock: () => boot,
+        );
+
+    void pass(Duration time) {
+      wall = wall.add(time);
+      boot += time;
+    }
+
+    Future<String?> stored() => const FlutterSecureStorage()
+        .read(key: AppLockThrottleLocalDataSource.storageKey);
+
+    setUp(() => boot = const Duration(hours: 5));
+
+    test(
+        'a wait served with the app closed is recorded as over, so a '
+        'restart of the device does not impose it again', () async {
+      final first = process();
+      for (var i = 0; i < 10; i++) {
+        final data = await first.read();
+        pass(data.remainingAt(wall));
+        await first.save((await first.read()).afterFailure(wall));
+      }
+      expect(
+        (await first.read()).remainingAt(wall),
+        const Duration(minutes: 15),
+      );
+
+      // The app is closed for an hour: the wait is over.
+      pass(const Duration(hours: 1));
+      final second = process();
+      final seen = await second.read();
+      expect(seen.remainingAt(wall), Duration.zero);
+      expect(seen.failedAttempts, 10);
+      // Recorded: the same count, no wait left to repeat.
+      final record = await AppLockThrottleLocalDataSource().read();
+      expect(record.failedAttempts, 10);
+      expect(record.lockedUntil, isNull);
+      final written = await stored();
+      // A second read writes nothing more.
+      await second.read();
+      expect(await stored(), written);
+
+      // The device restarts, twice: no wait either time.
+      for (final uptime in [40, 15]) {
+        boot = Duration(seconds: uptime);
+        wall = wall.add(const Duration(minutes: 2));
+        final again = await process().read();
+        expect(again.remainingAt(wall), Duration.zero);
+        expect(again.failedAttempts, 10);
+      }
+
+      // The next wrong password still moves on from the same count.
+      final last = process();
+      await last.save((await last.read()).afterFailure(wall));
+      final next = await last.read();
+      expect(next.failedAttempts, 11);
+      expect(next.remainingAt(wall), const Duration(minutes: 15));
+    });
+
+    test('a wait not yet served is still waited after a restart', () async {
+      final first = process();
+      for (var i = 0; i < AppLockThrottleData.freeAttempts; i++) {
+        await first.save((await first.read()).afterFailure(wall));
+      }
+      boot = const Duration(seconds: 10);
+      expect(
+        (await process().read()).remainingAt(wall),
+        const Duration(seconds: 30),
+      );
+    });
+  });
+
   test('the device has a boot clock here, and it moves forward', () async {
     final first = BootClock.read() ?? Duration.zero;
     expect(first, greaterThan(Duration.zero));

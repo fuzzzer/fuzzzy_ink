@@ -23,7 +23,8 @@ import 'package:fuzzzy_ink/src/src.dart';
 ///   mark: only what was recorded as served counts and the rest is waited
 ///   again. Progress is recorded every few seconds while it is read
 ///   ([read], which the lock screen's countdown calls), so that rest is
-///   short.
+///   short; a wait found fully served is recorded as over, so it is never
+///   waited a second time.
 ///
 /// What [read] answers carries the wait as an end on the wall clock of this
 /// moment, for the callers' `remainingAt(now)`; [remainingNow] gives the
@@ -145,8 +146,16 @@ class AppLockThrottleRepository {
     final served = data.served + credit;
     if (served >= wait) {
       _bootEnd = null;
+      _ownMark = null;
       // The count stays; its wait is over, whatever the wall clock says.
-      return AppLockThrottleData(failedAttempts: data.failedAttempts);
+      // That is recorded once: left as it was, the record still said
+      // "nothing served", and after a restart of the device (the boot
+      // clock reads less than the mark) the whole wait was imposed again,
+      // at every restart until a password was tried (security analysis
+      // round 3, 2026-12-22). A write that fails is tried at the next read.
+      final over = AppLockThrottleData(failedAttempts: data.failedAttempts);
+      await _record(over);
+      return over;
     }
     if (credit >= _recordEvery) {
       await _record(data.withProgress(served, boot));
