@@ -123,6 +123,37 @@ class _Chats extends Fake implements ChatGeneralDataListRepository {
       acceptances[chatId] == acceptance.replaceAll(RegExp(r'\s'), '');
 }
 
+/// The real core, whose sync of a kept container can be made to fail (a
+/// full or failing disk), and which notes every path it was asked to sync
+/// and whether the receipt was acknowledged by then.
+class _Core extends CryptoCoreService {
+  _Core({required super.storeDirectoryPath});
+
+  bool syncFails = false;
+  final synced = <String>[];
+  final acknowledged = <String>[];
+
+  /// What was acknowledged at the moment of each sync.
+  final acknowledgedAtSync = <List<String>>[];
+
+  @override
+  Future<CryptoCoreResponse<void>> syncKeptFile(String path) async {
+    acknowledgedAtSync.add([...acknowledged]);
+    if (syncFails) return const CryptoCoreFailure(CryptoCoreFailureType.io);
+    synced.add(path);
+    return super.syncKeptFile(path);
+  }
+
+  @override
+  Future<CryptoCoreResponse<void>> acknowledge({
+    required String chatId,
+    required String receipt,
+  }) {
+    acknowledged.add(receipt);
+    return super.acknowledge(chatId: chatId, receipt: receipt);
+  }
+}
+
 /// One phone: its core store, its two tables and its sealed files folder.
 class _Phone {
   _Phone._(this.dir, this.service, this._setup) {
@@ -139,7 +170,7 @@ class _Phone {
   }
 
   final Directory dir;
-  final CryptoCoreService service;
+  final _Core service;
   final CryptoCoreMasterKeySetup _setup;
   final rows = _Rows();
   final chats = _Chats();
@@ -149,7 +180,7 @@ class _Phone {
 
   static Future<_Phone> start(String name) async {
     final dir = Directory.systemTemp.createTempSync('pending_work_$name');
-    final service = CryptoCoreService(storeDirectoryPath: dir.path);
+    final service = _Core(storeDirectoryPath: dir.path);
     final setup = _dataOf(await service.createMasterKey(_password));
     return _Phone._(dir, service, setup);
   }
@@ -754,6 +785,146 @@ void main() {
       expect(File(kept).existsSync(), isFalse);
       expect(await b.pendingCount(_chatId), 0);
       expect(await openFromHistory((await fileRows()).single), content);
+    });
+
+    group(
+        'is on disk under its final name before the core forgets its key '
+        '(security analysis round 3)', () {
+      Future<({String kept, CryptoCoreReceivedFile received})> receive() async {
+        final kept = await keptCopy();
+        final received = _dataOf(
+          await b.kept.receiveFile(
+            chatId: _chatId,
+            containerPath: kept,
+            outputDirectoryPath: await b.files.newHandoffFolder(),
+          ),
+        );
+        await received.handler!.progressStream.drain<void>();
+        return (kept: kept, received: received);
+      }
+
+      test(
+          'the renamed container is synced, with its absolute final path, '
+          'before the acknowledgement', () async {
+        final (:kept, :received) = await receive();
+        final row = await b.kept.saveReceivedFile(
+          chatId: _chatId,
+          receipt: received.receipt,
+          keptKey: received.keptKey,
+          containerPath: kept,
+          innerName: received.originalName,
+        );
+        final target = path.join(folder, 'report.pdf.fuzz');
+        expect(b.files.resolve(row!.encryptedMessage), target);
+        expect(b.service.synced, [target]);
+        expect(path.isAbsolute(target), isTrue);
+        // Nothing was acknowledged when the sync was asked.
+        expect(b.service.acknowledgedAtSync.single, isEmpty);
+        expect(b.service.acknowledged, [received.receipt]);
+        expect(await b.pendingCount(_chatId), 0);
+      });
+
+      test(
+          'a sync that fails acknowledges nothing: the row is there, the '
+          'key stays kept, and the next unlock syncs and acknowledges',
+          () async {
+        final (:kept, :received) = await receive();
+        b.service.syncFails = true;
+        final row = await b.kept.saveReceivedFile(
+          chatId: _chatId,
+          receipt: received.receipt,
+          keptKey: received.keptKey,
+          containerPath: kept,
+          innerName: received.originalName,
+        );
+        // The file is usable now: its row is written and opens.
+        expect(row, isNotNull);
+        expect(await openFromHistory(row!), content);
+        expect(b.service.acknowledged, isEmpty);
+        expect(await b.pendingCount(_chatId), 1);
+
+        // Still failing at the next unlock: still kept, still one row.
+        await b.killAndUnlock();
+        await b.kept.replay();
+        expect(b.service.acknowledged, isEmpty);
+        expect(await b.pendingCount(_chatId), 1);
+        expect((await fileRows()).length, 1);
+
+        // The disk takes the sync: acknowledged, nothing doubled.
+        b.service.syncFails = false;
+        await b.killAndUnlock();
+        await b.kept.replay();
+        final target = path.join(folder, 'report.pdf.fuzz');
+        expect(b.service.synced, [target]);
+        expect(b.service.acknowledged, [received.receipt]);
+        expect(await b.pendingCount(_chatId), 0);
+        expect(await openFromHistory((await fileRows()).single), content);
+      });
+
+      test(
+          'a replay that finishes an interrupted rename syncs the final '
+          'name before it acknowledges', () async {
+        final kept = await keptCopy();
+        final received = _dataOf(
+          await b.kept.receiveFile(
+            chatId: _chatId,
+            containerPath: kept,
+            outputDirectoryPath: await b.files.newHandoffFolder(),
+          ),
+        );
+        final target = path.join(folder, 'report.pdf.fuzz');
+        await b.messages.addMessage(
+          MessageData(
+            id: 0,
+            chatId: _chatId,
+            type: MessageType.file,
+            encryptedMessage: b.files.storedPathOf(target),
+            decryptedMessage: '',
+            sentAt: DateTime.now(),
+            isSent: false,
+            keptFileKey: base64Encode(received.keptKey),
+          ),
+        );
+        await b.killAndUnlock();
+
+        await b.kept.replay();
+        expect(b.service.synced, [target]);
+        expect(b.service.acknowledgedAtSync.single, isEmpty);
+        expect(b.service.acknowledged, [received.receipt]);
+      });
+
+      test(
+          'a row whose container is gone under both names is acknowledged '
+          'without a sync: nothing is left to keep a key for', () async {
+        final kept = await keptCopy();
+        final received = _dataOf(
+          await b.kept.receiveFile(
+            chatId: _chatId,
+            containerPath: kept,
+            outputDirectoryPath: await b.files.newHandoffFolder(),
+          ),
+        );
+        await b.messages.addMessage(
+          MessageData(
+            id: 0,
+            chatId: _chatId,
+            type: MessageType.file,
+            encryptedMessage:
+                b.files.storedPathOf(path.join(folder, 'report.pdf.fuzz')),
+            decryptedMessage: '',
+            sentAt: DateTime.now(),
+            isSent: false,
+            keptFileKey: base64Encode(received.keptKey),
+          ),
+        );
+        File(kept).deleteSync();
+        await b.killAndUnlock();
+
+        await b.kept.replay();
+        expect(b.service.synced, isEmpty);
+        expect(b.service.acknowledged, [received.receipt]);
+        expect(await b.pendingCount(_chatId), 0);
+      });
     });
 
     test('that the run proved damaged is dropped, key and container', () async {

@@ -109,6 +109,30 @@ class PendingWorkRepository {
     }
   }
 
+  /// Acknowledges a kept received file, after its container at
+  /// [containerPath] (absolute, under its final name) is on disk for good.
+  ///
+  /// The row is written with full durability, but the container's rename
+  /// is not: acknowledged before the name is on disk, a power loss could
+  /// leave a row that points at a name the folder no longer has, while the
+  /// core has already dropped its copy of the key and nothing is pending
+  /// to repair it (security analysis round 3, 2026-12-22). So the core
+  /// syncs the file and its folder entry first. If that fails, nothing is
+  /// acknowledged: the item stays kept, and the next unlock's replay finds
+  /// the row, tries again and acknowledges then.
+  Future<void> _acknowledgeFile(
+    String chatId,
+    String receipt,
+    String containerPath,
+  ) async {
+    final synced = await cryptoCoreService.syncKeptFile(containerPath);
+    if (synced is CryptoCoreFailure<void>) {
+      logger.w('KEPT: a kept container is not on disk yet: ${synced.type}');
+      return;
+    }
+    await _acknowledge(chatId, receipt);
+  }
+
   /// Opens a pasted message [blob] of [chatId] and writes its history row
   /// from the seal the core made in the same step.
   Future<KeptText> openText({
@@ -403,12 +427,14 @@ class PendingWorkRepository {
       notifyListeners: true,
     );
     var storedPath = message.encryptedMessage;
+    var finalPath = target;
     if (!path.equals(target, containerPath)) {
       try {
         await File(containerPath).rename(target);
       } on FileSystemException catch (error) {
         // The container keeps the name it arrived under.
         logger.w('KEPT: a kept container keeps its name: $error');
+        finalPath = containerPath;
         storedPath = userFileStore.storedPathOf(containerPath);
         await messageDataRepository.moveReceivedFileRow(
           chatId: chatId,
@@ -417,7 +443,7 @@ class PendingWorkRepository {
         );
       }
     }
-    await _acknowledge(chatId, receipt);
+    await _acknowledgeFile(chatId, receipt, finalPath);
     return message.copyWith(id: id, encryptedMessage: storedPath);
   }
 
@@ -542,10 +568,18 @@ class PendingWorkRepository {
       // Killed between the row and the rename: finish the rename, or point
       // the row back at the container.
       final target = userFileStore.resolve(row.encryptedMessage);
-      if (!await File(target).exists() && await File(containerPath).exists()) {
+      var finalPath = target;
+      if (!await File(target).exists()) {
+        if (!await File(containerPath).exists()) {
+          // Neither name is there any more (deleted as damaged, or by the
+          // person's system): nothing is left to make durable or to keep a
+          // key for.
+          return _acknowledge(chatId, item.receipt);
+        }
         try {
           await File(containerPath).rename(target);
         } on FileSystemException {
+          finalPath = containerPath;
           await messageDataRepository.moveReceivedFileRow(
             chatId: chatId,
             keptFileKey: keptFileKey,
@@ -553,7 +587,9 @@ class PendingWorkRepository {
           );
         }
       }
-      return _acknowledge(chatId, item.receipt);
+      // Also the case of a sync that failed the first time: the row is
+      // there, the container has its name, only the acknowledgement waits.
+      return _acknowledgeFile(chatId, item.receipt, finalPath);
     }
     if (!await File(containerPath).exists()) {
       // The container is gone (deleted as damaged, or by the person's

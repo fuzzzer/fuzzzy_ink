@@ -289,6 +289,15 @@ class CryptoCoreService {
     return _guarded(() => rust_formats.fileIsProtected(input: inputPath));
   }
 
+  /// Forces the kept container at [path] (absolute) and its folder's entry
+  /// for it to disk (`PROTOCOL.md` §10.3a). Asked after the container has
+  /// its final name and before its receipt is acknowledged, so the name the
+  /// history row points at survives a power loss. `io` when the file is
+  /// not there or cannot be synced; nothing else is touched.
+  Future<CryptoCoreResponse<void>> syncKeptFile(String path) {
+    return _guarded(() => rust_files.syncKeptFile(path: path));
+  }
+
   /// The chat's post-quantum status; a chat the store does not know is
   /// `unknownChat`.
   Future<CryptoCoreResponse<PqStatus>> pqStatus(String chatId) {

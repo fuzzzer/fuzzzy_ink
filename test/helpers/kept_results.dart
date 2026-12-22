@@ -78,6 +78,8 @@ void stubKeptCore(CryptoCoreService crypto) {
       receipt: any(named: 'receipt'),
     ),
   ).thenAnswer((_) async => const CryptoCoreSuccess<void>(null));
+  when(() => crypto.syncKeptFile(any()))
+      .thenAnswer((_) async => const CryptoCoreSuccess<void>(null));
   when(crypto.storedChats).thenAnswer(
     (_) async => const CryptoCoreSuccess(<CryptoCoreStoredChat>[]),
   );
