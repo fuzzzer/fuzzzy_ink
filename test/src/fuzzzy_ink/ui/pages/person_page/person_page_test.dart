@@ -277,7 +277,11 @@ void main() {
       await tester.pumpAndSettle();
       verify(() => history.reloadMessages()).called(1);
       // Any message in or out can move the quantum protection on.
-      verify(list.refreshVerification).called(1);
+      verify(
+        () => list.refreshVerification(
+          unmarkedByPerson: any(named: 'unmarkedByPerson'),
+        ),
+      ).called(1);
 
       await tester.tap(find.byKey(const Key('btn.person.lock')));
       await tester.pumpAndSettle();
@@ -441,6 +445,7 @@ void main() {
       WidgetTester tester,
       PqStatus status, {
       bool offer = false,
+      bool recheck = false,
       Locale locale = const Locale('en'),
     }) async {
       showHistory(_history);
@@ -448,6 +453,7 @@ void main() {
         [personChat()],
         protection: {peopleChatId: status},
         quantumCheckOffers: offer ? {peopleChatId} : const {},
+        quantumRechecks: recheck ? {peopleChatId} : const {},
       );
       await pumpPerson(
         tester,
@@ -549,6 +555,43 @@ void main() {
         find.text('to ${AppRouter.chatVerifyNumber} Nino'),
         findsOneWidget,
       );
+    });
+
+    testWidgets(
+        'a check the core withdrew is said calmly, in its own words, in '
+        'place of the one-time offer, and opens the numbers (security '
+        'analysis round 2)', (tester) async {
+      final list = await pumpWith(
+        tester,
+        pqStatusOf(PqChatState.protected),
+        offer: true,
+        recheck: true,
+      );
+
+      expect(find.byKey(const Key('notice.person.recheck')), findsOneWidget);
+      expect(find.text(en.safetyRecheckNeeded('Nino')), findsOneWidget);
+      expect(
+        find.byKey(const Key('notice.person.quantumCheck')),
+        findsNothing,
+      );
+      // The offer is not used up by it.
+      verifyNever(() => list.quantumCheckOffered(any()));
+
+      await tester.tap(find.byKey(const Key('notice.person.recheck')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('to ${AppRouter.chatVerifyNumber} Nino'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('compared again: the note is gone', (tester) async {
+      await pumpWith(
+        tester,
+        pqStatusOf(PqChatState.protected, checked: true),
+        recheck: true,
+      );
+      expect(find.byKey(const Key('notice.person.recheck')), findsNothing);
     });
 
     testWidgets('the offer closes with its close button', (tester) async {

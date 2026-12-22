@@ -43,7 +43,11 @@ void main() {
           ),
     );
     final list = chatListOf([alice]);
-    when(list.refreshVerification).thenAnswer((_) async {});
+    when(
+      () => list.refreshVerification(
+        unmarkedByPerson: any(named: 'unmarkedByPerson'),
+      ),
+    ).thenAnswer((_) async {});
     when(() => list.deleteChat(chatId: any(named: 'chatId')))
         .thenAnswer((_) async {});
     await pumpPeople(
@@ -86,7 +90,11 @@ void main() {
     await tester.pumpAndSettle();
 
     verify(() => cubit.setVerified(verified: true)).called(1);
-    verify(list.refreshVerification).called(1);
+    verify(
+      () => list.refreshVerification(
+        unmarkedByPerson: any(named: 'unmarkedByPerson'),
+      ),
+    ).called(1);
     expect(find.text('to /person/checked Alice'), findsOneWidget);
   });
 
@@ -101,7 +109,11 @@ void main() {
     await tester.tap(find.text('Same numbers'));
     await tester.pump();
     await tester.pump();
-    verifyNever(list.refreshVerification);
+    verifyNever(
+      () => list.refreshVerification(
+        unmarkedByPerson: any(named: 'unmarkedByPerson'),
+      ),
+    );
     expect(find.text("Couldn't save that. Try again."), findsOneWidget);
     await tester.pumpAndSettle(const Duration(seconds: 3));
   });
@@ -135,7 +147,11 @@ void main() {
     await tester.pump();
     await tester.pump();
     verify(() => cubit.setVerified(verified: false)).called(1);
-    verify(list.refreshVerification).called(1);
+    // The list is told it was the person, so the missing check is not
+    // reported as withdrawn by the core (security analysis round 2).
+    verify(
+      () => list.refreshVerification(unmarkedByPerson: alice.chatId),
+    ).called(1);
     expect(find.text('Alice is now Not checked.'), findsOneWidget);
     await tester.pumpAndSettle(const Duration(seconds: 3));
   });
@@ -233,7 +249,11 @@ void main() {
       await tester.tap(find.text('Same numbers'));
       await tester.pumpAndSettle();
       verify(() => cubit.setVerified(verified: true)).called(1);
-      verify(list.refreshVerification).called(1);
+      verify(
+        () => list.refreshVerification(
+          unmarkedByPerson: any(named: 'unmarkedByPerson'),
+        ),
+      ).called(1);
     });
 
     testWidgets('checked on the new number: nothing more to do',
@@ -297,7 +317,11 @@ void main() {
       await tester.pumpAndSettle();
 
       verify(() => cubit.setVerified(verified: false)).called(1);
-      verify(list.refreshVerification).called(1);
+      verify(
+        () => list.refreshVerification(
+          unmarkedByPerson: any(named: 'unmarkedByPerson'),
+        ),
+      ).called(1);
       expect(find.byKey(const Key('notice.mismatch')), findsOneWidget);
     });
 
@@ -333,6 +357,39 @@ void main() {
         expect(find.text('Mark as not checked'), findsOneWidget);
       });
     }
+
+    for (final waiting in [
+      PqChatState.sendingProtected,
+      PqChatState.upgrading,
+    ]) {
+      testWidgets(
+          'never checked, upgraded here, partner not switched ($waiting): '
+          'the same wait, and neither Same nor Different, which would be a '
+          'sure false mismatch (security analysis round 2)', (tester) async {
+        await pumpSafety(
+          tester,
+          state: stateOf(pqStatusOf(waiting), isVerified: false),
+        );
+        expect(find.byKey(const Key('notice.safety.quantumWaiting')), findsOne);
+        expect(find.text(en.safetyQuantumWaiting('Alice')), findsOneWidget);
+        expect(find.text('Same numbers'), findsNothing);
+        expect(find.text('Different numbers'), findsNothing);
+        expect(find.text('Mark as not checked'), findsNothing);
+        expect(find.byKey(const Key('notice.mismatch')), findsNothing);
+        verifyNever(() => cubit.setVerified(verified: any(named: 'verified')));
+      });
+    }
+
+    testWidgets(
+        'never checked on a fully protected chat still compares: Same and '
+        'Different', (tester) async {
+      await pumpSafety(
+        tester,
+        state: stateOf(pqStatusOf(PqChatState.protected), isVerified: false),
+      );
+      expect(find.text('Same numbers'), findsOneWidget);
+      expect(find.text('Different numbers'), findsOneWidget);
+    });
 
     testWidgets(
         'status unreadable on a checked chat: no "checked before", no Same, '

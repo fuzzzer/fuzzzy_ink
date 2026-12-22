@@ -55,7 +55,9 @@ class ProvidedSafetyNumberPage extends StatelessWidget {
       }
       return false;
     }
-    await listCubit.refreshVerification();
+    await listCubit.refreshVerification(
+      unmarkedByPerson: verified ? null : chatGeneralData.chatId,
+    );
     return true;
   }
 
@@ -125,34 +127,39 @@ class ProvidedSafetyNumberPage extends StatelessWidget {
         return FlowScaffold(
           qaId: 'safety',
           title: title,
-          footer: state.isVerified && !state.needsQuantumCheck
-              ? FuzzzyButton(
-                  qaId: 'safety.unmark',
-                  label: localizations.safetyMarkNotChecked,
-                  variant: FuzzzyButtonVariant.secondary,
-                  onPressed: () => _unmark(context),
-                )
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (!state.protectionUnknown) ...[
-                      FuzzzyButton(
-                        qaId: 'safety.same',
-                        label: localizations.safetySame,
-                        icon: const Icon(Icons.check),
-                        onPressed: () => _same(context),
-                      ),
-                      SizedBox(height: space.s + space.xs / 2),
-                    ],
-                    FuzzzyButton(
-                      qaId: 'safety.different',
-                      label: localizations.safetyDifferent,
+          // While the partner's phone still shows the old number, comparing
+          // gives a sure mismatch: neither Same nor Different is offered,
+          // checked before or not (security analysis round 2, 2026-12-22).
+          footer: state.waitsForPartnerNumber && !state.isVerified
+              ? null
+              : state.isVerified && !state.needsQuantumCheck
+                  ? FuzzzyButton(
+                      qaId: 'safety.unmark',
+                      label: localizations.safetyMarkNotChecked,
                       variant: FuzzzyButtonVariant.secondary,
-                      onPressed: () => _different(context),
+                      onPressed: () => _unmark(context),
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (!state.protectionUnknown) ...[
+                          FuzzzyButton(
+                            qaId: 'safety.same',
+                            label: localizations.safetySame,
+                            icon: const Icon(Icons.check),
+                            onPressed: () => _same(context),
+                          ),
+                          SizedBox(height: space.s + space.xs / 2),
+                        ],
+                        FuzzzyButton(
+                          qaId: 'safety.different',
+                          label: localizations.safetyDifferent,
+                          variant: FuzzzyButtonVariant.secondary,
+                          onPressed: () => _different(context),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
           children: [
             if (leadNotice != null) ...[
               InkNotice(

@@ -291,7 +291,25 @@ class FuzzyLinkHandler {
           acceptance: payload.rawAcceptanceContent,
         );
         if (checkRes is CryptoCoreSuccess<void>) {
-          _showPairingWarning(chat);
+          // Without a remembered first reply (a pairing repaired from an
+          // older build's half-done handshake) there is nothing this one
+          // differs from: no alarm (security analysis round 2).
+          if (_chatRepository.hasPairedAcceptance(chatId)) {
+            _showPairingWarning(chat);
+          } else {
+            _showMessage(_l10n.alreadyConnected);
+          }
+        } else if ((checkRes as CryptoCoreFailure<void>).type ==
+            CryptoCoreFailureType.unprotected) {
+          // A classical reply to a protected invite: Open has the words
+          // for it ("not the protected reply your invite asked for"), the
+          // same as for a pasted one, instead of a generic toast.
+          _navigateCleanly(
+            AppRouter.open,
+            extra: OpenPagePayload(
+              request: OpenPastedText(payload.rawAcceptanceContent),
+            ),
+          );
         } else {
           _showMessage(_l10n.failedToProcessAcceptance);
         }

@@ -152,6 +152,7 @@ MockChatGeneralDataListCubit chatListOf(
   StateStatus status = StateStatus.success,
   Map<String, PqStatus> protection = const {},
   Set<String> quantumCheckOffers = const {},
+  Set<String> quantumRechecks = const {},
 }) {
   final cubit = MockChatGeneralDataListCubit();
   whenListen(
@@ -169,9 +170,14 @@ MockChatGeneralDataListCubit chatListOf(
       },
       protectionOf: protection,
       quantumCheckOfferIds: quantumCheckOffers,
+      quantumRecheckIds: quantumRechecks,
     ),
   );
-  when(cubit.refreshVerification).thenAnswer((_) async {});
+  when(
+    () => cubit.refreshVerification(
+      unmarkedByPerson: any(named: 'unmarkedByPerson'),
+    ),
+  ).thenAnswer((_) async {});
   when(() => cubit.quantumCheckOffered(any())).thenAnswer((_) async {});
   return cubit;
 }

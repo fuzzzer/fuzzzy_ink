@@ -76,6 +76,7 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
   /// [confirmOpen]. A link that holds anything but a message for one of the
   /// person's people opens nothing.
   Future<void> _recogniseLinkedMessage(String blob) async {
+    if (blob.length > maxPastedLength) return _problem(OpenProblem.tooLong);
     final res = await cryptoCoreService.peekPasted(
       text: blob,
       chatIds: await _connectedChatIds(),
@@ -142,6 +143,12 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
     );
   }
 
+  /// The longest pasted text that can be a locked message: the core opens
+  /// a message blob of at most 1 MiB of text plus 16 KiB
+  /// (`MAX_MESSAGE_BLOB_LEN`), which is a third longer as pasted text; the
+  /// rest is room for the prefix and for line breaks a messenger added.
+  static const maxPastedLength = ((1 << 20) + (16 << 10)) * 4 ~/ 3 + (64 << 10);
+
   Future<void> _openText(String pasted) async {
     if (pasted.isEmpty) return _problem(OpenProblem.notFuzzzy);
     var text = pasted;
@@ -159,6 +166,11 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
       case null:
         break;
     }
+
+    // Longer than any locked message: said in its own words, and nothing
+    // is handed to the core (which refuses it too, before anything is
+    // spent).
+    if (text.length > maxPastedLength) return _problem(OpenProblem.tooLong);
 
     final res = await cryptoCoreService.peekPasted(
       text: text,
@@ -236,7 +248,14 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
           acceptance: text,
         );
         if (checkRes is CryptoCoreSuccess<void>) {
-          return _leave(OpenRouteSecondReply(chat));
+          // "Someone else may have answered" needs a first reply to differ
+          // from. A pairing repaired without one (a handshake an older
+          // build left half-done) has none remembered, so its genuine
+          // reply, pasted again, is told calmly: already connected
+          // (security analysis round 2, 2026-12-22).
+          return chatRepository.hasPairedAcceptance(chatId)
+              ? _leave(OpenRouteSecondReply(chat))
+              : _problem(OpenProblem.alreadyConnected, chat: chat);
         }
         return (checkRes as CryptoCoreFailure<void>).type ==
                 CryptoCoreFailureType.unprotected

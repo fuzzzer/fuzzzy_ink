@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fuzzzy_ink/src/src.dart';
 import 'package:go_router/go_router.dart';
 
@@ -32,6 +35,12 @@ void landOnPerson(
       qaId: 'landed',
     );
   }
+
+  // The person's page reads the list's trust as it stands: read it again
+  // before that page shows, wherever this flow was started from (Home, a
+  // link, a shared file), so its chip and protection line are current
+  // (security analysis round 2, 2026-12-22).
+  unawaited(context.read<ChatGeneralDataListCubit>().refreshVerification());
 
   final router = GoRouter.of(context);
   if (returnsToPerson && router.canPop()) {

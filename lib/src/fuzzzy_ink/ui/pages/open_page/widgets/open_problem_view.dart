@@ -74,6 +74,10 @@ class OpenProblemView extends StatelessWidget {
           l.openErrorDowngradedTitle,
           l.openErrorDowngradedLine(name),
         ),
+      OpenProblem.tooLong => (
+          l.openErrorDamagedTitle,
+          l.openErrorTooLongLine,
+        ),
       OpenProblem.failed => (l.openErrorDamagedTitle, l.openFailed),
     };
 

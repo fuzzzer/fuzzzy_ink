@@ -21,6 +21,13 @@ class ChatGeneralDataListCubit extends Cubit<ChatGeneralDataListState> {
     });
     _appDataErasedSubscription =
         chatRepository.appDataErased.listen((_) => _startOver());
+    // Any message or file, sent or opened, from any screen (Home, a link,
+    // a shared file, the unlock replay) can move a chat's protection on or
+    // make the core withdraw a check: the chips follow every history row,
+    // not only the flows started from a person's page (security analysis
+    // round 2, 2026-12-22).
+    _newMessageSubscription = messageDataRepository.newMessageUpdates
+        .listen((_) => unawaited(refreshVerification()));
   }
 
   final CryptoCoreService cryptoCoreService;
@@ -31,6 +38,7 @@ class ChatGeneralDataListCubit extends Cubit<ChatGeneralDataListState> {
   late final StreamSubscription<ChatGeneralDataListUpdated>
       _chatListUpdatesSubscription;
   late final StreamSubscription<AppDataErased> _appDataErasedSubscription;
+  late final StreamSubscription<NewMessageAdded> _newMessageSubscription;
 
   /// Counts trust reads; a read whose list is older than the last one
   /// started is dropped.
@@ -40,6 +48,7 @@ class ChatGeneralDataListCubit extends Cubit<ChatGeneralDataListState> {
   Future<void> close() {
     _chatListUpdatesSubscription.cancel();
     _appDataErasedSubscription.cancel();
+    _newMessageSubscription.cancel();
     return super.close();
   }
 
@@ -56,18 +65,7 @@ class ChatGeneralDataListCubit extends Cubit<ChatGeneralDataListState> {
 
     try {
       final chats = await chatRepository.getAllChats();
-      ++_trustGeneration;
-      final trust = await _trustOf(chats);
-
-      emit(
-        state.copyWith(
-          status: StateStatus.success,
-          chatList: chats,
-          verifiedChatIds: trust.verified,
-          protectionOf: trust.protection,
-          quantumCheckOfferIds: trust.offers,
-        ),
-      );
+      await _emitListWithTrust(chats, status: StateStatus.success);
     } catch (ex) {
       emit(
         state.copyWith(
@@ -81,17 +79,7 @@ class ChatGeneralDataListCubit extends Cubit<ChatGeneralDataListState> {
   Future<void> _fetchChatsInBackground() async {
     try {
       final chats = await chatRepository.getAllChats();
-      ++_trustGeneration;
-      final trust = await _trustOf(chats);
-
-      emit(
-        state.copyWith(
-          chatList: chats,
-          verifiedChatIds: trust.verified,
-          protectionOf: trust.protection,
-          quantumCheckOfferIds: trust.offers,
-        ),
-      );
+      await _emitListWithTrust(chats);
     } catch (ex) {
       emit(
         state.copyWith(
@@ -102,11 +90,47 @@ class ChatGeneralDataListCubit extends Cubit<ChatGeneralDataListState> {
     }
   }
 
+  /// Shows [chats] with their trust. A trust read that a newer one overtook
+  /// (an unmark and its refresh finished while this fetch was still reading
+  /// the core) is dropped, as [refreshVerification] drops its own: the list
+  /// is shown with the trust already in place, and trust is read once more
+  /// for it. Before, the older answer was shown last and put a stale
+  /// "checked" back (security analysis round 2, 2026-12-22).
+  Future<void> _emitListWithTrust(
+    List<ChatGeneralData> chats, {
+    StateStatus? status,
+  }) async {
+    final generation = ++_trustGeneration;
+    final trust = await _trustOf(chats);
+    if (isClosed) return;
+    if (generation != _trustGeneration) {
+      emit(state.copyWith(status: status, chatList: chats));
+      await refreshVerification();
+      return;
+    }
+    emit(
+      state.copyWith(
+        status: status,
+        chatList: chats,
+        verifiedChatIds: trust.verified,
+        protectionOf: trust.protection,
+        quantumCheckOfferIds: trust.offers,
+        quantumRecheckIds: trust.rechecks,
+      ),
+    );
+  }
+
   /// Re-reads every connected chat's verified flag and post-quantum status
   /// from the core: after a safety number is marked or unmarked, after an
   /// unlock, and after a message went out or was opened (a normal message
   /// carries the upgrade, so the status can change with any of them).
-  Future<void> refreshVerification() async {
+  ///
+  /// [unmarkedByPerson] is the chat the person just marked as not checked:
+  /// its missing check is their own doing and is not reported as withdrawn.
+  Future<void> refreshVerification({String? unmarkedByPerson}) async {
+    if (unmarkedByPerson != null) {
+      await chatRepository.forgetQuantumCheck(unmarkedByPerson);
+    }
     final chats = state.chatList;
     if (chats == null) return;
     final generation = ++_trustGeneration;
@@ -119,6 +143,7 @@ class ChatGeneralDataListCubit extends Cubit<ChatGeneralDataListState> {
         verifiedChatIds: trust.verified,
         protectionOf: trust.protection,
         quantumCheckOfferIds: trust.offers,
+        quantumRecheckIds: trust.rechecks,
       ),
     );
   }
@@ -140,10 +165,12 @@ class ChatGeneralDataListCubit extends Cubit<ChatGeneralDataListState> {
         Set<String> verified,
         Map<String, PqStatus> protection,
         Set<String> offers,
+        Set<String> rechecks,
       })> _trustOf(List<ChatGeneralData> chats) async {
     final verified = <String>{};
     final protection = <String, PqStatus>{};
     final offers = <String>{};
+    final rechecks = <String>{};
     for (final chat in chats) {
       if (chat.setupStatus != ChatSetupStatus.connected) continue;
       final verifiedRes = await cryptoCoreService.isVerified(chat.chatId);
@@ -155,12 +182,24 @@ class ChatGeneralDataListCubit extends Cubit<ChatGeneralDataListState> {
       if (statusRes is! CryptoCoreSuccess<PqStatus>) continue;
       final status = statusRes.data;
       protection[chat.chatId] = status;
+      // A check the core took back (the partner's side of the protection
+      // was set up again) is said, and the compare is offered again.
+      final withdrawn = await chatRepository.followQuantumCheck(
+        chat.chatId,
+        checked: status.checked,
+      );
+      if (withdrawn) rechecks.add(chat.chatId);
       if (isQuantumCheckDue(status) &&
           !chatRepository.wasQuantumCheckOffered(chat.chatId)) {
         offers.add(chat.chatId);
       }
     }
-    return (verified: verified, protection: protection, offers: offers);
+    return (
+      verified: verified,
+      protection: protection,
+      offers: offers,
+      rechecks: rechecks,
+    );
   }
 
   /// A chat that upgraded itself and is now fully protected, whose new

@@ -78,13 +78,15 @@ class SafetyNumberState {
         !protection.checked;
   }
 
-  /// A checked chat that turned protection on here, while the partner's
-  /// phone has not switched yet: it shows the new number only after it
-  /// opens one of this phone's new messages, so the compare waits.
+  /// A chat that turned protection on here, while the partner's phone has
+  /// not switched yet: it shows the new number only after it opens one of
+  /// this phone's new messages, so the compare waits. For a chat never
+  /// checked as much as for a checked one: this phone shows version 3 and
+  /// the partner's version 1, a sure mismatch, and "Different numbers"
+  /// leads to Remove (security analysis round 2, 2026-12-22).
   bool get waitsForPartnerNumber {
     final protection = this.protection;
-    return isVerified &&
-        safetyNumber?.version == 3 &&
+    return safetyNumber?.version == 3 &&
         protection != null &&
         protection.state != PqChatState.protected &&
         !protection.fromStart &&

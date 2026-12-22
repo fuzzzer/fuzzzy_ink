@@ -18,6 +18,11 @@ class ChatGeneralDataListState {
   /// Chats whose one-time "compare the new number" offer is still to show.
   final Set<String> quantumCheckOfferIds;
 
+  /// Chats whose quantum check the core withdrew (the partner's side of the
+  /// protection was set up again): they say so, calmly, until the numbers
+  /// are compared again.
+  final Set<String> quantumRecheckIds;
+
   final StateStatus actionStatus;
   final ActionType actionType;
   final DefaultFailure? actionFailure;
@@ -29,6 +34,7 @@ class ChatGeneralDataListState {
     this.verifiedChatIds = const {},
     this.protectionOf = const {},
     this.quantumCheckOfferIds = const {},
+    this.quantumRecheckIds = const {},
     this.actionStatus = StateStatus.initial,
     this.actionType = ActionType.none,
     this.actionFailure,
@@ -41,6 +47,7 @@ class ChatGeneralDataListState {
     Set<String>? verifiedChatIds,
     Map<String, PqStatus>? protectionOf,
     Set<String>? quantumCheckOfferIds,
+    Set<String>? quantumRecheckIds,
     StateStatus? actionStatus,
     ActionType? actionType,
     DefaultFailure? actionFailure,
@@ -52,6 +59,7 @@ class ChatGeneralDataListState {
       verifiedChatIds: verifiedChatIds ?? this.verifiedChatIds,
       protectionOf: protectionOf ?? this.protectionOf,
       quantumCheckOfferIds: quantumCheckOfferIds ?? this.quantumCheckOfferIds,
+      quantumRecheckIds: quantumRecheckIds ?? this.quantumRecheckIds,
       actionStatus: actionStatus ?? this.actionStatus,
       actionType: actionType ?? this.actionType,
       actionFailure: actionFailure ?? this.actionFailure,

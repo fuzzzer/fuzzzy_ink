@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fuzzzy_ink/src/src.dart';
@@ -112,8 +114,21 @@ class OpenFlowView extends StatelessWidget {
       listenWhen: (previous, current) =>
           previous.phase != current.phase &&
           (current.phase == OpenPhase.openedText ||
-              current.phase == OpenPhase.openedFile),
-      listener: (_, __) => CastKeeperCues.cue(CastKeeperCue.opened),
+              current.phase == OpenPhase.openedFile ||
+              current.phase == OpenPhase.problem),
+      listener: (context, state) {
+        if (state.phase == OpenPhase.problem) {
+          // A refused message writes no history row but can still change
+          // a chat's trust in the core (a wrong reveal withdraws a
+          // pictures check): the chips are read again (security analysis
+          // round 2, 2026-12-22).
+          unawaited(
+            context.read<ChatGeneralDataListCubit>().refreshVerification(),
+          );
+          return;
+        }
+        CastKeeperCues.cue(CastKeeperCue.opened);
+      },
       child: BlocConsumer<OpenFlowCubit, OpenFlowState>(
         listenWhen: (previous, current) =>
             (current.route != null && previous.route != current.route) ||

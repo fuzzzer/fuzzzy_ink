@@ -400,6 +400,51 @@ void main() {
       await cubit.close();
     });
 
+    test(
+        'a pairing repaired without a remembered reply: its genuine reply, '
+        'pasted again, is "already connected", never "someone else may have '
+        'answered" (security analysis round 2)', () async {
+      peekAnswers(
+        const CryptoCorePeek(
+          kind: CryptoCorePeekKind.acceptance,
+          chatId: _ninoId,
+        ),
+      );
+      when(() => chats.isPairedAcceptance(_ninoId, 'Fuzz/genuine'))
+          .thenAnswer((_) async => false);
+      when(() => chats.hasPairedAcceptance(_ninoId)).thenReturn(false);
+      when(
+        () =>
+            crypto.checkAcceptance(chatId: _ninoId, acceptance: 'Fuzz/genuine'),
+      ).thenAnswer((_) async => const CryptoCoreSuccess(null));
+      final cubit = build();
+
+      await cubit.open(const OpenPastedText('Fuzz/genuine'));
+
+      expect(cubit.state.route, isNull);
+      expect(cubit.state.problem, OpenProblem.alreadyConnected);
+      expect(cubit.state.chat?.chatId, _ninoId);
+      await cubit.close();
+    });
+
+    test(
+        'text longer than any locked message is said so, and nothing is '
+        'handed to the core (security analysis round 2)', () async {
+      final cubit = build();
+      final long = 'Fuzz/${'A' * OpenFlowCubit.maxPastedLength}';
+
+      await cubit.open(OpenPastedText(long));
+
+      expect(cubit.state.problem, OpenProblem.tooLong);
+      verifyNever(
+        () => crypto.peekPasted(
+          text: any(named: 'text'),
+          chatIds: any(named: 'chatIds'),
+        ),
+      );
+      await cubit.close();
+    });
+
     test('the same reply again, a second reply, a stranger', () async {
       peekAnswers(
         const CryptoCorePeek(
@@ -422,6 +467,7 @@ void main() {
       ).thenAnswer(
         (_) async => const CryptoCoreFailure(CryptoCoreFailureType.wrongChat),
       );
+      when(() => chats.hasPairedAcceptance(_ninoId)).thenReturn(true);
       final cubit = build();
       await cubit.open(const OpenPastedText('Fuzz/same'));
       expect(cubit.state.problem, OpenProblem.alreadyConnected);

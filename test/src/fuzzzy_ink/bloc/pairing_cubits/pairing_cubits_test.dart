@@ -32,6 +32,14 @@ final _invitedChat = ChatGeneralData(
   didAcceptInvitation: false,
 );
 
+/// A message repository whose history adds nothing while the test runs.
+MockMessageDataRepository _quietMessages() {
+  final messages = MockMessageDataRepository();
+  when(() => messages.newMessageUpdates)
+      .thenAnswer((_) => const Stream.empty());
+  return messages;
+}
+
 const _notReady = PqStatus(
   state: PqChatState.partnerNotReady,
   fromStart: false,
@@ -874,6 +882,12 @@ void main() {
           .thenAnswer((_) => const Stream.empty());
       when(() => mockChatRepo.appDataErased)
           .thenAnswer((_) => const Stream.empty());
+      when(
+        () => mockChatRepo.followQuantumCheck(
+          any(),
+          checked: any(named: 'checked'),
+        ),
+      ).thenAnswer((_) async => false);
       when(() => mockChatRepo.getAllChats()).thenAnswer((_) async => chats);
       when(() => mockService.isVerified(any()))
           .thenAnswer((_) async => const CryptoCoreSuccess(false));
@@ -893,7 +907,7 @@ void main() {
       return ChatGeneralDataListCubit(
         cryptoCoreService: mockService,
         chatRepository: mockChatRepo,
-        messageDataRepository: MockMessageDataRepository(),
+        messageDataRepository: _quietMessages(),
         userFileStore: MockUserFileStore(),
       );
     }
@@ -960,6 +974,43 @@ void main() {
         ),
       ],
     );
+
+    test(
+        'a list fetch that finishes after an unmark never puts the stale '
+        '"checked" back (security analysis round 2)', () async {
+      final cubit = build();
+      addTearDown(cubit.close);
+      await cubit.fetchChats();
+      expect(cubit.state.verifiedChatIds, {verifiedId});
+
+      // A list change starts a fetch in the background; it reads
+      // "verified" and is then held on the next core call.
+      final gate = Completer<CryptoCoreResponse<PqStatus>>();
+      when(() => mockService.pqStatus(verifiedId))
+          .thenAnswer((_) => gate.future);
+      final stale = cubit.fetchChats();
+      await pumpEventQueue();
+
+      // Meanwhile the person unmarks, and the refresh shows nobody checked.
+      when(() => mockService.isVerified(verifiedId))
+          .thenAnswer((_) async => const CryptoCoreSuccess(false));
+      when(() => mockService.pqStatus(verifiedId))
+          .thenAnswer((_) async => const CryptoCoreSuccess(_notReady));
+      when(() => mockChatRepo.forgetQuantumCheck(verifiedId))
+          .thenAnswer((_) async {});
+      await cubit.refreshVerification(unmarkedByPerson: verifiedId);
+      expect(cubit.state.verifiedChatIds, isEmpty);
+
+      // The held fetch completes with its old answer.
+      gate.complete(const CryptoCoreSuccess(_notReady));
+      await stale;
+      await pumpEventQueue();
+
+      expect(cubit.state.verifiedChatIds, isEmpty);
+      expect(cubit.state.status, StateStatus.success);
+      expect(cubit.state.chatList, hasLength(chats.length));
+      verify(() => mockChatRepo.forgetQuantumCheck(verifiedId)).called(1);
+    });
   });
 
   // -----------------------------------------------------------------------
@@ -990,6 +1041,12 @@ void main() {
           .thenAnswer((_) => const Stream.empty());
       when(() => mockChatRepo.appDataErased)
           .thenAnswer((_) => const Stream.empty());
+      when(
+        () => mockChatRepo.followQuantumCheck(
+          any(),
+          checked: any(named: 'checked'),
+        ),
+      ).thenAnswer((_) async => false);
       when(() => mockChatRepo.getAllChats()).thenAnswer((_) async => chats);
       when(() => mockService.isVerified(any()))
           .thenAnswer((_) async => const CryptoCoreSuccess(true));
@@ -1005,7 +1062,7 @@ void main() {
       return ChatGeneralDataListCubit(
         cryptoCoreService: mockService,
         chatRepository: mockChatRepo,
-        messageDataRepository: MockMessageDataRepository(),
+        messageDataRepository: _quietMessages(),
         userFileStore: MockUserFileStore(),
       );
     }
@@ -1094,7 +1151,7 @@ void main() {
     late MockUserFileStore mockFiles;
 
     setUp(() {
-      mockMessages = MockMessageDataRepository();
+      mockMessages = _quietMessages();
       mockFiles = MockUserFileStore();
       when(() => mockMessages.getFilePathsForChat(_chatId))
           .thenAnswer((_) async => ['chats/Alice (6f1e9b2c)/a.pdf.fuzz']);
@@ -1114,6 +1171,12 @@ void main() {
           .thenAnswer((_) => const Stream.empty());
       when(() => mockChatRepo.appDataErased)
           .thenAnswer((_) => const Stream.empty());
+      when(
+        () => mockChatRepo.followQuantumCheck(
+          any(),
+          checked: any(named: 'checked'),
+        ),
+      ).thenAnswer((_) async => false);
       return ChatGeneralDataListCubit(
         cryptoCoreService: mockService,
         chatRepository: mockChatRepo,

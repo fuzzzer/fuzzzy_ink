@@ -87,6 +87,10 @@ enum OpenProblem {
   /// An unprotected reply to this phone's protected invite: a possible
   /// downgrade attempt, not damage (`PQ_LAYER.md` §9.4).
   downgradedReply,
+
+  /// Pasted text longer than any locked message can be: nothing is read
+  /// from it.
+  tooLong,
   failed,
 }
 

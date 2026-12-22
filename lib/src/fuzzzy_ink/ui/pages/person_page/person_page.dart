@@ -312,8 +312,12 @@ class _ProvidedPersonPageState extends State<ProvidedPersonPage> {
 
         final trust = HomePage.trustOf(chat, listState.verifiedChatIds);
         final protection = listState.protectionOf[chat.chatId];
+        // A check the core took back is said in its own words; the calm
+        // one-time offer is for a chat that only gained protection.
+        final recheck = listState.quantumRecheckIds.contains(chat.chatId) &&
+            !(protection?.checked ?? false);
         _latchQuantumOffer(
-          listState.quantumCheckOfferIds.contains(chat.chatId),
+          !recheck && listState.quantumCheckOfferIds.contains(chat.chatId),
         );
         final initial = chat.chatName.trim().isEmpty
             ? '?'
@@ -348,7 +352,13 @@ class _ProvidedPersonPageState extends State<ProvidedPersonPage> {
                 Expanded(
                   child: trust == PersonTrust.waiting
                       ? _waiting(context, chat)
-                      : _connected(context, chat, trust, protection),
+                      : _connected(
+                          context,
+                          chat,
+                          trust,
+                          protection,
+                          recheck: recheck,
+                        ),
                 ),
               ],
             ),
@@ -392,8 +402,9 @@ class _ProvidedPersonPageState extends State<ProvidedPersonPage> {
     BuildContext context,
     ChatGeneralData chat,
     PersonTrust trust,
-    PqStatus? protection,
-  ) {
+    PqStatus? protection, {
+    required bool recheck,
+  }) {
     final localizations = context.fuzzzyInkLocalizations;
     final space = context.fuzzzySpace;
     final side = space.l + space.xs;
@@ -451,7 +462,15 @@ class _ProvidedPersonPageState extends State<ProvidedPersonPage> {
                       name: chat.chatName,
                     ),
                   ],
-                  if (_quantumOfferShown &&
+                  if (recheck) ...[
+                    SizedBox(height: space.s + space.xs / 2),
+                    InkNotice(
+                      kind: InkNoticeKind.warning,
+                      text: localizations.safetyRecheckNeeded(chat.chatName),
+                      onTap: () => _compareNewNumber(chat),
+                      qaId: 'person.recheck',
+                    ),
+                  ] else if (_quantumOfferShown &&
                       !_quantumOfferDismissed &&
                       !(protection?.checked ?? false)) ...[
                     SizedBox(height: space.s + space.xs / 2),

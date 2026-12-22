@@ -151,6 +151,15 @@ void main() {
           builder: (_, __) => const Scaffold(body: Text('chat list')),
         ),
         GoRoute(
+          path: AppRouter.open,
+          builder: (_, state) {
+            final request = (state.extra! as OpenPagePayload).request;
+            return Scaffold(
+              body: Text('open: ${(request! as OpenPastedText).text}'),
+            );
+          },
+        ),
+        GoRoute(
           path: AppRouter.personAnsweredTwice,
           builder: (_, state) => Scaffold(
             body: Text(
@@ -197,6 +206,7 @@ void main() {
         acceptance: _acceptance,
       ),
     ).thenAnswer((_) async => const CryptoCoreSuccess(null));
+    when(() => chatRepository.hasPairedAcceptance(_chatId)).thenReturn(true);
     final handler = await pumpRouted(tester);
 
     await receive(
@@ -208,6 +218,65 @@ void main() {
     expect(find.text('answered twice: Alice'), findsOneWidget);
     expect(find.text('Already connected!'), findsNothing);
     expect(tester.takeException(), isNull);
+    handler.dispose();
+  });
+
+  testWidgets(
+      'a pairing repaired without a remembered reply: its genuine reply '
+      'tapped again says "already connected", no alarm (security analysis '
+      'round 2)', (tester) async {
+    when(() => chatRepository.getChatById(_chatId))
+        .thenAnswer((_) async => _chat(ChatSetupStatus.connected));
+    when(() => chatRepository.isPairedAcceptance(_chatId, _acceptance))
+        .thenAnswer((_) async => false);
+    when(() => chatRepository.hasPairedAcceptance(_chatId)).thenReturn(false);
+    when(
+      () => cryptoCoreService.checkAcceptance(
+        chatId: _chatId,
+        acceptance: _acceptance,
+      ),
+    ).thenAnswer((_) async => const CryptoCoreSuccess(null));
+    final handler = await pumpRouted(tester);
+
+    await receive(
+      tester,
+      FuzzyLinkGenerator.generateAcceptanceLink(_acceptance)!,
+    );
+    await tester.pump();
+
+    expect(find.text('answered twice: Alice'), findsNothing);
+    expect(find.text('Already connected!'), findsOneWidget);
+    await settleMessage(tester);
+    handler.dispose();
+  });
+
+  testWidgets(
+      'an unprotected reply to a protected invite, tapped as a link for a '
+      'connected chat, goes to Open, which has the words for it; no generic '
+      'toast (security analysis round 2)', (tester) async {
+    when(() => chatRepository.getChatById(_chatId))
+        .thenAnswer((_) async => _chat(ChatSetupStatus.connected));
+    when(() => chatRepository.isPairedAcceptance(_chatId, _acceptance))
+        .thenAnswer((_) async => false);
+    when(
+      () => cryptoCoreService.checkAcceptance(
+        chatId: _chatId,
+        acceptance: _acceptance,
+      ),
+    ).thenAnswer(
+      (_) async => const CryptoCoreFailure(CryptoCoreFailureType.unprotected),
+    );
+    final handler = await pumpRouted(tester);
+
+    await receive(
+      tester,
+      FuzzyLinkGenerator.generateAcceptanceLink(_acceptance)!,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('open: $_acceptance'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+    expect(find.text('answered twice: Alice'), findsNothing);
     handler.dispose();
   });
 

@@ -66,7 +66,11 @@ void main() {
           ),
     );
     final list = chatListOf([alice]);
-    when(list.refreshVerification).thenAnswer((_) async {});
+    when(
+      () => list.refreshVerification(
+        unmarkedByPerson: any(named: 'unmarkedByPerson'),
+      ),
+    ).thenAnswer((_) async {});
     when(() => list.deleteChat(chatId: any(named: 'chatId')))
         .thenAnswer((_) async {});
     await pumpPeople(
@@ -156,7 +160,11 @@ void main() {
       await tester.pumpAndSettle();
 
       verify(() => cubit.markSamePictures()).called(1);
-      verify(list.refreshVerification).called(1);
+      verify(
+        () => list.refreshVerification(
+          unmarkedByPerson: any(named: 'unmarkedByPerson'),
+        ),
+      ).called(1);
       expect(find.text('to /person/checked Alice'), findsOneWidget);
     });
 
@@ -166,7 +174,11 @@ void main() {
       await tester.tap(find.text('Same pictures'));
       await tester.pump();
       await tester.pump();
-      verifyNever(list.refreshVerification);
+      verifyNever(
+        () => list.refreshVerification(
+          unmarkedByPerson: any(named: 'unmarkedByPerson'),
+        ),
+      );
       expect(find.text("Couldn't save that. Try again."), findsOneWidget);
       await tester.pumpAndSettle(const Duration(seconds: 3));
     });
@@ -223,7 +235,11 @@ void main() {
       await tester.pump();
       await tester.pump();
       verify(() => cubit.setVerified(verified: false)).called(1);
-      verify(list.refreshVerification).called(1);
+      verify(
+        () => list.refreshVerification(
+          unmarkedByPerson: any(named: 'unmarkedByPerson'),
+        ),
+      ).called(1);
       await tester.pumpAndSettle(const Duration(seconds: 3));
     });
 

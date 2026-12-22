@@ -1,10 +1,16 @@
 import 'dart:async';
 
+import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fuzzzy_ink/src/src.dart';
 import 'package:fuzzzy_ui_kit/fuzzzy_ui_kit.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mocktail/mocktail.dart';
+
+class MockChatGeneralDataListCubit extends MockCubit<ChatGeneralDataListState>
+    implements ChatGeneralDataListCubit {}
 
 final _nino = ChatGeneralData(
   chatId: '6f1e9b2c-3d4a-4f5b-8c6d-7e8f9a0b1c2d',
@@ -14,6 +20,22 @@ final _nino = ChatGeneralData(
 );
 
 void main() {
+  late MockChatGeneralDataListCubit list;
+
+  setUp(() {
+    list = MockChatGeneralDataListCubit();
+    whenListen(
+      list,
+      const Stream<ChatGeneralDataListState>.empty(),
+      initialState: const ChatGeneralDataListState(status: StateStatus.success),
+    );
+    when(
+      () => list.refreshVerification(
+        unmarkedByPerson: any(named: 'unmarkedByPerson'),
+      ),
+    ).thenAnswer((_) async {});
+  });
+
   Future<GoRouter> pumpRouted(
     WidgetTester tester, {
     required bool returnsToPerson,
@@ -49,11 +71,14 @@ void main() {
     );
     addTearDown(router.dispose);
     await tester.pumpWidget(
-      MaterialApp.router(
-        theme: FuzzzyTheme.build(inkPack, FuzzzySkin.night),
-        localizationsDelegates: FuzzzyInkLocalizations.localizationsDelegates,
-        supportedLocales: FuzzzyInkLocalizations.supportedLocales,
-        routerConfig: router,
+      BlocProvider<ChatGeneralDataListCubit>.value(
+        value: list,
+        child: MaterialApp.router(
+          theme: FuzzzyTheme.build(inkPack, FuzzzySkin.night),
+          localizationsDelegates: FuzzzyInkLocalizations.localizationsDelegates,
+          supportedLocales: FuzzzyInkLocalizations.supportedLocales,
+          routerConfig: router,
+        ),
       ),
     );
     return router;
@@ -74,6 +99,24 @@ void main() {
     expect(RecentHistoryRow.take(_nino.chatId), 7);
     expect(RecentHistoryRow.take(_nino.chatId), isNull);
   });
+
+  for (final returnsToPerson in [false, true]) {
+    testWidgets(
+        'the trust chips are read again before the person shows '
+        '(${returnsToPerson ? 'from the person page' : 'from Home'}; '
+        'security analysis round 2)', (tester) async {
+      final router = await pumpRouted(tester, returnsToPerson: returnsToPerson);
+      if (returnsToPerson) {
+        unawaited(router.push(PersonPage.location(_nino.chatId)));
+        await tester.pumpAndSettle();
+      }
+      unawaited(router.push(AppRouter.lockFor));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('done'));
+      await tester.pumpAndSettle();
+      verify(() => list.refreshVerification()).called(1);
+    });
+  }
 
   testWidgets('from the person page: the flow just closes', (tester) async {
     final router = await pumpRouted(tester, returnsToPerson: true);
