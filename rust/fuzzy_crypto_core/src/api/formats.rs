@@ -188,8 +188,13 @@ impl Peek {
 }
 
 /// A `.fuzz` file holding sealed text is never larger than this; anything
-/// longer that is not a container is not Fuzzzy Ink's.
-const MAX_TEXT_FILE_LEN: u64 = 1 << 20;
+/// longer that is not a container is not Fuzzzy Ink's. Made from the message
+/// limit, so every text the core locks ([`messages::MAX_TEXT_LEN`]) is also
+/// read when its blob travels as a text file ("Send as a file"): the largest
+/// blob as text (a third longer than its bytes) and 64 KiB for the prefix and
+/// line breaks. The app's limit for a paste is the same figure.
+pub(crate) const MAX_TEXT_FILE_LEN: u64 =
+    (messages::MAX_MESSAGE_BLOB_LEN as u64) * 4 / 3 + (64 << 10);
 
 /// What the outer envelope says before any payload is read.
 enum Envelope {

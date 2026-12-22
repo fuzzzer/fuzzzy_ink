@@ -644,3 +644,42 @@ fn deleting_the_chat_deletes_its_kept_results() {
     assert!(a.core.stored_chats().unwrap().is_empty());
     a.core.acknowledge(CHAT_X.into(), sent.receipt).unwrap();
 }
+
+/// Security analysis round 3: every text the core locks is also read when
+/// its blob travels as a text file ("Send as a file"), not only pasted.
+#[test]
+fn the_largest_text_shared_as_a_text_file_is_read_as_its_message() {
+    use crate::api::formats::{PeekKind, MAX_TEXT_FILE_LEN};
+
+    let mut a = Device::new();
+    let mut b = Device::new();
+    pair(&mut a, &mut b, CHAT_X);
+    for len in [700_000usize, 800_000, MAX_TEXT_LEN] {
+        let sent = a
+            .core
+            .encrypt_text_kept(CHAT_X.into(), "x".repeat(len))
+            .unwrap();
+        a.core.acknowledge(CHAT_X.into(), sent.receipt).unwrap();
+        // As a messenger may wrap it: a line break every 76 characters.
+        let wrapped: String = sent
+            .blob
+            .as_bytes()
+            .chunks(76)
+            .flat_map(|line| line.iter().copied().chain(*b"\r\n"))
+            .map(char::from)
+            .collect();
+        assert!(wrapped.len() as u64 <= MAX_TEXT_FILE_LEN);
+        let path = b.dir.join(format!("message-{len}.fuzz"));
+        fs::write(&path, wrapped.as_bytes()).unwrap();
+        let peek = b
+            .core
+            .peek_file(path.to_string_lossy().into_owned(), vec![CHAT_X.into()])
+            .unwrap();
+        assert_eq!(peek.kind, PeekKind::Message, "{len} bytes of text");
+        assert!(peek.is_text_file);
+        assert_eq!(peek.chat_id.as_deref(), Some(CHAT_X));
+        let opened = b.core.decrypt_text_kept(CHAT_X.into(), wrapped).unwrap();
+        assert_eq!(opened.text.len(), len);
+        b.core.acknowledge(CHAT_X.into(), opened.receipt).unwrap();
+    }
+}
