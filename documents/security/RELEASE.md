@@ -7,7 +7,11 @@ artifacts, what it does **not** prove, and how anyone can check both.
 
 Every push already runs the full matrix (`rust`, `flutter-test`, `android`, `linux`, `windows`, `macos`,
 `rust-repro` ×2 + `rust-repro-compare`). A release is the same workflow on a `v*` tag, which additionally
-runs `attest`.
+runs the settings check `release-secrets-moved`, the three signing jobs (`android-sign`, `macos-sign`,
+`windows-sign`) and `attest`.
+
+Before the first release from this workflow the owner makes the GitHub settings of §2.1 once. Until they are
+complete the tag run stops in `release-secrets-moved` and nothing is signed.
 
 1. The commit to release is on a branch with a green run. Bump `version:` in `pubspec.yaml` (release
    candidates keep the previous version; only the final tag bumps it) and commit.
@@ -16,14 +20,26 @@ runs `attest`.
    git tag -a v1.2.3 -m "fuzzzy_ink v1.2.3"
    git push origin v1.2.3
    ```
-3. Wait for the tag run (`gh run list --workflow fuzzzy_ink --event push --branch v1.2.3`, ≈ 11 min; the
-   Android job is the long pole). Every job must be green — `attest` needs all of them, so a red job means
-   no attestation and no release.
+   Only an account on the bypass list of the tag rule (§2.1 step 6) can push a `v*` tag: the owner, or the
+   role that cuts releases. For anyone else, an agent included, GitHub refuses the push; that is the rule
+   working, and the owner pushes the tag.
+3. Wait for the tag run (`gh run list --workflow fuzzzy_ink --event push --branch v1.2.3`; the Android job is
+   the long pole, ≈ 11 min of machine time). The build and check jobs run on their own. Then the run **waits
+   for the owner**: each of the three signing jobs shows "Waiting for review", and the owner opens the run on
+   GitHub and clicks *Review deployments* → tick `release` → *Approve and deploy* (one click can approve all
+   three). `gh run watch` just sits there until then; it is not stuck. A job nobody approves is cancelled by
+   GitHub after 30 days. Approve only a run whose tag and commit are the ones you meant to release.
+   Every job must be green — `attest` needs all of them, so a red or unapproved job means no attestation
+   and no release.
 4. Download and check everything the run produced (§3), then attach the artifacts and `SHA256SUMS` to a
    GitHub Release (`gh release create v1.2.3 …`). Creating the Release is the publisher's step after the
    owner's go; the pipeline only produces and attests the files.
 
 ### 1.1 As run for `v1.1.0` (2026-09-13, from the branch worktree, `agent/chat-harden-rust-crypto-core`)
+
+This is the record of that release, kept as it ran. Since then the signed APK moved to `android-apk-signed/`,
+the tag needs the owner's approval click (§1 step 3), and a verify command names the tag and the commit: use
+§1 and §3 for a release today, not the commands below.
 
 The bump touches **two** files: `pubspec.yaml` and the Flutter SBOM, which embeds the pub version
 (`pkg:pub/fuzzzy_ink@<version>`) — without regenerating it `./sbom.sh flutter --check` fails the `flutter-test` job.
@@ -117,7 +133,10 @@ which workflow produced these exact bytes* — nothing more.
 
   Every other run (branches, pull requests) is a compile proof: the Android APK stays the **unsigned** release
   build that no device installs, and the macOS and Windows bundles are unsigned (the three signing jobs run on
-  tags only). Nothing from such a run is attested or published.
+  tags only). This workflow attests nothing on such a run. That is the workflow as committed, not a barrier:
+  whoever can push a branch can push a changed workflow there that attests any file, since an attestation
+  needs no secret. A release is therefore only what verifies **against the tag ref and its commit** (§3), and
+  that rests on the tag rule of §2.1 step 6, which lets nobody but the owner create a `v*` tag.
 
   The secrets a release tag needs (names only; values exist only in GitHub's secret store) are **secrets of
   the GitHub environment `release`, not repository secrets** (§2.1):
@@ -128,7 +147,9 @@ which workflow produced these exact bytes* — nothing more.
   (read by `macos-sign` only); `WINDOWS_SIGNING_PFX_BASE64`, `WINDOWS_SIGNING_PFX_PASSWORD` (read by
   `windows-sign` only). Which Android key signs the downloadable APK is an owner decision: a phone
   that installed the Play build accepts an update only from the same signing key, and Play App Signing keeps
-  Google's app key, not the upload key.
+  Google's app key, not the upload key. One condition on that decision: the key in
+  `ANDROID_RELEASE_KEYSTORE_BASE64` must **not** be the Play upload key that Codemagic holds (`ink_upload`),
+  and it is never uploaded to Codemagic (§2.2).
 - **iOS is not built here.** There is no iOS job in this workflow; the signed IPA comes from Codemagic (§6),
   which sends it to TestFlight.
 - **Provenance is not a review.** The attestation says who built the bytes, not that the code is correct.
@@ -139,12 +160,39 @@ which workflow produced these exact bytes* — nothing more.
 Why: a repository secret is handed to any run of any workflow file pushed to any branch of the repository.
 Whoever can push a branch (people and AI agents on `agent/**`) writes the workflow that runs, so a tag check
 inside the workflow protects nothing. An environment's secrets are handed only to a job that names the
-environment, and GitHub itself decides whether that job may run. Until these settings exist, a release tag
-stops in the signing jobs ("secrets ... are not set in the release environment"), which is the safe failure.
+environment, and GitHub itself decides whether that job may run.
 
-The workflow's part is already in `.github/workflows/main.yaml`: `android-sign`, `macos-sign` and
-`windows-sign` each say `environment: release` and `if: startsWith(github.ref, 'refs/tags/v')`, and
-`test/platform/ci_workflow_test.dart` fails if any job reads a signing secret without both.
+**What is true before these settings exist, stated plainly (corrected 2026-12-22, security analysis round
+3).** The thirteen signing secrets were repository secrets up to now. While any of them still is one:
+
+- every workflow pushed to any branch can read it, exactly as before the signing jobs were split off. The
+  workflow change alone protects nothing; only step 5 below (delete them from the repository secrets) does;
+- a job that names an environment also receives the repository secrets of the same names, and GitHub creates
+  an environment that does not exist yet, with no rules, the first time a job names it. So "the tag stops
+  until the environment exists" was **not** true of the signing jobs by themselves.
+
+What makes a release tag stop is a separate job, `release-secrets-moved`, which every signing job needs. It
+names no environment, so the only thing it can see under a secret's name is a repository (or organisation)
+secret; it never receives a value, only "set" or "not set". It refuses the release, before any signing job
+starts, when
+
+1. any of the thirteen names is still set as a repository secret, or
+2. the environment `release` does not exist, has no required reviewer, lets administrators bypass its rules,
+   or allows anything other than the tag pattern `v*` (read from GitHub with the run's own read-only token).
+
+So a release tag pushed before the owner has finished stops with a message naming what is missing, and
+nothing is signed. This check guards the honest tag run against half-done settings. It is not what keeps the
+secrets from a branch: a branch's own workflow simply would not run it. That protection is the environment
+itself, once the secrets exist nowhere else.
+
+The workflow's part is in `.github/workflows/main.yaml`: `android-sign`, `macos-sign` and `windows-sign`
+each say `environment: release`, `if: startsWith(github.ref, 'refs/tags/v')` and
+`needs: [..., release-secrets-moved]`, and `test/platform/ci_workflow_test.dart` fails if any job reads a
+signing secret without the first two, if a signing job stops needing the check, or if the check stops
+covering one of the thirteen names. **None of this has run on GitHub yet** (nothing was pushed): the first
+tag, best a release candidate, is its first run. If the settings check itself cannot read the environment
+(GitHub answers "not found" or "forbidden" although the environment exists), the release stops; that is the
+safe side, and the fix is in the check, not in loosening the settings.
 
 In the repository `fuzzzer/fuzzzy_ink` on GitHub, as an admin:
 
@@ -155,24 +203,50 @@ In the repository `fuzzzer/fuzzzy_ink` on GitHub, as an admin:
 3. **Tag rule.** In that environment: *Deployment branches and tags* → *Selected branches and tags* → *Add
    deployment branch or tag rule* → Ref type **Tag**, name pattern `v*`. Add no branch rule. A run on any
    branch that names the environment is then refused by GitHub before a secret is read.
-4. **Do not allow bypass.** Leave *Allow administrators to bypass configured protection rules* unticked.
+4. **Turn the administrator bypass off.** **Untick** *Allow administrators to bypass configured protection
+   rules*. GitHub ticks it by default on a new environment, so leaving the page as found keeps the bypass;
+   the settings check refuses the release while it is ticked.
 5. **Move the secrets.** In the environment, *Add environment secret* for each of the thirteen names listed
    in §2 (four Android, seven macOS, two Windows), with the same values. Then delete every one of them under
-   Settings → Secrets and variables → Actions → *Repository secrets*. Only `FUZZY_DESIGN_DEPLOY_KEY` and
-   `FUZZZY_HANDBOOK_DEPLOY_KEY` (read-only deploy keys the build and check jobs need on every branch) stay
-   repository secrets. Check afterwards that the repository-secret list shows only those two.
+   Settings → Secrets and variables → Actions → *Repository secrets*. Only `FUZZY_DESIGN_DEPLOY_KEY` (the
+   read-only deploy key of the private design kit, which the build and check jobs need on every branch) stays
+   a repository secret. `FUZZZY_HANDBOOK_DEPLOY_KEY` is read by nothing in this repository's workflow:
+   delete it too, unless something outside this repository uses it (a secret nobody reads is still readable
+   by any pushed workflow). Check afterwards that the repository-secret list shows only what you kept; the
+   settings check does the same for the thirteen signing names at every release tag.
 6. **Protect the tags.** Settings → Rules → Rulesets → New tag ruleset: name `release tags`, enforcement
    *Active*, target tags by pattern `v*`, tick *Restrict creations*, *Restrict updates* and *Restrict
    deletions*, and put only the owner (or the role that cuts releases) on the bypass list. Nobody else can
    then create, move or delete a `v*` tag.
 7. **Protect the workflow on the release branches.** Settings → Rules → Rulesets → New branch ruleset for
-   `main` and `dev`: *Require a pull request before merging* with one approval and *Require review from Code
-   Owners*; add a `CODEOWNERS` line `/.github/ @<owner account>` and `/scripts/sign_* @<owner account>` so a
-   change to the workflow or a signing script on those branches needs the owner's review. (The environment
+   `main` and `dev`: *Require a pull request before merging* and *Require review from Code Owners*; add a
+   `CODEOWNERS` line `/.github/ @<owner account>` and `/scripts/sign_* @<owner account>` so a change to the
+   workflow or a signing script on those branches needs the owner's review. About the approval count: with
+   *one approval* required, a pull request the owner opens themselves cannot be merged by the owner alone
+   (GitHub does not count the author's own approval). Either put the owner on this ruleset's bypass list, or
+   leave the count at zero and keep the code-owner review, which already demands the owner for the paths that
+   matter. When agents open the pull requests and the owner approves, either setting works. (The environment
    is what keeps the secrets safe; this rule keeps the released workflow honest.)
 
-Check once after setting up: push a throwaway branch whose workflow copy removes the `if:` from
-`android-sign`. The job must end as "not allowed to deploy to release" (the tag rule), with no secret read.
+**A condition all of this depends on: no credential an agent can use may be the reviewer's or an admin's.**
+The required reviewer and the bypass lists are only as strong as the accounts on them. The accounts and
+tokens that agents use (on the build Mac, in CI, anywhere) must have at most *write* access to the
+repository, must not be the required reviewer, and must be on no bypass list (tag ruleset, branch ruleset).
+A token of the reviewer's own account, or of any repository admin, could approve the waiting signing jobs or
+change the environment's rules. If the owner's own account is the one signed in on a machine where agents
+run, the approval click must be given from another device, and that machine's credential should be replaced
+by a separate account with write access only. Whether that holds today was not checked (it would mean
+reading credentials).
+
+Check twice after setting up, both with throwaway branches that are deleted afterwards:
+
+1. **The tag rule holds.** Push a branch whose workflow copy removes the `if:` from `android-sign` (and its
+   `needs:`), keeping `environment: release`. The job must end as "not allowed to deploy to release", with no
+   secret read.
+2. **Nothing is left outside the environment.** Push a branch whose workflow copy removes `environment:`,
+   `if:` and `needs:` from `android-sign`. The job must stop at "secrets ... are not set". If it gets
+   further, a signing secret is still a repository secret: delete it (step 5). The first check cannot see
+   this, because the tag rule refuses that job whatever secrets are left.
 
 ### 2.2 What stays where third-party build code has run
 
@@ -185,29 +259,75 @@ Check once after setting up: push a throwaway branch whose workflow copy removes
   the Play upload key or the App Store Connect key during a Codemagic build. What limits it: every dependency
   is pinned by `Cargo.lock` and `pubspec.lock` with `--locked` / `--enforce-lockfile`; the upload key can be
   replaced through Play Console support and the App Store Connect key revoked in App Store Connect; and the
-  key Google signs the Play app with never leaves Google. To narrow it further in the Codemagic UI: keep the
-  production keystore and the App Store Connect integration out of the development and staging workflows'
-  variable groups (they already use the separate `ink_internal` keystore), restrict who may start builds and
-  edit variables (Team settings), and mark every variable *Secret*. A stricter setup, building unsigned on
-  Codemagic and signing on a clean machine, is possible for Android only and is not done yet.
+  key Google signs the Play app with never leaves Google. Three conditions keep the risk at that size:
+  - **Two different Android keys.** The key that signs the downloadable APK on GitHub
+    (`ANDROID_RELEASE_KEYSTORE_BASE64`, in the `release` environment) and the Play upload key on Codemagic
+    (`ink_upload`) must be two different keys, and the GitHub one is never uploaded to Codemagic. If they
+    were the same key, the key the GitHub split keeps away from build code would sit in front of every
+    dependency on each Codemagic production build, and a key that signs a sideloaded APK cannot be replaced
+    by a store: every installed copy trusts it for good.
+  - **Which commit a production build is.** Builds are started by hand (`codemagic.yaml` has no
+    `triggering:` since 2026-10-18), and a hand-started build uses the `codemagic.yaml` of the branch or tag
+    chosen at that moment. The production workflows (`android-production`, `ios-production`,
+    `macos-production`) are started only by the owner and only on a reviewed `v*` tag, never on a branch: a
+    branch's `codemagic.yaml` could do anything with the production signing material.
+  - **The Play publishing credential is in the test builds too.** The variable group `fuzzzycore_play` (a
+    service account with release permission in the Play Console) is given to `android-development` and
+    `android-staging` as well as to `android-production`. Either give those two workflows a separate service
+    account limited to the `.dev` and `.stg` records, or accept that a development or staging build can
+    publish to every Fuzzzy Ink record's testing tracks; until the owner changes it, it is part of this
+    accepted risk.
+
+  To narrow it further in the Codemagic UI: keep the production keystore and the App Store Connect
+  integration out of the development and staging workflows' variable groups (they already use the separate
+  `ink_internal` keystore), restrict who may start builds and edit variables (Team settings), and mark every
+  variable *Secret*. A stricter setup, building unsigned on Codemagic and signing on a clean machine, is
+  possible for Android only and is not done yet.
+
+### 2.3 Tester devices that ran an earlier build of this branch
+
+Applies to devices that ran a test build of the post-quantum branch before the release (never to the
+published 1.1.7 or older, whose chats, messages and files keep opening; the fixture tests pin that). The
+saved state changed between those builds and there is no compatibility code for them:
+
+- a protected chat saved by an earlier build of this branch does not load any more, and such a chat reads as
+  damaged with no words of its own (`PQ_LAYER.md`, release condition);
+- a chat that holds the key of a damaged received file, saved by an earlier build of this branch, does not
+  load either: the field that keeps that key changed.
+
+Before a tester device gets the release build, remove those chats or the app's data on it. This is a
+condition of the release, checked by hand; nothing in the app does it.
 
 ## 3. Verifying a release
 
-Needs `gh` ≥ 2.49 (`gh attestation`) and `sha256sum` (macOS: `shasum -a 256 -c`).
+Needs a `gh` whose `gh attestation verify --help` lists `--source-ref` and `--source-digest` (checked with
+2.93.0; the first versions with `gh attestation` do not have them) and `sha256sum` (macOS:
+`shasum -a 256 -c`).
 
 ```sh
+tag=v1.2.3
+commit="$(git rev-parse "$tag^{commit}")"                        # from your own clone, after `git fetch --tags`
 gh run download <run-id> -R fuzzzer/fuzzzy_ink -D rel        # or download the files from the Release page
 cd rel
 sha256sum -c sha256sums/SHA256SUMS                               # every line must print OK
-gh attestation verify android-apk/app-production-release.apk -R fuzzzer/fuzzzy_ink
-gh attestation verify linux-bundle/fuzzzy_ink -R fuzzzer/fuzzzy_ink
+gh attestation verify android-apk-signed/app-production-release.apk -R fuzzzer/fuzzzy_ink --source-ref "refs/tags/$tag" --source-digest "$commit" --signer-workflow fuzzzer/fuzzzy_ink/.github/workflows/main.yaml
+gh attestation verify linux-bundle/fuzzzy_ink -R fuzzzer/fuzzzy_ink --source-ref "refs/tags/$tag" --source-digest "$commit" --signer-workflow fuzzzer/fuzzzy_ink/.github/workflows/main.yaml
 ```
+
+The APK to verify is the **signed** one, in `android-apk-signed/`. The file of the same name in
+`android-apk/` is the unsigned build; it is not in `SHA256SUMS`, has no attestation, and verifying it fails.
 
 `gh attestation verify` fetches the attestation for the file's digest from GitHub, checks the Sigstore
 signature and that the signer is a workflow of `fuzzzer/fuzzzy_ink` (the app's repository since the move;
 releases built before the move were attested in `fuzzzy-bot/fuzzy_chat` — verify those with `-R fuzzzy-bot/fuzzy_chat`,
 and the run and attestation links recorded in §5 keep that name), and prints the workflow, the ref
-and the commit it was built from. Compare that commit with the tag: `git rev-parse v1.2.3^{commit}`. Any
+and the commit it was built from.
+
+**Always give the tag and the commit.** With `-R` alone the command accepts an attestation made by any
+workflow run of the repository, a run on a branch with a changed workflow included (§2). `--source-ref`
+demands that the run was on that tag, `--source-digest` that it built that commit, and `--signer-workflow`
+that the signing workflow file is `main.yaml`. The tag is trustworthy because the tag rule of §2.1 step 6
+lets nobody but the owner create, move or delete a `v*` tag; without that rule the check proves less. Any
 file listed in `SHA256SUMS` can be verified the same way; the two crate libraries inside the bundles are
 listed so that the Rust core can be checked on its own (§4).
 
@@ -354,22 +474,26 @@ groups, all of which exist only in the Codemagic vault. The file parses (Ruby Ps
 against Codemagic's own JSON schema (<https://codemagic.io/codemagic-schema.json>, 0 errors); it has **not been
 run** — Codemagic has no account for this app yet, so the first build is the owner's, after the steps below.
 
-Where each build goes, what signs it, and what starts it — read straight off `codemagic.yaml`:
+Where each build goes and what signs it — read straight off `codemagic.yaml`. **Every build is started by
+hand** in the Codemagic UI: the file has no `triggering:` section (removed 2026-10-18), so no push and no tag
+starts anything. The last column is the ref each workflow is meant to be started on:
 
-| Workflow | Builds | Signed with | Goes to | Started by |
+| Workflow | Builds | Signed with | Goes to | Started |
 |---|---|---|---|---|
-| `android-development` | `development` flavor, `com.fuzzzycore.ink.dev` | keystore `ink_internal` | Firebase App Distribution (group `testers`) **and** the Play Console record for `.dev`, internal testing track | push to `production-preparation` |
-| `android-staging` | `staging` flavor, `com.fuzzzycore.ink.stg` | keystore `ink_internal` | Firebase App Distribution (group `testers`) **and** the Play Console record for `.stg`, internal testing track | a `staging-*` tag |
-| `android-production` | `production` flavor, `com.fuzzzycore.ink` | keystore `ink_upload` | Play internal testing track only — promotion to production is done by hand in the Play Console | a `v*` tag |
-| `ios-development` | `development` flavor, `com.fuzzzycore.ink.dev`, ad-hoc signed | App Store Connect integration (automatic signing) | Firebase App Distribution (group `testers`) | push to `production-preparation` |
-| `ios-staging` | `staging` flavor, `com.fuzzzycore.ink.stg`, ad-hoc signed | App Store Connect integration (automatic signing) | Firebase App Distribution (group `testers`) | a `staging-*` tag |
-| `ios-production` | `production` flavor, `com.fuzzzycore.ink`, App Store signed | App Store Connect integration (automatic signing) | TestFlight, beta group `Internal testers` — submission to App Store review stays manual | a `v*` tag |
-| `macos-production` | `production` flavor, `com.fuzzzycore.ink`, signed `.pkg` | App Store Connect integration + group `ink_macos_signing` | Mac App Store (App Store Connect) | a `v*` tag |
+| `android-development` | `development` flavor, `com.fuzzzycore.ink.dev` | keystore `ink_internal` | Firebase App Distribution (group `testers`) **and** the Play Console record for `.dev`, internal testing track | by hand, on `production-preparation` |
+| `android-staging` | `staging` flavor, `com.fuzzzycore.ink.stg` | keystore `ink_internal` | Firebase App Distribution (group `testers`) **and** the Play Console record for `.stg`, internal testing track | by hand, on a `staging-*` tag |
+| `android-production` | `production` flavor, `com.fuzzzycore.ink` | keystore `ink_upload` | Play internal testing track only — promotion to production is done by hand in the Play Console | by hand, by the owner, on a reviewed `v*` tag only |
+| `ios-development` | `development` flavor, `com.fuzzzycore.ink.dev`, ad-hoc signed | App Store Connect integration (automatic signing) | Firebase App Distribution (group `testers`) | by hand, on `production-preparation` |
+| `ios-staging` | `staging` flavor, `com.fuzzzycore.ink.stg`, ad-hoc signed | App Store Connect integration (automatic signing) | Firebase App Distribution (group `testers`) | by hand, on a `staging-*` tag |
+| `ios-production` | `production` flavor, `com.fuzzzycore.ink`, App Store signed | App Store Connect integration (automatic signing) | TestFlight, beta group `Internal testers` — submission to App Store review stays manual | by hand, by the owner, on a reviewed `v*` tag only |
+| `macos-production` | `production` flavor, `com.fuzzzycore.ink`, signed `.pkg` | App Store Connect integration + group `ink_macos_signing` | Mac App Store (App Store Connect) | by hand, by the owner, on a reviewed `v*` tag only |
 
 There is deliberately no development or staging macOS workflow: macOS ships through the store alone.
 
 **The publishing trunk on the owner's repository is `production-preparation`, not `main`.** That is the branch
-whose pushes start the two development workflows, and it is the branch to scan when adding the app to Codemagic.
+the two development workflows are started on, and it is the branch to scan when adding the app to Codemagic.
+A hand-started build uses the `codemagic.yaml` of the ref chosen when it is started, so a production
+workflow is started on a reviewed `v*` tag and nowhere else (§2.2).
 
 ⚠️ **The first build of every publishing workflow will fail at the publish step, and that is expected — not a
 broken configuration.** Codemagic cannot upload the *first* version of an app to a brand-new App Store Connect
@@ -382,9 +506,8 @@ the build itself to go green and the last step to go red until that has been don
 ### 6.1 What the owner enters in the Codemagic UI (once)
 
 1. **Add the app** — Applications → *Add application* → GitHub → `fuzzzer/fuzzzy_ink` (project type
-   Flutter). `codemagic.yaml` is detected from the branch you scan. For tag-triggered builds Codemagic needs its
-   **webhook** on the repository (app settings → *Webhooks* shows the URL; GitHub → Settings → Webhooks → add it
-   for *push* + *tag* events). Manual starts from the UI work without it.
+   Flutter). `codemagic.yaml` is detected from the branch you scan. No webhook is needed and none should be
+   added: every build is started by hand from the UI, choosing the workflow and the ref.
 2. **Android keystores — there are two of them** — Team settings → *codemagic.yaml settings* →
    *Code signing identities* → *Android keystores*. Upload each `.jks`/`.keystore`, enter its **keystore
    password**, **key alias** and **key password**, and give it the reference name `codemagic.yaml` lists under

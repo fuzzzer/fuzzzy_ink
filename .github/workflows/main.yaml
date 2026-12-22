@@ -148,13 +148,77 @@ jobs:
   # secrets only to a job that names it, and GitHub itself refuses the job unless the ref is a `v*` tag and a
   # required reviewer approved the run (settings: documents/security/RELEASE.md §2.1). The signing jobs run no
   # build and no dependency code: they take the finished, unsigned artifact of the build job.
+  #
+  # Naming the environment is not enough on its own (security analysis round 3, 2026-12-22): GitHub also hands
+  # a job that names an environment the repository secrets of the same names, and creates an environment that
+  # does not exist yet with no rules at all. So until the owner's settings exist, a tag would sign exactly as
+  # before. `release-secrets-moved` closes that: every signing job needs it, and it refuses the release while a
+  # signing secret is still a repository secret or the environment is missing or unprotected.
+  release-secrets-moved:
+    # Release tags only, and deliberately WITHOUT `environment:`. In a job that names no environment,
+    # `secrets.X` can only be a repository (or organisation) secret, so "is it non-empty" answers "was it
+    # deleted from the repository secrets". Only true or false ever reaches the shell: each line below compares
+    # inside the expression, no secret value is put into the job's environment, and nothing is checked out.
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions: { actions: read }   # read the environment's protection rules
+    runs-on: ubuntu-latest
+    steps:
+      - name: No signing secret is a repository secret
+        env:
+          LEFT_ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 != '' }}
+          LEFT_ANDROID_KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS != '' }}
+          LEFT_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+          LEFT_ANDROID_KEYSTORE_PRIVATE_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PRIVATE_KEY_PASSWORD != '' }}
+          LEFT_MACOS_DEVELOPER_ID_P12_BASE64: ${{ secrets.MACOS_DEVELOPER_ID_P12_BASE64 != '' }}
+          LEFT_MACOS_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.MACOS_DEVELOPER_ID_P12_PASSWORD != '' }}
+          LEFT_MACOS_DEVELOPER_ID_PROFILE_BASE64: ${{ secrets.MACOS_DEVELOPER_ID_PROFILE_BASE64 != '' }}
+          LEFT_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID != '' }}
+          LEFT_APP_STORE_CONNECT_PRIVATE_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY_BASE64 != '' }}
+          LEFT_APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.APP_STORE_CONNECT_KEY_IDENTIFIER != '' }}
+          LEFT_APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID != '' }}
+          LEFT_WINDOWS_SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 != '' }}
+          LEFT_WINDOWS_SIGNING_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD != '' }}
+        run: |
+          set -euo pipefail
+          left=()
+          while IFS='=' read -r name value; do
+            case "$name" in LEFT_*) [ "$value" = "true" ] && left+=("${name#LEFT_}") ;; esac
+          done < <(env)
+          if [ ${#left[@]} -gt 0 ]; then
+            echo "::error::Release refused: these signing secrets are still repository secrets, readable by any workflow pushed to any branch: ${left[*]}. Move them into the release environment and delete them from the repository secrets (documents/security/RELEASE.md §2.1 step 5)."
+            exit 1
+          fi
+          echo "no signing secret is a repository secret"
+      - name: The release environment exists and is protected
+        # Asks GitHub for the environment's rules with this run's own read-only token. An environment that does
+        # not exist, has no required reviewer, lets administrators bypass, or allows anything but `v*` tags
+        # refuses the release. Anything that cannot be read refuses it too.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          refuse() { echo "::error::Release refused: $1 (documents/security/RELEASE.md §2.1)."; exit 1; }
+          environment="$(gh api "repos/$REPOSITORY/environments/release")" \
+            || refuse "the GitHub environment 'release' does not exist or cannot be read"
+          jq -e '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers | length] | add // 0 | . > 0' <<<"$environment" > /dev/null \
+            || refuse "the release environment has no required reviewer"
+          jq -e '.can_admins_bypass == false' <<<"$environment" > /dev/null \
+            || refuse "the release environment lets administrators bypass its rules"
+          jq -e '.deployment_branch_policy.custom_branch_policies == true' <<<"$environment" > /dev/null \
+            || refuse "the release environment is not limited to selected tags"
+          policies="$(gh api "repos/$REPOSITORY/environments/release/deployment-branch-policies")" \
+            || refuse "the release environment's tag rules cannot be read"
+          jq -e '(.branch_policies | length) > 0 and all(.branch_policies[]; .type == "tag" and .name == "v*")' <<<"$policies" > /dev/null \
+            || refuse "the release environment allows more than the tag pattern v*"
+          echo "the release environment is protected: required reviewer, no bypass, v* tags only"
   android-sign:
     # Release tags only: signs the APK the android job built, with the real release key from the `release`
     # environment, and stops, naming the secrets, if any is missing. No checkout and no dependency code: the
     # key is present for the one signing step only and its file is deleted when that step ends, whatever
     # happens (security analysis round 1, 2026-12-21). apksigner and zipalign come from the runner's Android SDK.
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: android
+    needs: [android, release-secrets-moved]
     environment: release
     permissions: {}   # only reads and writes this run's artifacts
     runs-on: ubuntu-latest
@@ -247,7 +311,7 @@ jobs:
     # extended. It stops, naming the secrets, when they are missing. Nothing is built here and no dependency
     # code runs: the checkout fetches the one signing script and nothing else.
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: windows
+    needs: [windows, release-secrets-moved]
     environment: release
     permissions: { contents: read }
     runs-on: windows-2025-vs2026
@@ -307,7 +371,7 @@ jobs:
     # dependency code runs: the checkout fetches the signing script and the entitlements file it signs with,
     # nothing else, and codesign, security and notarytool are the runner's own.
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: macos
+    needs: [macos, release-secrets-moved]
     environment: release
     permissions: { contents: read }
     runs-on: macos-latest
@@ -429,8 +493,12 @@ jobs:
           fi
   attest:
     # Tag runs only: SHA256SUMS over the four platform artifacts + the Rust core inside the linux/windows
-    # bundles, published as an artifact and used as the subject list of the provenance attestation
-    # (verify: `gh attestation verify <file> -R fuzzzer/fuzzzy_ink`). Release procedure: documents/security/RELEASE.md.
+    # bundles, published as an artifact and used as the subject list of the provenance attestation.
+    # Verify with the tag and the commit, never with the repository alone (RELEASE.md §3):
+    # `gh attestation verify <file> -R fuzzzer/fuzzzy_ink --source-ref refs/tags/<tag> --source-digest <commit>`.
+    # This job is deliberately not in the `release` environment: it reads no secret, and an environment cannot
+    # stop a branch's own workflow from attesting (any workflow may ask for `id-token` and `attestations`).
+    # What makes an attestation a release is the tag ref it names, which only the tag rule lets the owner make.
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [rust, rust-linux-arm64, rust-armv7, flutter-test, android, android-sign, linux, windows, windows-sign, macos, macos-sign, rust-repro-compare]
     runs-on: ubuntu-latest
