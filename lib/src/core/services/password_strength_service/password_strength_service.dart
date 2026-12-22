@@ -1,6 +1,8 @@
 import '../../../fuzzy_vault/data/models/password_strength.dart';
+import 'common_passwords.dart';
 import 'password_guess_estimate.dart';
 
+export 'common_passwords.dart';
 export 'password_guess_estimate.dart';
 
 class PasswordStrengthService {
@@ -20,44 +22,8 @@ class PasswordStrengthService {
   /// Fewer different characters than this is a pattern, not a password.
   static const _minDistinctCharacters = 5;
 
-  static const _commonPasswords = <String>{
-    '123456',
-    'password',
-    '12345678',
-    'qwerty',
-    '123456789',
-    '12345',
-    '1234',
-    '111111',
-    '1234567',
-    'dragon',
-    '123123',
-    'baseball',
-    'abc123',
-    'football',
-    'monkey',
-    'letmein',
-    'shadow',
-    'master',
-    'qwerty123',
-    'mustang',
-    'michael',
-    'login',
-    'admin',
-    'welcome',
-    'princess',
-    'starwars',
-    'passw0rd',
-    'hello',
-    'charlie',
-    'donald',
-    'trustno1',
-    'iloveyou',
-    'sunshine',
-    '654321',
-    'batman',
-    'access',
-  };
+  /// What everybody tries first: the bundled list ([commonPasswords]).
+  static const _commonPasswords = commonPasswords;
 
   /// One short piece said again and again (`summersummer`, `abcabcabcabc`).
   static final _repeatedUnitPattern = RegExp(r'^(.{1,6})\1+$');
@@ -142,12 +108,15 @@ class PasswordStrengthService {
   }
 
   /// A common password padded with digits/symbols (`password123`, `!Qwerty1`)
-  /// is still that common password.
+  /// is still that common password, and so is one written with the usual
+  /// swaps (`P@ssw0rd`, `l3tm31n`).
   bool _isCommonPassword(String password) {
     final lowercased = password.toLowerCase();
     final core = lowercased.replaceAll(_nonLetterEdgesPattern, '');
     return _commonPasswords.contains(lowercased) ||
-        _commonPasswords.contains(core);
+        _commonPasswords.contains(core) ||
+        PasswordGuessEstimate.withoutSwaps(lowercased)
+            .any(_commonPasswords.contains);
   }
 
   Map<String, bool> _evaluateCriteria(String password) {

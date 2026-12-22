@@ -23,6 +23,23 @@ import 'dart:math' as math;
 ///
 /// A password that is random gets what it deserves; one made of words,
 /// names, dates and repeats gets little, however long it is.
+///
+/// Patterns that hide between the characters are looked for as well
+/// (security analysis round 3, 2026-12-22: `1q2w3e4r5t6y`, `P@ssw0rd2024!`,
+/// `p.a.s.s.w.o.r.d`, `Aa1!Bb2@Cc3#` and a phone number all read as
+/// "good"):
+///
+/// - the password is also read as two, three or four strands woven
+///   together (every second, third, fourth character), each strand priced
+///   on its own; the cheapest reading counts;
+/// - a word written with the usual swaps (`@` for a, `0` for o, `3` for e,
+///   `1` for i or l, `5` and `$` for s, `4` for a) is that word plus one
+///   bit per swap;
+/// - a date written with separators, and a phone number after a plus sign,
+///   are one piece each;
+/// - letters of scripts without a word model here (Georgian, Cyrillic…)
+///   count as word letters, never more; the Georgian keyboard rows and the
+///   shifted number row are keyboard rows.
 abstract final class PasswordGuessEstimate {
   /// Longer input is cut here and the rest counted flat: the cost of the
   /// search grows with the square of the length.
@@ -31,7 +48,10 @@ abstract final class PasswordGuessEstimate {
   static const _digitBits = 3.32;
   static const _wordLetterBits = 2.0;
   static const _randomLetterBits = 4.2;
-  static const _otherLetterBits = 2.5;
+  static const _otherLetterBits = 2.0;
+  static const _swapBits = 1.0;
+  static const _dateBits = 16.0;
+  static const _phoneBits = 30.0;
   static const _symbolBits = 4.5;
   static const _separatorBits = 1.5;
   static const _repeatBits = 4.0;
@@ -45,7 +65,29 @@ abstract final class PasswordGuessEstimate {
     'zxcvbnm',
     '1234567890',
     'qazwsxedcrfvtgbyhnujmikolp',
+    // The number row with Shift held, and the row's last keys.
+    r'!@#$%^&*()_+',
+    '1234567890-=',
+    r'qwertyuiop[]\',
+    "asdfghjkl;'",
+    'zxcvbnm,./',
+    // The Georgian layout's three letter rows.
+    'ქწერტყუიოპ',
+    'ასდფგჰჯკლ',
+    'ზხცვბნმ',
   ];
+
+  /// The usual swaps, undone: what stands for which letter. `1` is tried
+  /// as both of its letters.
+  static const _swaps = <int, List<int>>{
+    0x40: [0x61], // @ a
+    0x34: [0x61], // 4 a
+    0x30: [0x6f], // 0 o
+    0x33: [0x65], // 3 e
+    0x31: [0x69, 0x6c], // 1 i, l
+    0x35: [0x73], // 5 s
+    0x24: [0x73], // $ s
+  };
 
   /// Bits for [password]; [common] are passwords everybody tries first,
   /// lower case.
@@ -60,18 +102,68 @@ abstract final class PasswordGuessEstimate {
     final folded = lowerRunes.length == runes.length ? lowerRunes : runes;
     final n = runes.length;
 
+    var cost = _cheapestCut(runes, folded, common);
+    // Woven strands: `1q2w3e4r` is `1234` and `qwer`, `p.a.s.s` is `pass`
+    // and dots, `Aa1!Bb2@Cc3#` is `ABC`, `abc`, `123` and `!@#`. Each
+    // strand is priced on its own, plus the choice of how many strands.
+    for (var strands = 2; strands <= 4 && n >= strands * 3; strands++) {
+      var woven = _log2(strands);
+      for (var first = 0; first < strands; first++) {
+        woven += _cheapestCut(
+          [for (var i = first; i < n; i += strands) runes[i]],
+          [for (var i = first; i < n; i += strands) folded[i]],
+          common,
+          strand: true,
+        );
+      }
+      if (woven < cost) cost = woven;
+    }
+    return cost + (all.length - n);
+  }
+
+  /// [password] with its usual character swaps undone, lower case: every
+  /// reading of it (`1` can be i or l), or nothing when it has no swap or
+  /// holds anything but letters and swaps. For the common-password check.
+  static List<String> withoutSwaps(String password) {
+    final folded = password.toLowerCase().runes.toList();
+    return [
+      for (final reading in _unswapped(folded) ?? const <List<int>>[])
+        String.fromCharCodes(reading),
+    ];
+  }
+
+  /// The cheapest way to cut [runes] into pieces; the pieces' costs add up.
+  ///
+  /// In a [strand] (every second, third or fourth character of the
+  /// password) a few letters that happen to read like a word are not one:
+  /// only five letters or more are priced as a word there, so a random
+  /// password is not marked down for the look of its strands.
+  static double _cheapestCut(
+    List<int> runes,
+    List<int> folded,
+    Set<String> common, {
+    bool strand = false,
+  }) {
+    final n = runes.length;
     final best = List<double>.filled(n + 1, double.infinity);
     best[0] = 0;
     for (var end = 1; end <= n; end++) {
       for (var start = 0; start < end; start++) {
         if (best[start].isInfinite) continue;
-        final cost = _pieceBits(runes, folded, start, end, common);
+        final cost = _pieceBits(
+          runes,
+          folded,
+          start,
+          end,
+          common,
+          strand: strand,
+        );
         if (cost == null) continue;
         final total = best[start] + cost;
         if (total < best[end]) best[end] = total;
       }
     }
-    return best[n] + (all.length - n);
+    return best[n];
   }
 
   /// The cost of `runes[start, end)` as one piece, or `null` when it is
@@ -81,8 +173,9 @@ abstract final class PasswordGuessEstimate {
     List<int> folded,
     int start,
     int end,
-    Set<String> common,
-  ) {
+    Set<String> common, {
+    bool strand = false,
+  }) {
     final length = end - start;
     final piece = folded.sublist(start, end);
     double? cost;
@@ -102,7 +195,9 @@ abstract final class PasswordGuessEstimate {
     }
     if (piece.every(_isDigit)) offer(_digitsBits(piece));
     if (piece.every(_isLetter)) {
-      offer(_lettersBits(piece) + _caseBits(runes, start, end));
+      offer(
+        _lettersBits(piece, strand: strand) + _caseBits(runes, start, end),
+      );
     }
     if (length >= 3) {
       final word = String.fromCharCodes(piece);
@@ -116,8 +211,113 @@ abstract final class PasswordGuessEstimate {
         offer(_digitBits + 2.3 + _log2(length) + _caseBits(runes, start, end));
       }
       if (_saidBefore(folded, start, end)) offer(_repeatBits);
+      // A word in its usual disguise: the word, and a bit per swap.
+      final readings = _unswapped(piece);
+      if (readings != null) {
+        final swapped = piece.where(_swaps.containsKey).length;
+        final swaps = swapped * _swapBits;
+        final capitals = _caseBits(runes, start, end);
+        // Mostly letters with a swap here and there is a disguised word;
+        // half digits is not (it would mark down a random mix).
+        final mostlyLetters = !strand && swapped * 3 <= length && length >= 5;
+        for (final reading in readings) {
+          if (common.contains(String.fromCharCodes(reading))) {
+            offer(_commonBits + swaps + capitals);
+          }
+          if (mostlyLetters && _readsLikeWords(reading)) {
+            offer(reading.length * _wordLetterBits + swaps + capitals);
+          }
+        }
+      }
+      if (_isWrittenDate(piece)) offer(_dateBits);
+      if (_isPhoneNumber(piece)) offer(_phoneBits);
     }
     return cost;
+  }
+
+  /// The readings of [piece] with its swaps undone: only for a piece of
+  /// ASCII letters and swap characters that has both, at least two real
+  /// letters, and no more swaps than letters. `1` doubles the readings, so
+  /// at most three of them are tried both ways.
+  static List<List<int>>? _unswapped(List<int> piece) {
+    var letters = 0;
+    var swaps = 0;
+    var ones = 0;
+    for (final rune in piece) {
+      if (_isAsciiLetter(rune)) {
+        letters++;
+      } else if (_swaps.containsKey(rune)) {
+        swaps++;
+        if (_swaps[rune]!.length > 1) ones++;
+      } else {
+        return null;
+      }
+    }
+    if (swaps == 0 || letters < 2 || swaps > letters) return null;
+    final both = ones <= 3;
+    var readings = <List<int>>[[]];
+    for (final rune in piece) {
+      final stands = _swaps[rune];
+      if (stands == null) {
+        for (final reading in readings) {
+          reading.add(rune);
+        }
+      } else if (stands.length == 1 || !both) {
+        for (final reading in readings) {
+          reading.add(stands.first);
+        }
+      } else {
+        readings = [
+          for (final reading in readings)
+            for (final letter in stands) [...reading, letter],
+        ];
+      }
+    }
+    return readings;
+  }
+
+  /// `15.05.1990`, `1990-05-15`, `5/5/90`: two or three numbers that make
+  /// a date, with one of `. / -` between them.
+  static bool _isWrittenDate(List<int> piece) {
+    if (piece.length < 6 || piece.length > 10) return false;
+    final parts = <List<int>>[[]];
+    int? separator;
+    for (final rune in piece) {
+      if (_isDigit(rune)) {
+        parts.last.add(rune - 0x30);
+      } else if (rune == 0x2e || rune == 0x2f || rune == 0x2d) {
+        if (separator != null && separator != rune) return false;
+        separator = rune;
+        parts.add([]);
+      } else {
+        return false;
+      }
+    }
+    if (parts.length != 3) return false;
+    if (parts.any((part) => part.isEmpty || part.length > 4)) return false;
+    int value(List<int> part) => part.fold(0, (sum, digit) => sum * 10 + digit);
+    bool isYear(List<int> part) =>
+        part.length == 2 ||
+        (part.length == 4 && value(part) >= 1900 && value(part) <= 2099);
+    bool isDayMonth(List<int> a, List<int> b) =>
+        a.length <= 2 && b.length <= 2 && _isDayMonth(value(a), value(b));
+    return (isYear(parts[2]) && isDayMonth(parts[0], parts[1])) ||
+        (parts[0].length == 4 &&
+            isYear(parts[0]) &&
+            isDayMonth(parts[1], parts[2]));
+  }
+
+  /// A plus sign and ten to thirteen digits: a phone number with its
+  /// country code. Whoever guesses knows the country and the operator
+  /// prefixes, so it is worth less than its digits.
+  static bool _isPhoneNumber(List<int> piece) {
+    if (piece.length < 11 || piece.length > 14 || piece.first != 0x2b) {
+      return false;
+    }
+    for (var i = 1; i < piece.length; i++) {
+      if (!_isDigit(piece[i])) return false;
+    }
+    return true;
   }
 
   static bool _isDigit(int rune) => rune >= 0x30 && rune <= 0x39;
@@ -150,12 +350,13 @@ abstract final class PasswordGuessEstimate {
     return math.min(capitals * 1.5, (end - start).toDouble());
   }
 
-  static double _lettersBits(List<int> piece) {
+  static double _lettersBits(List<int> piece, {bool strand = false}) {
+    // One or two letters between other things are as good as random.
+    if (piece.length <= 2) return piece.length * 4.7;
+    if (strand && piece.length < 5) return piece.length * _randomLetterBits;
     if (!piece.every(_isAsciiLetter)) {
       return piece.length * _otherLetterBits;
     }
-    // One or two letters between other things are as good as random.
-    if (piece.length <= 2) return piece.length * 4.7;
     return piece.length *
         (_readsLikeWords(piece) ? _wordLetterBits : _randomLetterBits);
   }
