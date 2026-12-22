@@ -125,6 +125,35 @@ All notable changes to Fuzzzy Ink are documented here. The format follows
     changed.
   - Release signing keys are now kept behind a protected step that runs only for release tags and needs the
     owner's approval, and macOS and Windows signing no longer happen on the machine that built the app.
+- **Fixes from the third independent security review of this version (app side):**
+  - **A second answer to your invite is always warned about.** For people you connected with before version
+    1.1.5, or whose connection the app repaired, a reply from a second person was told "already connected". It now
+    gets the "someone else may have answered" warning. The same person's reply tapped again gets it too for those
+    people, because the app cannot tell the two apart there; comparing pictures or numbers settles it. (This takes
+    back the change described above under the second review.)
+  - **Pictures that do not match are named on the person's page.** If the other phone's pictures do not match the
+    invite you accepted, the person's page now says "Don't send them anything. Someone may be in between", as the
+    pictures screen does. The calmer note added after the second review ("the protection was set up again on the
+    other phone") is gone: it could only appear in this case, where its reason was wrong.
+  - **A very long message says what is really wrong.** A text longer than a locked message can be no longer
+    blames your copying alone. A partner still on an older Fuzzzy Ink can send such a text; the app now also says
+    to ask for it as a file. This holds for a paste and for a text file.
+  - **More well-known password patterns are refused for new passwords:** letters and digits in turn
+    (`1q2w3e4r5t6y`), a letter between dots, words with the usual swaps (`P@ssw0rd`), written dates, phone
+    numbers, keyboard rows (Georgian ones too), and a longer built-in list of common passwords. Your current
+    passwords keep working.
+  - On Android, a leftover note from version 1.1.7 could make the update delete the kept fingerprint copy before
+    its one unlock. It is kept now.
+  - A wait after wrong passwords that had already ended is no longer imposed again each time the phone restarts.
+  - **An old fingerprint or face copy does not wait forever.** The copy an older version kept (it holds your
+    password behind your fingerprint or face) is replaced at your first unlock, as before, and is now deleted
+    unread after 90 days if it was never used, for example My safe's copy when the safe is never opened. Quick
+    unlock is then off for that part and the app says so.
+  - A received file is fully on disk under its final name before the app lets go of its safety copy of the key,
+    so a power cut right after receiving cannot leave the history pointing at a missing file.
+  - **Release signing:** a release now stops by itself, before anything is signed, as long as a signing key is
+    still stored where any branch could read it, or the protected release step is missing or unprotected. The
+    release guide said such a release would stop; that was not true before this check.
 - **After updating:** if an older Fuzzzy Ink said a message is too old, keep the message and open it again after
   updating.
 - **Crypto library security update.** The library that runs chats and pairing (vodozemac) moves from 0.10.0 to

@@ -65,7 +65,7 @@ recovery key (20 B) ──Argon2id───────────────�
 
 | Secret | Generated | Lives | Wiped |
 |---|---|---|---|
-| master password | user | Dart `String` in text controllers (not wipeable); moved into `Zeroizing` on the first Rust line (`R/api/core.rs:66,97,113`); never stored anywhere (since 2026-12-22 biometrics keep a random quick-unlock secret instead, §2.1) | Rust buffer on drop; Dart never |
+| master password | user | Dart `String` in text controllers (not wipeable); moved into `Zeroizing` on the first Rust line (`R/api/core.rs:66,97,113`); never stored by this build (since 2026-12-22 biometrics keep a random quick-unlock secret instead, §2.1). One exception, inherited: a fingerprint or face copy an OLDER build made holds the password behind strong every-use biometrics; on an updated phone it stays, unread, until the first unlock of its scope or 90 days, whichever comes first (§2.1) | Rust buffer on drop; Dart never |
 | master key | `R/api/core.rs:68` | only on the Rust stack inside one call (`create_master_key`, `open_store`, `change_master_password`, `recover_master_password`, `new_recovery_key`, vault calls) | explicit `drop(master_key)` / `Zeroizing` (`R/api/core.rs:74,100,150,175`) |
 | store key | `R/api/core.rs:69` | `OpenStore.store_key` inside the opaque `CryptoCore` (`R/store.rs:488-497`) | `CryptoCore::close` → `inner = None` → `ZeroizeOnDrop` (`R/api/core.rs:203-205`) |
 | recovery key | `R/master.rs:118-122` (19 random + 1 check byte) | returned once as a Rust `String` → Dart state for display / print / save | Rust `Zeroizing`; Dart copy never |
@@ -103,7 +103,7 @@ migration decrypts every entry first and stops with an error before it deletes a
 | `crypto_store_key_v1` | legacy (pre-master-password) store key — only detected, never used | `:36` |
 | `auto_lock_settings_v1` | `0x20` `app-setting`‖`auto-lock` under store key | `L/.../auto_lock_settings_local_data_source.dart:17` |
 | `app_lock_throttle_v1`, `vault_password_throttle_v1` | `"<failures>;<untilMs or empty>;<servedMs>;<boot-clock ms or empty>"` plaintext (older builds: two or three parts); a value that does not parse is an error, never "no failures" | `L/.../app_lock_throttle_local_data_source.dart:19-22,44-50` |
-| `biometric_enabled_{chat,vault}`, `biometric_key_version_{chat,vault}` (now `3`), `biometric_legacy_cleanup_{chat,vault}` | flags | `L/fuzzy_auth/data/repositories/biometric_auth_repository.dart` |
+| `biometric_enabled_{chat,vault}`, `biometric_key_version_{chat,vault}` (now `3`), `biometric_legacy_cleanup_{chat,vault}`, `biometric_legacy_convert_{chat,vault}`, `biometric_legacy_convert_until_{chat,vault}` (the end of an old copy's wait, ms since the epoch) | flags | `L/fuzzy_auth/data/repositories/biometric_auth_repository.dart` |
 | `quick_unlock_wrap_{chat,vault}` | base64 `0x10`: the store key (chat) or the vault key (vault) under the quick-unlock secret, AAD `store-key-quick-unlock` / `vault-key-quick-unlock` ‖ `0x00` ‖ SHA-256(the safe's wrapped key in `vault.meta`), so a safe's copy opens only while `vault.meta` still holds that wrapped key (`PROTOCOL.md` §10.2a) | same file |
 
 `biometric_storage` items `fuzzy_quick_unlock_secret_{chat,vault}` hold the **random quick-unlock secret** the
@@ -119,6 +119,26 @@ next unlock). A typed password, a recovery, turning quick unlock off or erase de
 weaker Android key (no version) are still deleted unread, with the one-time notice. Before (round 1) every old copy
 was deleted at launch, which locked out for good whoever only used the fingerprint and had forgotten the password
 (security analysis round 2, 2026-12-22).
+
+So the statement "no password is stored" is true of what this build writes, and has this bounded exception on an
+updated phone (security analysis round 3, 2026-12-22):
+
+- **What stays:** one old item per scope (chats, My safe) that an older build wrote. It holds the master password
+  (for a safe with its own password: that password) behind strong, every-use biometrics, exactly as in 1.1.7.
+- **Until when:** the first unlock of that scope. A fingerprint or face unlock reads it once and replaces it; a
+  typed password, a recovery, turning quick unlock off or erase deletes it unread. The chats' copy therefore ends
+  at the first app unlock. The safe's copy ends only when the safe itself is unlocked, which some people never do
+  again, so every kept copy also has an **end date: 90 days** (`legacyCopyKeptFor`) after this build first found
+  it (`biometric_legacy_convert_until_…`, the device's date). After that `checkOutdatedCopy` deletes it unread,
+  quick unlock is off for that scope and the one-time notice says so. A mark an earlier build of this version
+  wrote without an end date gets one at the next start. Setting the device's date back can stretch the wait; the
+  item is no easier to read for that (it is still behind the biometric prompt).
+- **The 1.1.7 clean-up note.** 1.1.7 on Android could leave `biometric_legacy_cleanup_…` set (its delete of the
+  first, weak copy failed) while the person had turned quick unlock on again, which made a version-2 copy. The
+  clean-up runs before the copy is marked as kept, so it now recognises such a copy by the old flag and version
+  and deletes only the other old item; the note stays and the full clean-up runs when the kept copy ends. Before,
+  the update deleted the version-2 copy unread and the lock screen offered a fingerprint unlock that found
+  nothing.
 
 `MasterKeyLocalDataSource.read()` returns blobs only if **both** the password wrap and the store wrap exist
 (`master_key_local_data_source.dart:74-85`).
@@ -267,18 +287,39 @@ The level comes from an estimate of the guesses a password takes, in bits (`pass
 security analysis round 2, 2026-12-22; the earlier score counted length and character classes, so twelve digits or
 two plain words reached "good"). The password is cut into pieces in the cheapest way (every cut tried, costs
 added): a run of letters (about 2 bits a letter when it reads like words, 4.2 when it does not, 4.7 for one or two
-letters between other things, 2.5 for other scripts; +1 for a leading capital or all capitals, 1.5 per other
+letters between other things, 2.0 for other scripts; +1 for a leading capital or all capitals, 1.5 per other
 capital), a run of digits (3.32 a digit, less for a run in order, a year, a date, doubled digits, two-digit steps),
 a symbol (4.5; 1.5 for space, `-`, `_`, `.`, `,`), a common password (5), a keyboard row, a run in order, or a
-piece said earlier in the same password, forwards or backwards (4). Levels: under 25 bits weak, under 40 fair,
-under 60 good, else strong. A 36-entry common list (also padded at the edges), one repeated piece or fewer than 5
-different characters is weak outright. The level is also capped by length: under 8 characters weak, under 12
-(`minNewPasswordLength`) at most fair. `isStrongEnough` ⇔ good or strong, so ≥ 12 characters **and** ≥ 40 bits
-(round 1 set the length; round 2 the estimate). No word list is shipped: it errs low on words, not high. Applies to
-every NEW password: master, the vault's own password, Basics, Lock-with-password and archive export. Existing
-passwords are never re-checked (unlock and open paths do not call it), so an older short one keeps working until it
-is next changed. The meter says "Use at least 12 characters" while shorter. Not cryptography; the core accepts any non-empty password for wraps and **any password, even empty, for
-`0x05` blobs and password-mode files** (§15 OBS-R1).
+piece said earlier in the same password, forwards or backwards (4).
+
+Round 3 (2026-12-22) added the patterns that sit between the characters, since `1q2w3e4r5t6y`, `P@ssw0rd2024!`,
+`p.a.s.s.w.o.r.d`, `Aa1!Bb2@Cc3#`, a phone number and plain Georgian words still reached "good":
+
+- **woven strands:** the password is also read as two, three or four strands (every second, third, fourth
+  character), each priced by the same search, plus log2 of the number of strands; the cheapest reading counts. In
+  a strand only five letters or more are priced as a word, so a random password is not marked down for the look
+  of its strands;
+- **the usual swaps:** a piece of letters with `@ 4` (a), `0` (o), `3` (e), `1` (i or l), `5 $` (s) is read with
+  the swaps undone: a common password costs 5 bits plus 1 per swap; a piece that is mostly letters (at most a
+  third swaps, five characters or more) and reads like words costs its word price plus 1 per swap;
+- **a written date** (`15.05.1990`, `1990-05-15`, `5/5/90`) is 16 bits; **a plus sign and ten to thirteen digits**
+  (a phone number) is 30;
+- **keyboard rows** now include the shifted number row, the rows' last keys and the three Georgian letter rows;
+  letters of scripts with no word model here cost 2.0 a letter (2.5 before), never more than word letters;
+- **a bundled list** of about 540 common passwords, names and words (`common_passwords.dart`, in the app, no
+  network), matched on the lower-cased text, on the text without digits and symbols at its edges, and on the text
+  with its swaps undone.
+
+Levels: under 25 bits weak, under 40 fair, under 60 good, else strong. A password on the common list, one repeated
+piece or fewer than 5 different characters is weak outright. The level is also capped by length: under 8
+characters weak, under 12 (`minNewPasswordLength`) at most fair. `isStrongEnough` ⇔ good or strong, so ≥ 12
+characters **and** ≥ 40 bits (round 1 set the length; round 2 the estimate; round 3 the patterns). No dictionary
+is shipped: an unusual long single word can still pass, and a random but pronounceable string can be refused.
+Applies to every NEW password: master, the vault's own password, Basics, Lock-with-password and archive export.
+Existing passwords are never re-checked (unlock and open paths do not call it, pinned by a test), so an older one
+keeps working until it is next changed. The meter says "Use at least 12 characters" while shorter. Not
+cryptography; the core accepts any non-empty password for wraps and **any password, even empty, for `0x05` blobs
+and password-mode files** (§15 OBS-R1).
 
 ### 3.4 Unlock (`fuzzy_auth_cubit.dart:123-179`)
 
@@ -313,7 +354,9 @@ master / own-password switch). The wait runs on one clock that cannot be set, th
 2026-12-22): the record keeps how much had passed (`served`) and the clock's reading then (`bootMark`); whatever
 the clock moved on since counts, with the app open, closed or the phone asleep. Moving the date changes nothing;
 a phone that slept through the wait has served it; a new process waits only the rest; after a restart of the device
-only `served` counts (recorded every 5 s while the countdown runs) and the rest is waited again. The lock screen's
+only `served` counts (recorded every 5 s while the countdown runs) and the rest is waited again; a read that
+finds the wait fully served records it as over (the same count, no wait), so a wait served with the app closed is
+not imposed again at each restart of the device (round 3). The lock screen's
 countdown asks the same clock every second and re-reads the record every 5 s and at zero. Before, the wait ran on
 a process stopwatch that stands still in sleep and restarts with the process, and the countdown on the wall clock.
 
@@ -705,7 +748,7 @@ the acceptance's `b_curve25519` (ct_eq) — else `WrongChat`. Nothing decrypted 
 | Case | Core | UI |
 |---|---|---|
 | same acceptance again, chat connected | (not called) | prefs match → "already connected" |
-| different acceptance that answers this invitation | `check_acceptance` Ok | "Someone else may have answered" (AnsweredTwicePage) |
+| different acceptance that answers this invitation, or any such acceptance when none was remembered (a pairing made before 1.1.5, or one repaired from an older build's half-done handshake) | `check_acceptance` Ok | "Someone else may have answered" (AnsweredTwicePage). The core proves that the reply answers the invite, not that it comes from the person the chat is connected to, so the app cannot tell the genuine reply of such a pairing from a second person's: it warns for both (round 3; round 2 said "already connected" there, which also silenced a real second answer). Comparing the pictures or numbers settles it |
 | different acceptance that does not | `check_acceptance` err | "damaged" / toast; `Unprotected` → downgradedReply problem |
 | acceptance for an unknown chat | — | notFromYourPeople / toast |
 | second completion while Isar still says invited (core done) | `InvitationAlreadyUsed` | finished from the reply the core kept: marked connected, success (8.5); normally already done by the unlock replay |
@@ -727,7 +770,8 @@ peek_pasted(text, chat_ids):
   Message -> decode ok ? Message + chat_of(...) : Damaged ; FileContainer as text -> Damaged
 peek_file(path, chat_ids): not a regular file -> Io; starts "FUZZ": <6 B Damaged; newer -> NewerVersion;
   not 0x04 -> Damaged; peek_header (structure check) fail -> Damaged; Password -> PasswordFile;
-  Chat -> ChatFile + chat_of; else if <= 1 MiB UTF-8 -> peek_pasted(text) with is_text_file; else NotFuzzzy
+  Chat -> ChatFile + chat_of; else if <= 1 485 482 bytes of UTF-8 (the longest message as pasted text, the
+  same figure as OpenFlowCubit.maxPastedLength) -> peek_pasted(text) with is_text_file; else NotFuzzzy
 chat_of(olm, chat_ids): for each uuid-shaped id (others skipped): with_state (loads into cache!) ->
   messages::is_for_chat: decrypt on a COPY of the session:                                R/messages.rs:140-171
      Ok -> inner header binds (chat id, both keys ct_eq, peer direction) ; plaintext wiped
@@ -851,7 +895,12 @@ _openMessage(chat, blob)                                                        
       validate; decode_pasted (UnsupportedFormat / NewerVersion; any wire kind passes here);
       store open; with_state_mut(chatId, messages::decrypt_text) (8.3)
      map: replay -> alreadyOpened; tooOld; newerVersion -> newerApp; storeLocked/io/internal -> failed;
+          unsupportedFormat for a blob longer than 1 MiB of text would be as pasted -> tooLong (the core's
+          length limit; 1.1.7 and older had none, so a partner who has not updated can send one);
           everything else (wrongChat, corrupt, unsupportedFormat, invalidSignature) -> damaged
+  tooLong is also the answer, before the core is asked, to pasted text over 1 485 482 characters, and to a
+  chosen or arrived text file the core calls NotFuzzzy that starts with "Fuzz/" and is larger than that. Its
+  words name both causes (too much copied, or a genuinely long text: ask the sender to send it as a file)
   3 addMessage(row{encryptedMessage = the core's row text, decrypted = text, sentAt = now, isSent = false},
                seal = the core's seal) (8.4), THEN CCS.acknowledge(chatId, receipt)
   4 emit openedText (non-selectable, SensitiveScreen), with the row id or none. Isar throws -> nothing
@@ -924,6 +973,9 @@ spend (openText, lockText, completeHandshake, receiveFile):
     success -> the receipt is CLAIMED (a replay skips claimed receipts)
 save: write the app's record from the result            (history row with the core's seal / chat row connected /
                                                           file row, then the container's rename)
+      file -> CCS.syncKeptFile(absolute final path)      (the core syncs the container and its folder entry; on
+                                                          failure NOTHING is acknowledged and the next replay
+                                                          tries again: round 3)
       ok   -> CCS.acknowledge(chatId, receipt)           (the core drops its copy; failure is only logged: the
                                                           next replay finds the record and acknowledges)
       fail -> nothing acknowledged
@@ -935,8 +987,9 @@ replay() — right after every unlock (GlobalBlocListeners, before the verified 
     text   row exists (chat, direction, blob text) -> acknowledge
            else open the kept seal (text for the list), write the row with that seal, acknowledge
     file   row with this kept key exists -> if its container is still under the old name, finish the rename
-             (or point the row back at it) -> acknowledge
-           else container exists -> write the row under its inner name, rename, acknowledge
+             (or point the row back at it) -> syncKeptFile(final path) -> acknowledge (a failed sync: not
+             acknowledged, tried again at the next replay); the container gone under both names -> acknowledge
+           else container exists -> write the row under its inner name, rename, syncKeptFile, acknowledge
            else (deleted as damaged) -> acknowledge
     paired chat row -> remember the reply, mark connected, acknowledge
   then, per stored chat: row "invited" (this phone invited) while the core says connected -> mark connected
@@ -1012,8 +1065,12 @@ PendingWorkRepository.receiveFile -> CCS.decryptFileForChat(chatId, kept, handof
 from here the container is never thrown away unless the run proves it damaged:
   complete -> wipe the plain handoff copy; PendingWorkRepository.saveReceivedFile: row {file, stored path of
               <inner name>.fuzz (unique), isSent false, sealedPlaintext = base64(kept key)} FIRST, THEN rename
-              the container to that name (a failed rename points the row back), THEN acknowledge; the queue
-              reports the file only after that, with the row id
+              the container to that name (a failed rename points the row back), THEN CCS.syncKeptFile(the
+              absolute path the row points at): the core syncs the file and its folder entry, THEN acknowledge;
+              a failed sync acknowledges nothing and the next unlock's replay finishes it (round 3: the
+              durability rule now reaches the kept container's name, not only the row). The copy made at the
+              start needs no flush of its own: the core syncs the container before it spends the key message.
+              The queue reports the file only after that, with the row id
   run error "corrupt" (a chunk did not open) -> wipe, delete the container, acknowledge -> cannotOpenAskResend
   cancel, any other run error (io, store locked, …), a run that could not start -> the same row and rename,
               acknowledge -> keptInHistory: "It's kept safe. Open it from the person's history."
@@ -1043,7 +1100,7 @@ Dart maps the text back: only "wrong password", "corrupt", "unsupported format",
 ### 9.5 Limits
 
 Chunk size written 1 MiB, accepted 64 KiB..16 MiB; header ≤ 65 568 bytes; file-key name ≤ 65 535 bytes on the wire,
-cleaned to ≤ 120; **no file-size limit** in Rust or Dart (chunk index must fit u32); peeked text file ≤ 1 MiB;
+cleaned to ≤ 120; **no file-size limit** in Rust or Dart (chunk index must fit u32); peeked text file ≤ 1 485 482 bytes (the longest message as pasted text);
 pasted pairing file ≤ 64 KiB (Dart); vault file items unbounded and held in memory.
 
 ---
@@ -1395,13 +1452,11 @@ The sections above carry the detail; this is the list.
   before-commit step; recovery and a change of wrapping drop it after, never throwing.
 - **Trust on screen** (§7): a list fetch a newer trust read overtook no longer shows its older answer; every
   history row (any screen, the unlock replay included), Open ending in a problem, and landing on a person re-read
-  the chips. A check the core withdrew (the partner's side of the protection was set up again) is followed per chat
-  in SharedPreferences (`quantum_check_seen_`, `quantum_check_withdrawn_`): the person's page says so calmly until
-  the numbers are compared again, and the one-time offer is due again; the person's own "Mark as not checked" is
-  not reported. While the partner's phone still shows the old number, neither Same nor Different is offered,
+  the chips. (Round 2 also added a "withdrawn check" note kept in SharedPreferences; round 3 removed it, §15.6.)
+  While the partner's phone still shows the old number, neither Same nor Different is offered,
   checked before or not.
-- **Replies** (§6.4): "someone else may have answered" needs a remembered first reply to differ from; a pairing
-  repaired without one says "already connected". An unprotected reply to a protected invite tapped as a link for
+- **Replies** (§6.4): (round 2 said "already connected" for a pairing with no remembered reply; taken back in
+  round 3, §15.6.) An unprotected reply to a protected invite tapped as a link for
   a connected chat goes to Open, which has the words for it.
 - **Text size** (§8): Lock refuses a text over 1 MiB of UTF-8 in its own words before anything is spent; Open
   refuses pasted text longer than any message can be without asking the core. A kept result the database can never
@@ -1409,3 +1464,33 @@ The sections above carry the detail; this is the list.
   never blocked by it.
 - **Database** (§2.2): opened with `relaxedDurability: false`: a row is on disk before the app acknowledges the
   kept result it came from.
+
+### 15.6 Security analysis round 3, app side (2026-12-22): what changed, in one place
+
+- **Pictures mismatch on the person's page** (§7): round 2's "withdrawn check" note is gone with its bookkeeping
+  (`followQuantumCheck`, `forgetQuantumCheck`, the `quantum_check_seen_` and `quantum_check_withdrawn_` marks,
+  `unmarkedByPerson`). The core takes a check back in three places only. Answering a partner who set the
+  protection up again happens only while this phone's answer for the first protected key period is still out, a
+  state in which the app offers no "Same", so no check the app allowed can be withdrawn that way: that path was
+  dead. The person's own unmark needs no telling; the old note could fire for it when the app was closed between
+  the core write and the bookkeeping write. What is left is a wrong pictures reveal, for which the note gave a
+  wrong, calming reason ("set up again on the other phone"). Now `_trustOf` asks the core for the pictures of every
+  connected chat that is not checked; `commitMismatch` puts the chat in `picturesMismatchIds`, and the person's
+  page shows the danger notice of the pictures screen ("Don't send {name} anything. Someone may be in between…"),
+  which opens the check, in place of the one-time offer. Nothing is kept in preferences for it: it is read from
+  the core each time.
+- **Replies** (§6.4): any valid reply that is not the remembered one is warned about, also when nothing was
+  remembered. That covers every pairing made on the inviting phone before 1.1.5 (replies are remembered since
+  then) and pairings repaired from an interrupted handshake. The price is a false warning on the genuine reply of
+  such a pairing when it is pasted or tapped again; a core check that compares the reply's keys with the connected
+  partner's would remove it and is not built.
+- **Too long** (§8.2): one neutral sentence for a paste, a text file and the core's own refusal.
+- **Limits** (§6.5, §8): a text is at most 1 048 576 bytes of UTF-8; as pasted text or as a text file a message is
+  at most 1 485 482 characters or bytes, one figure in the app and the core.
+- **Kept files** (§8.5, §9.3): the container is synced under its final name before the acknowledgement.
+- **Passwords** (§3.3), **the wrong-password wait** (§3.4), **old fingerprint copies** (§1, §2.1): as described
+  there.
+- **Release** (`RELEASE.md` §1 to §3, §6): the workflow refuses a release tag while a signing secret is still a
+  repository secret or the `release` environment is missing or unprotected; the document no longer claims a safe
+  failure that did not exist.
+
