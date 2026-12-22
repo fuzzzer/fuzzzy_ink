@@ -154,7 +154,16 @@ class _AppAutoLockState extends State<AppAutoLock> with WidgetsBindingObserver {
           },
         ),
         BlocListener<AutoLockCubit, AutoLockSettings>(
-          listener: (_, __) => _restartIdleTimer(),
+          listener: (_, __) {
+            _restartIdleTimer();
+            // The person's own times arrived (they are sealed, so they
+            // load a moment after the unlock) or changed while the app is
+            // away and open: the background rule is applied again with
+            // them. Before, the first unlock after a start kept the
+            // standard one minute, whatever the person had chosen
+            // (security analysis round 2, 2026-12-22).
+            if (_leftAt != null && _isUnlocked) _applyBackgroundRule();
+          },
         ),
       ],
       child: Listener(

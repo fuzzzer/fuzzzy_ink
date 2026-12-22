@@ -178,6 +178,62 @@ void main() {
       verify(() => store.lock()).called(greaterThanOrEqualTo(1));
     });
 
+    testWidgets(
+        'first unlock after a start: the person\'s own "Right away" loads a '
+        'moment after the unlock and still locks at once, not after the '
+        'standard minute (security analysis round 2)', (tester) async {
+      // The cubit starts on the standard times; the sealed ones arrive
+      // once the store is open.
+      final settings = StreamController<AutoLockSettings>();
+      addTearDown(settings.close);
+      whenListen(
+        autoLock,
+        settings.stream,
+        initialState: AutoLockSettings.standard,
+      );
+      await pumpUnlocking(tester);
+      leave(tester);
+      states.add(unlocked);
+      await tester.pump();
+      verifyNever(() => store.lock());
+
+      settings.add(
+        const AutoLockSettings(
+          idle: Duration(minutes: 1),
+          background: Duration.zero,
+        ),
+      );
+      await tester.pump();
+
+      verify(() => store.lock()).called(1);
+      comeBack(tester);
+    });
+
+    testWidgets(
+        'times that load while the app is in front change nothing until it '
+        'leaves', (tester) async {
+      final settings = StreamController<AutoLockSettings>();
+      addTearDown(settings.close);
+      whenListen(
+        autoLock,
+        settings.stream,
+        initialState: AutoLockSettings.standard,
+      );
+      await pumpUnlocking(tester);
+      states.add(unlocked);
+      await tester.pump();
+      settings.add(
+        const AutoLockSettings(
+          idle: Duration(minutes: 1),
+          background: Duration.zero,
+        ),
+      );
+      await tester.pump();
+      verifyNever(() => store.lock());
+      // Let the idle timer go so the test ends clean.
+      await tester.pump(const Duration(minutes: 1, seconds: 1));
+    });
+
     testWidgets('"Right away": locks the moment the unlock ends',
         (tester) async {
       whenListen(
