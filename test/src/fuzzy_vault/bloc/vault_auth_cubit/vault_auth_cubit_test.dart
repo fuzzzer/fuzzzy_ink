@@ -423,6 +423,7 @@ void main() {
           key: AppLockThrottleLocalDataSource.vaultPasswordKey,
         ),
         now: () => wall,
+        bootClock: () => const Duration(hours: 1),
       );
       when(() => mockCryptoRepo.unlock('nope', _metadata)).thenAnswer(
         (_) async =>
@@ -546,6 +547,192 @@ void main() {
       expect(await cubit.skipRecoveryKey(), isNull);
       verify(() => mockCryptoRepo.endRecoveryKey()).called(1);
       await cubit.close();
+    });
+
+    group(
+        'the quick-unlock copy and the own-password switch (security '
+        'analysis round 2, 2026-12-22)', () {
+      late MockVaultKey previous;
+      late MockVaultKey next;
+
+      setUp(() {
+        previous = MockVaultKey();
+        next = MockVaultKey();
+        for (final k in [previous, next]) {
+          when(k.close).thenAnswer((_) async {});
+          when(k.dispose).thenReturn(null);
+        }
+        when(
+          () => mockCryptoRepo.useOwnPassword(
+            masterPassword: 'master',
+            newPassword: 'Vault-Only-9',
+            metadata: _metadata,
+          ),
+        ).thenAnswer(
+          (_) async => VaultSuccess(
+            CryptoCoreVaultOwnPassword(
+              previous: previous,
+              key: next,
+              wrapped: Uint8List.fromList([1, 2, 3]),
+              recovery: CryptoCoreRecoveryKey(
+                recoveryKey: 'AAAA-BBBB',
+                recoveryWrap: Uint8List.fromList([4]),
+                recoveryLock: Uint8List.fromList([5]),
+              ),
+              vaultRecovery: Uint8List.fromList([6]),
+            ),
+          ),
+        );
+      });
+
+      /// The move as the repository runs it: the step before the commit
+      /// decides whether anything changes.
+      void rekeyRunsBeforeCommit({void Function()? atCommit}) {
+        when(
+          () => mockVaultRepo.rekey(
+            previous: previous,
+            key: next,
+            metadata: any(named: 'metadata'),
+            beforeCommit: any(named: 'beforeCommit'),
+          ),
+        ).thenAnswer((invocation) async {
+          final beforeCommit = invocation.namedArguments[#beforeCommit]
+              as Future<VaultFailureType?> Function()?;
+          final refused = await beforeCommit!();
+          if (refused != null) return VaultFailure(refused);
+          atCommit?.call();
+          return const VaultSuccess(null);
+        });
+      }
+
+      test('it is dropped before the switch commits, not after', () async {
+        var droppedAtCommit = false;
+        var drops = 0;
+        when(() => mockBiometricRepo.disable(BiometricScope.vault))
+            .thenAnswer((_) async => drops++);
+        rekeyRunsBeforeCommit(atCommit: () => droppedAtCommit = drops == 1);
+        final cubit = buildCubit()
+          ..emit(const VaultAuthState(biometricEnabled: true));
+
+        final result = await cubit.useOwnPassword(
+          masterPassword: 'master',
+          newPassword: 'Vault-Only-9',
+        );
+
+        expect(droppedAtCommit, isTrue);
+        expect(drops, 1, reason: 'nothing after the commit can throw');
+        expect(result.failure, isNull);
+        expect(result.recovery?.recoveryKey, 'AAAA-BBBB');
+        expect(cubit.state.biometricEnabled, isFalse);
+        await cubit.close();
+      });
+
+      test(
+          'a copy that cannot be dropped stops the switch before anything '
+          'changed', () async {
+        when(() => mockBiometricRepo.disable(BiometricScope.vault))
+            .thenThrow(Exception('storage busy'));
+        var committed = false;
+        rekeyRunsBeforeCommit(atCommit: () => committed = true);
+        final cubit = buildCubit()
+          ..emit(const VaultAuthState(biometricEnabled: true));
+
+        final result = await cubit.useOwnPassword(
+          masterPassword: 'master',
+          newPassword: 'Vault-Only-9',
+        );
+
+        expect(committed, isFalse);
+        expect(result.failure, VaultFailureType.storageWriteError);
+        expect(result.recovery, isNull);
+        expect(cubit.state.usesOwnPassword, isFalse);
+        expect(cubit.state.biometricEnabled, isTrue);
+        await cubit.close();
+      });
+
+      test(
+          'a switch that failed after the copy went says quick unlock is '
+          'off', () async {
+        when(() => mockBiometricRepo.disable(BiometricScope.vault))
+            .thenAnswer((_) async {});
+        when(
+          () => mockVaultRepo.rekey(
+            previous: previous,
+            key: next,
+            metadata: any(named: 'metadata'),
+            beforeCommit: any(named: 'beforeCommit'),
+          ),
+        ).thenAnswer((invocation) async {
+          final beforeCommit = invocation.namedArguments[#beforeCommit]
+              as Future<VaultFailureType?> Function()?;
+          expect(await beforeCommit!(), isNull);
+          return const VaultFailure(VaultFailureType.storageWriteError);
+        });
+        final cubit = buildCubit()
+          ..emit(const VaultAuthState(biometricEnabled: true));
+
+        final result = await cubit.useOwnPassword(
+          masterPassword: 'master',
+          newPassword: 'Vault-Only-9',
+        );
+
+        expect(result.failure, VaultFailureType.storageWriteError);
+        expect(cubit.state.biometricEnabled, isFalse);
+        await cubit.close();
+      });
+
+      test(
+          "quick unlock reads the safe's wrapped key fresh, right before "
+          'the copy is tried, and hands it to the core', () async {
+        final current = _metadata.copyWith(verificationToken: 'bmV3');
+        when(() => mockVaultRepo.getMetadata())
+            .thenAnswer((_) async => VaultSuccess(current));
+        when(() => mockBiometricRepo.readSecret(BiometricScope.vault))
+            .thenAnswer((_) async => _quickUnlockRead);
+        when(
+          () => mockCryptoRepo.unlockWithQuickUnlock(
+            wrap: any(named: 'wrap'),
+            secret: any(named: 'secret'),
+            metadata: any(named: 'metadata'),
+          ),
+        ).thenAnswer((_) async => const VaultSuccess<VaultKey?>(null));
+        when(() => mockBiometricRepo.disable(any())).thenAnswer((_) async {});
+        final cubit = buildCubit()
+          ..emit(const VaultAuthState().copyWith(biometricEnabled: true));
+
+        await cubit.unlockWithBiometrics();
+
+        verifyInOrder([
+          () => mockBiometricRepo.readSecret(BiometricScope.vault),
+          () => mockVaultRepo.getMetadata(),
+          () => mockCryptoRepo.unlockWithQuickUnlock(
+                wrap: _quickUnlock.wrap,
+                secret: _quickUnlock.secret,
+                metadata: current,
+              ),
+        ]);
+        // A copy made for an earlier wrapped key opens nothing: it is
+        // dropped and the safe stays locked.
+        expect(cubit.state.authState, VaultAuthEnum.locked);
+        expect(cubit.state.biometricEnabled, isFalse);
+        expect(cubit.state.masterKey, isNull);
+        await cubit.close();
+      });
+
+      test('a lock keeps a copy an older version left waiting', () async {
+        final cubit = buildCubit()
+          ..emit(
+            const VaultAuthState(
+              authState: VaultAuthEnum.locked,
+              biometricEnabled: true,
+              biometricLegacy: true,
+            ),
+          );
+        await cubit.lock();
+        expect(cubit.state.biometricLegacy, isTrue);
+        expect(cubit.state.biometricEnabled, isTrue);
+        await cubit.close();
+      });
     });
 
     test('a failed move keeps the old vault and shows no recovery key',
@@ -804,7 +991,7 @@ void main() {
       when(verifyKey.dispose).thenReturn(null);
       when(() => mockCryptoRepo.unlock('pw', _metadata))
           .thenAnswer((_) async => VaultSuccess(verifyKey));
-      when(() => mockCryptoRepo.createQuickUnlock(verifyKey))
+      when(() => mockCryptoRepo.createQuickUnlock(verifyKey, any()))
           .thenAnswer((_) async => VaultSuccess(_quickUnlock));
       when(() => mockBiometricRepo.enable(BiometricScope.vault, _quickUnlock))
           .thenAnswer((_) async => BiometricEnableResult.enabled);
@@ -819,7 +1006,7 @@ void main() {
       // The copy is made from the unlocked key, the handle is dropped, and
       // what is kept is the random secret and its wrap: never 'pw'.
       verifyInOrder([
-        () => mockCryptoRepo.createQuickUnlock(verifyKey),
+        () => mockCryptoRepo.createQuickUnlock(verifyKey, any()),
         verifyKey.close,
         verifyKey.dispose,
         () => mockBiometricRepo.enable(BiometricScope.vault, _quickUnlock),
@@ -835,7 +1022,7 @@ void main() {
       when(verifyKey.dispose).thenReturn(null);
       when(() => mockCryptoRepo.unlock('pw', _metadata))
           .thenAnswer((_) async => VaultSuccess(verifyKey));
-      when(() => mockCryptoRepo.createQuickUnlock(verifyKey)).thenAnswer(
+      when(() => mockCryptoRepo.createQuickUnlock(verifyKey, any())).thenAnswer(
         (_) async => const VaultFailure(VaultFailureType.unknown),
       );
 
@@ -911,6 +1098,7 @@ void main() {
         () => mockCryptoRepo.unlockWithQuickUnlock(
           wrap: any(named: 'wrap'),
           secret: any(named: 'secret'),
+          metadata: any(named: 'metadata'),
         ),
       ).thenAnswer((_) async => answer);
     }
@@ -931,6 +1119,7 @@ void main() {
         () => mockCryptoRepo.unlockWithQuickUnlock(
           wrap: _quickUnlock.wrap,
           secret: _quickUnlock.secret,
+          metadata: any(named: 'metadata'),
         ),
       ).called(1);
       verifyNever(() => mockCryptoRepo.unlock(any(), any()));
@@ -986,6 +1175,7 @@ void main() {
         () => mockCryptoRepo.unlockWithQuickUnlock(
           wrap: any(named: 'wrap'),
           secret: any(named: 'secret'),
+          metadata: any(named: 'metadata'),
         ),
       ).thenAnswer((_) => gate.future);
       final cubit = buildCubit();
@@ -1010,6 +1200,7 @@ void main() {
         () => mockCryptoRepo.unlockWithQuickUnlock(
           wrap: any(named: 'wrap'),
           secret: any(named: 'secret'),
+          metadata: any(named: 'metadata'),
         ),
       ).thenAnswer((_) async {
         appOpen = false;
@@ -1035,7 +1226,7 @@ void main() {
       when(verifyKey.dispose).thenReturn(null);
       when(() => mockCryptoRepo.unlock('pw', _metadata))
           .thenAnswer((_) async => VaultSuccess(verifyKey));
-      when(() => mockCryptoRepo.createQuickUnlock(verifyKey))
+      when(() => mockCryptoRepo.createQuickUnlock(verifyKey, any()))
           .thenAnswer((_) async => VaultSuccess(_quickUnlock));
       when(() => mockBiometricRepo.enable(BiometricScope.vault, _quickUnlock))
           .thenAnswer((_) async => BiometricEnableResult.notStrongEnough);
@@ -1146,7 +1337,7 @@ void main() {
           .thenAnswer((_) async => const BiometricLegacyPassword('old pw'));
       when(() => mockCryptoRepo.unlock('old pw', any()))
           .thenAnswer((_) async => VaultSuccess<VaultKey>(key));
-      when(() => mockCryptoRepo.createQuickUnlock(key))
+      when(() => mockCryptoRepo.createQuickUnlock(key, any()))
           .thenAnswer((_) async => VaultSuccess(_quickUnlock));
       when(() => mockBiometricRepo.enable(BiometricScope.vault, any()))
           .thenAnswer((_) async => BiometricEnableResult.enabled);
@@ -1194,7 +1385,7 @@ void main() {
         verifyInOrder([
           () => mockBiometricRepo.readLegacyPassword(BiometricScope.vault),
           () => mockCryptoRepo.unlock('old pw', any()),
-          () => mockCryptoRepo.createQuickUnlock(key),
+          () => mockCryptoRepo.createQuickUnlock(key, any()),
           () => mockBiometricRepo.enable(BiometricScope.vault, _quickUnlock),
         ]);
         verifyNever(() => mockBiometricRepo.readSecret(any()));

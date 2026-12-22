@@ -1008,24 +1008,34 @@ class CryptoCoreService {
   }
 
   /// Unlocks a vault from its quick-unlock copy ([openStoreWithQuickUnlock]
-  /// for a vault key); failures mean the copy is unusable.
+  /// for a vault key); failures mean the copy is unusable. [wrapped] is the
+  /// vault's wrapped key as `vault.meta` holds it now: a copy made for an
+  /// earlier wrapped key (before a password switch or a recovery) is
+  /// `wrongPassword`, so it never opens the vault with a key that is no
+  /// longer the vault's (security analysis round 2, 2026-12-22).
   Future<CryptoCoreResponse<VaultKey>> vaultUnlockWithQuickUnlock({
     required Uint8List wrap,
     required String secret,
+    required Uint8List wrapped,
   }) {
     return _serialized(
-      () => rust_quick.vaultUnlockWithQuickUnlock(wrap: wrap, secret: secret),
+      () => rust_quick.vaultUnlockWithQuickUnlock(
+        wrap: wrap,
+        secret: secret,
+        wrapped: wrapped,
+      ),
     );
   }
 
   /// Makes a quick-unlock copy of the unlocked vault [key] under a new
-  /// random secret (one Argon2id run, queued). A closed key is
-  /// `storeLocked`.
+  /// random secret (one Argon2id run, queued), bound to the vault's current
+  /// [wrapped] key. A closed key is `storeLocked`.
   Future<CryptoCoreResponse<CryptoCoreQuickUnlock>> vaultCreateQuickUnlock(
-    VaultKey key,
-  ) {
+    VaultKey key, {
+    required Uint8List wrapped,
+  }) {
     return _serialized(() async {
-      final copy = await key.createQuickUnlock();
+      final copy = await key.createQuickUnlock(wrapped: wrapped);
       return CryptoCoreQuickUnlock(secret: copy.secret, wrap: copy.wrap);
     });
   }

@@ -129,11 +129,17 @@ class VaultCryptoRepository {
   /// Makes a quick-unlock copy of the unlocked vault [key] under a new
   /// random secret (`PROTOCOL.md` §10.2a): what the safe's biometric
   /// shortcut keeps in place of a password.
+  /// The copy is bound to the wrapped key in [metadata]: once that changes
+  /// (a password switch, a recovery) the copy opens nothing.
   Future<VaultResponse<CryptoCoreQuickUnlock>> createQuickUnlock(
     VaultKey key,
+    VaultMetadata metadata,
   ) async {
     try {
-      final res = await cryptoCoreService.vaultCreateQuickUnlock(key);
+      final res = await cryptoCoreService.vaultCreateQuickUnlock(
+        key,
+        wrapped: base64Decode(metadata.verificationToken),
+      );
       if (res is CryptoCoreFailure<CryptoCoreQuickUnlock>) {
         return VaultFailure(_failureOf(res.type), message: res.type.name);
       }
@@ -149,14 +155,18 @@ class VaultCryptoRepository {
   /// means the copy no longer opens anything (a stale or broken wrap, a
   /// secret that is not its own): it is to be dropped, and it is never a
   /// wrong password. A failure is anything else, and leaves the copy.
+  /// [metadata] is `vault.meta` as read just now: a copy made for another
+  /// wrapped key than the one it holds is such a stale copy.
   Future<VaultResponse<VaultKey?>> unlockWithQuickUnlock({
     required Uint8List wrap,
     required String secret,
+    required VaultMetadata metadata,
   }) async {
     try {
       final res = await cryptoCoreService.vaultUnlockWithQuickUnlock(
         wrap: wrap,
         secret: secret,
+        wrapped: base64Decode(metadata.verificationToken),
       );
       if (res is CryptoCoreFailure<VaultKey>) {
         return switch (res.type) {

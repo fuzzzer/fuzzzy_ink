@@ -207,9 +207,23 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
     required Uint8List wrap,
     required int epoch,
   }) async {
+    // Read fresh, right before the copy is tried: the copy opens only the
+    // wrapped key the safe has now (security analysis round 2, 2026-12-22).
+    final metaRes = await vaultRepository.getMetadata();
+    if (metaRes is! VaultSuccess<VaultMetadata>) {
+      emit(
+        state.copyWith(
+          status: StateStatus.failed,
+          failureType: (metaRes as VaultFailure<VaultMetadata>).type,
+          authState: VaultAuthEnum.locked,
+        ),
+      );
+      return;
+    }
     final keyRes = await cryptoRepository.unlockWithQuickUnlock(
       wrap: wrap,
       secret: secret,
+      metadata: metaRes.data,
     );
     if (keyRes is VaultFailure<VaultKey?>) {
       emit(
@@ -228,12 +242,9 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
       return;
     }
 
-    final metaRes = await vaultRepository.getMetadata();
-    if (metaRes is VaultSuccess<VaultMetadata>) {
-      await vaultRepository.saveMetadata(
-        metaRes.data.copyWith(lastUnlockedAt: DateTime.now()),
-      );
-    }
+    await vaultRepository.saveMetadata(
+      metaRes.data.copyWith(lastUnlockedAt: DateTime.now()),
+    );
 
     await _open(
       masterKey,
@@ -290,7 +301,8 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
     }
     final masterKey = (keyRes as VaultSuccess<VaultKey>).data;
     var converted = false;
-    final copyRes = await cryptoRepository.createQuickUnlock(masterKey);
+    final copyRes =
+        await cryptoRepository.createQuickUnlock(masterKey, metaRes.data);
     if (copyRes is VaultSuccess<CryptoCoreQuickUnlock>) {
       converted = await biometricAuthRepository.enable(
             BiometricScope.vault,
@@ -347,7 +359,7 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
     // The copy is the vault key under a new random secret: the password
     // that just proved the request is never stored.
     final key = (keyRes as VaultSuccess<VaultKey>).data;
-    final copyRes = await cryptoRepository.createQuickUnlock(key);
+    final copyRes = await cryptoRepository.createQuickUnlock(key, metadata);
     await _closeKey(key);
     if (copyRes is! VaultSuccess<CryptoCoreQuickUnlock>) {
       return BiometricEnableResult.failed;
@@ -579,6 +591,7 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
 
     // Nothing may write an item under the old key from here on.
     await lock();
+    var droppedQuickUnlock = false;
     final rekeyRes = await vaultRepository.rekey(
       previous: changed.previous,
       key: changed.key,
@@ -587,14 +600,30 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
       ),
       // A copy of the old key sealed to the old recovery lock must not
       // outlive the move: it would put the old key back.
+      // The same for the quick-unlock copy: it goes before the switch
+      // commits, so a switch that committed and then failed, or was killed,
+      // can never leave a copy of the old key behind; a copy that cannot be
+      // dropped stops the switch before anything changed (security
+      // analysis round 2, 2026-12-22).
       beforeCommit: () async {
         final dropRes = await cryptoRepository.dropRecoveryCopy();
-        return dropRes is VaultFailure ? dropRes.type : null;
+        if (dropRes is VaultFailure) return dropRes.type;
+        try {
+          await biometricAuthRepository.disable(BiometricScope.vault);
+        } catch (e) {
+          logger.w('Safe quick unlock not turned off: ${e.runtimeType}');
+          return VaultFailureType.storageWriteError;
+        }
+        droppedQuickUnlock = true;
+        return null;
       },
     );
     await _closeKey(changed.previous);
     await _closeKey(changed.key);
     if (rekeyRes is VaultFailure) {
+      if (droppedQuickUnlock) {
+        emit(state.copyWith(biometricEnabled: false, biometricLegacy: false));
+      }
       return failed(rekeyRes.type);
     }
 
@@ -602,11 +631,13 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
     // then replaces it) or skipped ([skipRecoveryKey]); its vault copy went
     // in beforeCommit, so it no longer opens this vault (security analysis
     // round 1, 2026-12-21).
-    await biometricAuthRepository.disable(BiometricScope.vault);
+    // The copy went in beforeCommit. Nothing here may throw: the new
+    // recovery key below must reach the person.
     emit(
       state.copyWith(
         usesOwnPassword: true,
         biometricEnabled: false,
+        biometricLegacy: false,
         recoverable: false,
       ),
     );
@@ -706,8 +737,9 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
     }
     final ownPassword = newPassword != null;
     if (!ownPassword) await cryptoRepository.dropRecoveryCopy();
-    // The biometric copy held the forgotten password.
-    await biometricAuthRepository.disable(BiometricScope.vault);
+    // The wrapped key changed: the quick-unlock copy opens nothing now
+    // and goes; the person turns it on again.
+    await _dropQuickUnlock();
     await _open(
       recovered.key,
       epoch,
@@ -737,16 +769,30 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
         .saveMetadata((rewrapRes as VaultSuccess<VaultMetadata>).data);
     if (saveRes is VaultFailure) return saveRes.type;
     if (!usesOwnPassword) await cryptoRepository.dropRecoveryCopy();
-    await biometricAuthRepository.disable(BiometricScope.vault);
+    // The wrapped key changed: the quick-unlock copy opens nothing now and
+    // goes; the person turns it on again.
+    await _dropQuickUnlock();
     emit(
       state.copyWith(
         usesOwnPassword: usesOwnPassword,
         biometricEnabled: false,
+        biometricLegacy: false,
         recoverable:
             usesOwnPassword && await cryptoRepository.hasRecoveryCopy(),
       ),
     );
     return null;
+  }
+
+  /// Turns the safe's quick unlock off after its wrapped key changed. Never
+  /// throws: the change already took effect, and a copy left behind opens
+  /// nothing (the core checks it against the current wrapped key).
+  Future<void> _dropQuickUnlock() async {
+    try {
+      await biometricAuthRepository.disable(BiometricScope.vault);
+    } catch (e) {
+      logger.w('Safe quick unlock not turned off: ${e.runtimeType}');
+    }
   }
 
   Future<void> lock() async {
@@ -765,6 +811,7 @@ class VaultAuthCubit extends Cubit<VaultAuthState> {
             ? state.authState
             : VaultAuthEnum.locked,
         biometricEnabled: state.biometricEnabled,
+        biometricLegacy: state.biometricLegacy,
         usesOwnPassword: state.usesOwnPassword,
         recoverable: state.recoverable,
         recoveryKeyKept: state.recoveryKeyKept,
