@@ -12,7 +12,9 @@ use std::path::PathBuf;
 
 use super::*;
 use crate::api::pairing::ChatStatus;
-use crate::state::{MAX_PENDING_BYTES, MAX_PENDING_ITEMS};
+use crate::formats::encode_text;
+use crate::messages::MAX_TEXT_LEN;
+use crate::state::{MAX_PENDING_BYTES, MAX_PENDING_ITEMS, MAX_PENDING_ITEM_BYTES};
 use crate::store::test_support::temp_dir;
 use crate::store::{random_array, STORE_SUBDIR};
 
@@ -311,23 +313,140 @@ fn the_list_is_bounded_and_a_full_list_spends_nothing() {
         .unwrap();
 }
 
+/// Security analysis round 2: one kept result too large for the app's
+/// database could never be saved, was counted against the byte bound at
+/// every later spend, and so stopped the chat for good on both sides. Now
+/// no kept result can be that large (a text is at most 1 MiB), and one
+/// result still waiting never stops the next, whatever its size.
 #[test]
-fn one_large_item_is_admitted_alone_but_not_beside_others() {
+fn one_result_the_app_has_not_saved_never_blocks_the_chat() {
     let mut a = Device::new();
     let mut b = Device::new();
     pair(&mut a, &mut b, CHAT_X);
-    let large = "x".repeat(MAX_PENDING_BYTES / 2);
-    let first = a
+    let largest = "x".repeat(MAX_TEXT_LEN);
+    // Neither side ever saves or acknowledges this one.
+    let stuck = a
         .core
-        .encrypt_text_kept(CHAT_X.into(), large.clone())
+        .encrypt_text_kept(CHAT_X.into(), largest.clone())
         .unwrap();
+    let opened = b.core.decrypt_text_kept(CHAT_X.into(), stuck.blob).unwrap();
+    assert_eq!(opened.text.len(), MAX_TEXT_LEN);
+    for device in [&mut a, &mut b] {
+        let kept = device.pending(CHAT_X);
+        assert_eq!(kept.len(), 1);
+        let size = kept[0].row.len() + kept[0].seal.len();
+        assert!(size <= MAX_PENDING_ITEM_BYTES, "{size} bytes kept");
+    }
+    // The chat goes on in both directions, the largest text included.
+    for text in [largest.as_str(), "short"] {
+        let sent = a
+            .core
+            .encrypt_text_kept(CHAT_X.into(), text.into())
+            .unwrap();
+        let opened = b.core.decrypt_text_kept(CHAT_X.into(), sent.blob).unwrap();
+        assert_eq!(opened.text, text);
+        a.core.acknowledge(CHAT_X.into(), sent.receipt).unwrap();
+        b.core.acknowledge(CHAT_X.into(), opened.receipt).unwrap();
+        let back = b
+            .core
+            .encrypt_text_kept(CHAT_X.into(), text.into())
+            .unwrap();
+        let opened = a.core.decrypt_text_kept(CHAT_X.into(), back.blob).unwrap();
+        assert_eq!(opened.text, text);
+        b.core.acknowledge(CHAT_X.into(), back.receipt).unwrap();
+        a.core.acknowledge(CHAT_X.into(), opened.receipt).unwrap();
+    }
+    // After a restart too.
+    a.kill();
+    a.core
+        .encrypt_text_kept(CHAT_X.into(), "after a restart".into())
+        .unwrap();
+    assert_eq!(a.pending(CHAT_X).len(), 2);
+}
+
+#[test]
+fn a_text_over_the_limit_is_refused_on_both_sides_and_spends_nothing() {
+    let mut a = Device::new();
+    let mut b = Device::new();
+    pair(&mut a, &mut b, CHAT_X);
+    let too_long = "x".repeat(MAX_TEXT_LEN + 1);
+    let before = a.state_bytes(CHAT_X);
     assert_eq!(
-        a.core.encrypt_text_kept(CHAT_X.into(), large.clone()).err(),
-        Some(CoreError::Io)
+        a.core
+            .encrypt_text_kept(CHAT_X.into(), too_long.clone())
+            .err(),
+        Some(CoreError::UnsupportedFormat)
     );
-    a.core.acknowledge(CHAT_X.into(), first.receipt).unwrap();
-    let alone = "y".repeat(MAX_PENDING_BYTES);
-    a.core.encrypt_text_kept(CHAT_X.into(), alone).unwrap();
+    assert_eq!(
+        a.core.encrypt_text(CHAT_X.into(), too_long.clone()).err(),
+        Some(CoreError::UnsupportedFormat)
+    );
+    assert_eq!(a.state_bytes(CHAT_X), before);
+
+    // A partner without the limit (the published app has none) sends one
+    // far over it: refused unopened, no key spent, nothing kept.
+    let huge = "y".repeat(MAX_TEXT_LEN + (64 << 10));
+    let blob = a
+        .core
+        .opened_mut()
+        .unwrap()
+        .with_state_mut(CHAT_X, |state| {
+            Ok(encode_text(&crate::pq::tests::support::send_tweaked(
+                state,
+                &huge,
+                &|_, _| {},
+            )))
+        })
+        .unwrap();
+    let before = b.state_bytes(CHAT_X);
+    assert_eq!(
+        b.core.decrypt_text_kept(CHAT_X.into(), blob.clone()).err(),
+        Some(CoreError::UnsupportedFormat)
+    );
+    assert_eq!(
+        b.core.decrypt_text(CHAT_X.into(), blob).err(),
+        Some(CoreError::UnsupportedFormat)
+    );
+    assert_eq!(b.state_bytes(CHAT_X), before);
+    assert!(b.pending(CHAT_X).is_empty());
+    // The message after it opens as after any lost message.
+    let next = a.core.encrypt_text(CHAT_X.into(), "next".into()).unwrap();
+    assert_eq!(
+        b.core.decrypt_text_kept(CHAT_X.into(), next).unwrap().text,
+        "next"
+    );
+}
+
+#[test]
+fn the_byte_bound_refuses_before_anything_is_spent() {
+    let mut a = Device::new();
+    let mut b = Device::new();
+    pair(&mut a, &mut b, CHAT_X);
+    let largest = "x".repeat(MAX_TEXT_LEN);
+    let mut kept = 0;
+    let refused = loop {
+        let before = a.state_bytes(CHAT_X);
+        match a.core.encrypt_text_kept(CHAT_X.into(), largest.clone()) {
+            Ok(_) => kept += 1,
+            Err(error) => {
+                assert_eq!(a.state_bytes(CHAT_X), before);
+                break error;
+            }
+        }
+        assert!(kept < MAX_PENDING_ITEMS, "the byte bound comes first");
+    };
+    assert_eq!(refused, CoreError::Io);
+    assert!(kept >= 2, "two of the largest always fit: {kept}");
+    let used: usize = a
+        .pending(CHAT_X)
+        .iter()
+        .map(|item| item.row.len() + item.seal.len())
+        .sum();
+    assert!(used <= MAX_PENDING_BYTES);
+    // A short one still fits beside them.
+    a.core
+        .encrypt_text_kept(CHAT_X.into(), "short".into())
+        .unwrap();
 }
 
 #[test]

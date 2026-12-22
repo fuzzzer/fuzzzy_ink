@@ -30,6 +30,24 @@ use crate::safety;
 use crate::state::{ChatState, Role};
 use crate::store;
 
+/// Largest text of one message, in UTF-8 bytes (PROTOCOL.md §7.1). A longer
+/// one is refused before anything is spent, on both sides, so every result
+/// the core keeps for the app (PROTOCOL.md §10.3a) fits one database row.
+pub const MAX_TEXT_LEN: usize = 1 << 20;
+/// Largest message blob (decoded) that is opened: a text of [`MAX_TEXT_LEN`]
+/// with everything a message can carry around it (the Olm message, both
+/// headers, an offer's key, an answer's ciphertext — under 4 KiB together).
+pub const MAX_MESSAGE_BLOB_LEN: usize = MAX_TEXT_LEN + (16 << 10);
+
+/// `UnsupportedFormat` for a message blob longer than any this build makes
+/// ([`MAX_MESSAGE_BLOB_LEN`]); checked before any key is touched.
+pub fn check_blob_len(blob: &[u8]) -> Result<(), CoreError> {
+    if blob.len() > MAX_MESSAGE_BLOB_LEN {
+        return Err(CoreError::UnsupportedFormat);
+    }
+    Ok(())
+}
+
 /// The direction this device stamps on the messages it sends: the inviter is
 /// A→B, the accepter is B→A (F2-3).
 fn our_direction(role: Role) -> Direction {
@@ -82,7 +100,11 @@ impl ProtectedOut {
 /// counter, the ratchet and the outer chain are written into `state`; the
 /// caller persists before the blob is returned, so a crash can only lose a
 /// blob the user never saw — a counter and an outer index are never reused.
+/// A text over [`MAX_TEXT_LEN`] is `UnsupportedFormat`, nothing spent.
 pub fn encrypt_text(state: &mut ChatState, text: &str) -> Result<String, CoreError> {
+    if text.len() > MAX_TEXT_LEN {
+        return Err(CoreError::UnsupportedFormat);
+    }
     let blob = match encrypt_payload(state, ContentType::Text, text.as_bytes())? {
         Sealed::Classical(message) => message.encode()?,
         Sealed::Protected(out) => {
@@ -103,6 +125,7 @@ pub fn encrypt_text(state: &mut ChatState, text: &str) -> Result<String, CoreErr
 /// §9.2). Nothing is committed to `state` until every check has passed (and
 /// the caller only persists on `Ok`).
 pub fn decrypt_text(state: &mut ChatState, blob: &[u8]) -> Result<String, CoreError> {
+    check_blob_len(blob)?;
     let parse = |body: Vec<u8>| String::from_utf8(body).map_err(|_| CoreError::Corrupt);
     match decode_envelope(blob)?.0 {
         BlobKind::Message => {

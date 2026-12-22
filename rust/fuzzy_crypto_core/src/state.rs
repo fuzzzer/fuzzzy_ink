@@ -149,9 +149,14 @@ pub struct PendingItem {
 
 /// Most unsaved results one chat keeps (PROTOCOL.md §10.3a).
 pub const MAX_PENDING_ITEMS: usize = 32;
-/// Most bytes of `row` and `seal` one chat keeps; a first item is always
-/// admitted, so one large text never blocks a chat.
-pub const MAX_PENDING_BYTES: usize = 1 << 20;
+/// Most bytes (`row`, `seal`, `name`) of one kept result. Nothing the core
+/// keeps comes near it: the largest is a text of [`crate::messages::MAX_TEXT_LEN`]
+/// with its blob, about 2.5 MiB, far below what the app's database takes in
+/// one row — so no kept result is ever too large to save.
+pub const MAX_PENDING_ITEM_BYTES: usize = 3 << 20;
+/// Most bytes one chat keeps in all. At least two results of the largest
+/// size fit, so one result the app has not saved yet never stops the next.
+pub const MAX_PENDING_BYTES: usize = 8 << 20;
 
 impl PendingItem {
     fn size(&self) -> usize {
@@ -222,9 +227,10 @@ impl ChatState {
     }
 
     /// Keeps a spent key's result until the app acknowledges it and returns
-    /// the item's receipt. Over the bound ([`MAX_PENDING_ITEMS`],
-    /// [`MAX_PENDING_BYTES`]) it is `Io`: called inside `with_state_mut`, the
-    /// error discards the whole mutation, so the key stays unspent.
+    /// the item's receipt. Over a bound ([`MAX_PENDING_ITEMS`],
+    /// [`MAX_PENDING_ITEM_BYTES`], [`MAX_PENDING_BYTES`]) it is `Io`: called
+    /// inside `with_state_mut`, the error discards the whole mutation, so the
+    /// key stays unspent.
     pub fn keep_pending(
         &mut self,
         kind: PendingKind,
@@ -239,13 +245,12 @@ impl ChatState {
             seal,
             name,
         };
-        if !self.pending.is_empty() {
-            let used: usize = self.pending.iter().map(PendingItem::size).sum();
-            if self.pending.len() >= MAX_PENDING_ITEMS
-                || used.saturating_add(item.size()) > MAX_PENDING_BYTES
-            {
-                return Err(CoreError::Io);
-            }
+        let used: usize = self.pending.iter().map(PendingItem::size).sum();
+        if self.pending.len() >= MAX_PENDING_ITEMS
+            || item.size() > MAX_PENDING_ITEM_BYTES
+            || used.saturating_add(item.size()) > MAX_PENDING_BYTES
+        {
+            return Err(CoreError::Io);
         }
         let receipt = loop {
             let bytes: [u8; 8] = crate::store::random_array()?;

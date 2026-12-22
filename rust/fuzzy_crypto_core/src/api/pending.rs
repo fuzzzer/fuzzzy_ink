@@ -122,7 +122,9 @@ impl CryptoCore {
     /// `00` ‖ the blob's text without `Fuzz/`, formed here) and kept until
     /// [`CryptoCore::acknowledge`]. Every failure of `decrypt_text` is the
     /// same here and spends nothing; a chat with too many unsaved results is
-    /// `Io`, also before anything is spent.
+    /// `Io`, also before anything is spent. A blob longer than any message
+    /// this build makes ([`messages::MAX_MESSAGE_BLOB_LEN`]) is
+    /// `UnsupportedFormat` before any key is touched.
     pub fn decrypt_text_kept(
         &mut self,
         chat_id: String,
@@ -130,6 +132,7 @@ impl CryptoCore {
     ) -> Result<OpenedText, CoreError> {
         validate_chat_id(&chat_id)?;
         let (_, bytes) = decode_pasted(&blob)?;
+        messages::check_blob_len(&bytes)?;
         let row = history_row(ROW_RECEIVED, &encode_text(&bytes))?;
         self.opened_mut()?.with_state_mut(&chat_id, |state| {
             let text = messages::decrypt_text(state, &bytes)?;
@@ -149,7 +152,8 @@ impl CryptoCore {
     /// sealed under the chat's history key for the sent row (direction `01`
     /// ‖ the blob text without `Fuzz/`) and kept, with the blob, until
     /// [`CryptoCore::acknowledge`]. A chat with too many unsaved results is
-    /// `Io`, before the counter or a key is spent.
+    /// `Io`, and a text over [`messages::MAX_TEXT_LEN`] UTF-8 bytes is
+    /// `UnsupportedFormat`, before the counter or a key is spent.
     pub fn encrypt_text_kept(
         &mut self,
         chat_id: String,
@@ -218,7 +222,10 @@ impl CryptoCore {
     /// The app has saved the result of `receipt`: it is dropped from the
     /// chat's state (atomic write). A receipt the chat does not hold (already
     /// acknowledged) and a chat the store no longer has are success, so the
-    /// app may acknowledge any number of times.
+    /// app may acknowledge any number of times. The app acknowledges only
+    /// after its own write is durable (PROTOCOL.md §10.3a): this write is
+    /// synced to disk, so a kept result must never be dropped ahead of the
+    /// record that replaces it.
     pub fn acknowledge(&mut self, chat_id: String, receipt: String) -> Result<(), CoreError> {
         validate_chat_id(&chat_id)?;
         let store = self.opened_mut()?;

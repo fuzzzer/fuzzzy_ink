@@ -2380,3 +2380,32 @@ mod reanswer {
         assert_eq!(found_in(&freed, &secrets), 0, "of {}", secrets.len());
     }
 }
+
+/// The text limit leaves room for everything a message can carry.
+mod size {
+    use super::*;
+    use crate::messages::{MAX_MESSAGE_BLOB_LEN, MAX_TEXT_LEN};
+
+    #[test]
+    fn the_largest_text_opens_with_an_offer_and_with_an_answer_attached() {
+        let largest = "x".repeat(MAX_TEXT_LEN);
+        // The first message of a chat (an Olm pre-key message).
+        let (mut a, mut b) = born_pair(CHAT_X);
+        let first = exchange(&mut a, &mut b, &largest);
+        exchange(&mut b, &mut a, &largest);
+        a.pq_mut().unwrap().since_epoch = crate::pq::PQ_REKEY_AFTER_INVITER;
+        let offer = exchange(&mut a, &mut b, &largest);
+        assert!(offer.len() > first.len());
+        let answer = exchange(&mut b, &mut a, &largest);
+        assert!(has_kem_ct(&answer));
+        // A classical message with the upgrade offer.
+        let (mut c, mut d) = classical_pair(CHAT_Y);
+        exchange(&mut c, &mut d, "m0");
+        c.pq_mut().unwrap().peer_capable = true;
+        let upgrade = exchange(&mut c, &mut d, &largest);
+        for blob in [&first, &offer, &answer, &upgrade] {
+            let room = MAX_MESSAGE_BLOB_LEN - blob.len();
+            assert!(room >= 8 << 10, "{room} bytes to spare");
+        }
+    }
+}
