@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:fuzzzy_ink/src/src.dart';
@@ -14,7 +15,9 @@ class MasterKeyLocalDataSource {
   MasterKeyLocalDataSource({
     FlutterSecureStorage? secureStorage,
     FlutterSecureStorage? legacyStorage,
-  })  : _secureStorage = secureStorage ??
+    InkDeviceChannel device = const InkDeviceChannel(),
+  })  : _device = device,
+        _secureStorage = secureStorage ??
             const FlutterSecureStorage(
               aOptions: secureStorageAndroidOptions,
               iOptions: secureStorageIosOptions,
@@ -90,6 +93,16 @@ class MasterKeyLocalDataSource {
 
   final FlutterSecureStorage _secureStorage;
   final FlutterSecureStorage _legacyStorage;
+  final InkDeviceChannel _device;
+
+  /// The old shared service is a different place only on iPhone and Mac
+  /// (its options differ there alone). On Android, Linux and Windows the
+  /// "old" storage is the current one, so a wrap found in it is this
+  /// build's own and says nothing about an earlier build (security
+  /// analysis round 2, 2026-12-22).
+  static bool get _hasSeparateLegacyStorage =>
+      defaultTargetPlatform == TargetPlatform.iOS ||
+      defaultTargetPlatform == TargetPlatform.macOS;
 
   /// `null` until the first run has finished: the password wrap is written
   /// last, so a run that stopped half-way reads as "not set up".
@@ -108,14 +121,40 @@ class MasterKeyLocalDataSource {
   }
 
   /// Whether an earlier build left its keys: the app-lock store key of the
-  /// builds before the master password (under either service), or a master
-  /// key kept under the old shared service.
+  /// builds before the master password (under either service), or, on
+  /// iPhone and Mac, a master key kept under the old shared service.
   Future<bool> hasLegacyKey() async {
     if (await _secureStorage.containsKey(key: legacyStoreKeyKey)) return true;
+    if (!_hasSeparateLegacyStorage) return false;
     for (final key in _legacyMarkers) {
       if (await _legacyStorage.containsKey(key: key)) return true;
     }
     return false;
+  }
+
+  /// Whether any of this build's own key wraps is there. With [read]
+  /// answering null it means a set that lost a part: never a first run.
+  Future<bool> hasAnyWrap() async {
+    for (final key in const [
+      passwordWrapKey,
+      storeWrapKey,
+      recoveryWrapKey,
+      recoveryLockKey,
+    ]) {
+      if (await _secureStorage.containsKey(key: key)) return true;
+    }
+    return false;
+  }
+
+  /// The two wraps a recovery key needs. They are enough when the password
+  /// wrap is the part that went missing: the recovery writes a new one.
+  Future<({Uint8List storeWrap, Uint8List recoveryWrap})?>
+      readRecoveryPair() async {
+    await _finishRecoverySwitch();
+    final storeWrap = await _readBytes(storeWrapKey);
+    final recoveryWrap = await _readBytes(recoveryWrapKey);
+    if (storeWrap == null || recoveryWrap == null) return null;
+    return (storeWrap: storeWrap, recoveryWrap: recoveryWrap);
   }
 
   /// The store wrap and the recovery wrap first, the password wrap last: it
@@ -202,6 +241,14 @@ class MasterKeyLocalDataSource {
   /// as far as the system lets this build: an entry it refuses (one an
   /// earlier, differently signed build made) cannot be read by this build
   /// either, so it does not stop a fresh start.
+  ///
+  /// Android, when the key storage fails for good: the plugin runs its
+  /// start-up before every call, delete-all included, so neither the
+  /// wildcard nor the entry-by-entry delete can work and "erase everything"
+  /// was a dead end (security analysis round 2, 2026-12-22). The runner
+  /// then clears the plugin's own files and Keystore keys without the
+  /// plugin; the plugin, which never started, starts clean on its next
+  /// call.
   Future<void> deleteAll() async {
     try {
       await _secureStorage.deleteAll();
@@ -209,8 +256,15 @@ class MasterKeyLocalDataSource {
       // A development Mac refuses the plugin's iCloud half of the wildcard
       // delete (see `deleteIfPresent`): each entry this app keeps, then.
       logger.w('Keychain wildcard delete refused: ${_describe(ex)}');
-      for (final key in legacyNamespaceKeys) {
-        await _secureStorage.deleteIfPresent(key);
+      try {
+        for (final key in legacyNamespaceKeys) {
+          await _secureStorage.deleteIfPresent(key);
+        }
+      } catch (entryEx) {
+        if (!InkDeviceChannel.canClearSecureStorage) rethrow;
+        logger.w('Key storage cannot be used: ${_describe(entryEx)}');
+        await _device.clearSecureStorage();
+        return;
       }
     }
     for (final key in legacyNamespaceKeys) {

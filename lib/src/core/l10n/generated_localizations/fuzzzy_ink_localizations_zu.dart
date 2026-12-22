@@ -2607,4 +2607,8 @@ class FuzzzyInkLocalizationsZu extends FuzzzyInkLocalizations {
   @override
   String get fileKeptInHistory =>
       'Kugcinwe kuphephile. Kuvule emlandweni walowo muntu.';
+
+  @override
+  String get eraseFailed =>
+      'Akukwazanga ukusula konke. Ukuze uqale kabusha, sula isitoreji se-Fuzzzy Ink kuzilungiselelo zedivayisi, noma ususe uhlelo bese ulufaka futhi.';
 }

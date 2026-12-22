@@ -1709,5 +1709,7 @@
   "openErrorKeptTitle": "ჯერ არ გახსნილა",
   "@openErrorKeptTitle": {},
   "fileKeptInHistory": "უსაფრთხოდ ინახება. გახსენით ამ ადამიანის ისტორიიდან.",
-  "@fileKeptInHistory": {}
+  "@fileKeptInHistory": {},
+  "eraseFailed": "ყველაფრის წაშლა ვერ მოხერხდა. თავიდან დასაწყებად მოწყობილობის პარამეტრებში გაასუფთავეთ Fuzzzy Ink-ის მეხსიერება, ან წაშალეთ აპი და ხელახლა დააინსტალირეთ.",
+  "@eraseFailed": {}
 }

@@ -44,7 +44,13 @@ class AppResetRepository {
     try {
       await _masterKeyLocalDataSource.deleteAll();
       for (final scope in BiometricScope.values) {
-        await _biometricAuthRepository.disable(scope, everyCopy: true);
+        // The key wraps are gone, so what sits behind the biometrics opens
+        // nothing: a copy that cannot be deleted never stops the erase.
+        try {
+          await _biometricAuthRepository.disable(scope, everyCopy: true);
+        } catch (ex) {
+          logger.w('Biometric copy not removed: ${ex.runtimeType}');
+        }
       }
       await _localDataSource.clearDatabase();
       await _localDataSource.deleteChatStates();

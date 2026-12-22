@@ -17,6 +17,10 @@ class FuzzyAuthState {
   /// unlock, which replaces it with the quick-unlock secret.
   final bool biometricLegacy;
 
+  /// With the keys missing: the store wrap and the recovery wrap are still
+  /// there, so a saved recovery key sets a new password and opens the app.
+  final bool recoveryPossible;
+
   /// Time left before the next password may be tried; zero when none.
   final Duration lockoutRemaining;
 
@@ -41,6 +45,7 @@ class FuzzyAuthState {
     this.biometricInvalidated = false,
     this.biometricReset = false,
     this.biometricLegacy = false,
+    this.recoveryPossible = false,
     this.lockoutRemaining = Duration.zero,
     this.previousDataFound = false,
     this.lockedByUser = false,
@@ -54,6 +59,7 @@ class FuzzyAuthState {
         biometricInvalidated = false,
         biometricReset = false,
         biometricLegacy = false,
+        recoveryPossible = false,
         lockoutRemaining = Duration.zero,
         previousDataFound = false,
         lockedByUser = false,
@@ -68,6 +74,7 @@ class FuzzyAuthState {
     bool? biometricInvalidated,
     bool? biometricReset,
     bool? biometricLegacy,
+    bool? recoveryPossible,
     Duration? lockoutRemaining,
     bool? previousDataFound,
     bool? lockedByUser,
@@ -80,6 +87,7 @@ class FuzzyAuthState {
       biometricInvalidated: biometricInvalidated ?? false,
       biometricReset: biometricReset ?? false,
       biometricLegacy: biometricLegacy ?? this.biometricLegacy,
+      recoveryPossible: recoveryPossible ?? this.recoveryPossible,
       lockoutRemaining: lockoutRemaining ?? this.lockoutRemaining,
       previousDataFound: previousDataFound ?? this.previousDataFound,
       lockedByUser: lockedByUser ?? this.lockedByUser,

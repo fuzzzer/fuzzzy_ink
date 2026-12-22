@@ -729,5 +729,6 @@
   "openErrorUnplacedLine": "Dit is dalk te oud, reeds op hierdie foon oopgemaak, of vir iemand anders bedoel.",
   "historyNotSavedYet": "Kon dit nie nou by die geskiedenis voeg nie. Dit word veilig bewaar en word bygevoeg wanneer jy weer ontsluit.",
   "openErrorKeptTitle": "Nog nie oopgemaak nie",
-  "fileKeptInHistory": "Dit word veilig bewaar. Maak dit oop uit die persoon se geskiedenis."
+  "fileKeptInHistory": "Dit word veilig bewaar. Maak dit oop uit die persoon se geskiedenis.",
+  "eraseFailed": "Kon nie alles uitvee nie. Om oor te begin, maak Fuzzzy Ink se berging in die toestel se instellings skoon, of skrap die app en installeer dit weer."
 }

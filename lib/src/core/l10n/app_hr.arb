@@ -729,5 +729,6 @@
   "openErrorUnplacedLine": "Možda je prestaro, već otvoreno na ovom mobitelu ili je za nekog drugog.",
   "historyNotSavedYet": "Sada se nije moglo dodati u povijest. Čuva se na sigurnom i dodat će se kad sljedeći put otključaš.",
   "openErrorKeptTitle": "Još nije otvoreno",
-  "fileKeptInHistory": "Čuva se na sigurnom. Otvori je iz povijesti s tom osobom."
+  "fileKeptInHistory": "Čuva se na sigurnom. Otvori je iz povijesti s tom osobom.",
+  "eraseFailed": "Brisanje svega nije uspjelo. Da počneš ispočetka, obriši pohranu aplikacije Fuzzzy Ink u postavkama uređaja ili izbriši aplikaciju pa je ponovno instaliraj."
 }

@@ -73,9 +73,18 @@ class _MasterPasswordSetupViewState extends State<MasterPasswordSetupView> {
         confirm: _confirmController.text,
       );
 
-  void _onCreate() {
+  /// The first run erases what an earlier version left. Where it found
+  /// such data, that needs the person's explicit yes first; a note above
+  /// the field alone is not consent (security analysis round 2,
+  /// 2026-12-22).
+  Future<void> _onCreate() async {
     if (!_isReady) return;
-    context.read<MasterPasswordSetupCubit>().create(_passwordController.text);
+    final cubit = context.read<MasterPasswordSetupCubit>();
+    if (context.read<FuzzyAuthStore>().state.previousDataFound) {
+      final erase = await confirmErase(context, qaId: 'setup');
+      if (!erase || !mounted) return;
+    }
+    await cubit.create(_passwordController.text);
   }
 
   /// Back from the first step: the welcome's "How it works" again.

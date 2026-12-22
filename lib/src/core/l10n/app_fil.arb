@@ -729,5 +729,6 @@
   "openErrorUnplacedLine": "Baka masyado na itong luma, nabuksan na sa phone na ito, o para sa ibang tao.",
   "historyNotSavedYet": "Hindi ito naidagdag sa kasaysayan ngayon. Ligtas itong nakatago at idadagdag sa susunod na pag-unlock mo.",
   "openErrorKeptTitle": "Hindi pa nabubuksan",
-  "fileKeptInHistory": "Ligtas itong nakatago. Buksan ito mula sa kasaysayan ninyo ng taong iyon."
+  "fileKeptInHistory": "Ligtas itong nakatago. Buksan ito mula sa kasaysayan ninyo ng taong iyon.",
+  "eraseFailed": "Hindi nabura ang lahat. Para magsimula ulit, i-clear ang storage ng Fuzzzy Ink sa settings ng device, o i-delete ang app at i-install ulit."
 }

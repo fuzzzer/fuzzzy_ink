@@ -729,5 +729,6 @@
   "openErrorUnplacedLine": "Huenda ni cha zamani mno, kimeshafunguliwa kwenye simu hii, au ni cha mtu mwingine.",
   "historyNotSavedYet": "Haikuwezekana kuiongeza kwenye historia sasa. Imehifadhiwa salama na itaongezwa utakapofungua tena.",
   "openErrorKeptTitle": "Bado haijafunguliwa",
-  "fileKeptInHistory": "Imehifadhiwa salama. Ifungue kutoka kwenye historia na mtu huyo."
+  "fileKeptInHistory": "Imehifadhiwa salama. Ifungue kutoka kwenye historia na mtu huyo.",
+  "eraseFailed": "Haikuwezekana kufuta kila kitu. Ili kuanza upya, futa hifadhi ya Fuzzzy Ink kwenye mipangilio ya kifaa, au ondoa programu kisha uisakinishe tena."
 }

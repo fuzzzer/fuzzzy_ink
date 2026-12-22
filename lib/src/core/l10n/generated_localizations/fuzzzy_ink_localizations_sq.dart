@@ -2598,4 +2598,8 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
   @override
   String get fileKeptInHistory =>
       'Ruhet i sigurt. Hape nga historiku me atë person.';
+
+  @override
+  String get eraseFailed =>
+      'Nuk u fshi gjithçka. Për të filluar nga e para, pastro hapësirën e Fuzzzy Ink te cilësimet e pajisjes, ose fshije aplikacionin dhe instaloje sërish.';
 }

@@ -2604,4 +2604,8 @@ class FuzzzyInkLocalizationsSw extends FuzzzyInkLocalizations {
   @override
   String get fileKeptInHistory =>
       'Imehifadhiwa salama. Ifungue kutoka kwenye historia na mtu huyo.';
+
+  @override
+  String get eraseFailed =>
+      'Haikuwezekana kufuta kila kitu. Ili kuanza upya, futa hifadhi ya Fuzzzy Ink kwenye mipangilio ya kifaa, au ondoa programu kisha uisakinishe tena.';
 }

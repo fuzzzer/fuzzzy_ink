@@ -47,6 +47,17 @@ class ChatAuthRepository {
     if (blobs == null) {
       final storeHasData = _storeHasData;
       if (storeHasData != null && await _holdsData(storeHasData)) {
+        // A set of wraps that lost a part is this build's own: the data
+        // beside it is the person's, whatever an earlier build left too
+        // (security analysis round 2, 2026-12-22).
+        final partRes = await _guard(_localDataSource.hasAnyWrap);
+        if (partRes is CryptoCoreFailure<bool>) {
+          return CryptoCoreFailure(partRes.type);
+        }
+        if ((partRes as CryptoCoreSuccess<bool>).data) {
+          logger.e('A key wrap is missing beside chats or a vault.');
+          return const CryptoCoreSuccess(MasterKeyStatus.keysMissing);
+        }
         final legacyRes = await hasLegacyData();
         if (legacyRes is CryptoCoreFailure<bool>) {
           return CryptoCoreFailure(legacyRes.type);
@@ -99,7 +110,13 @@ class ChatAuthRepository {
       return CryptoCoreFailure(readRes.type);
     }
     final blobs = (readRes as CryptoCoreSuccess<MasterKeyBlobs?>).data;
-    return CryptoCoreSuccess(blobs?.recoveryWrap != null);
+    if (blobs != null) return CryptoCoreSuccess(blobs.recoveryWrap != null);
+    // The password wrap may be the part that went missing: the recovery
+    // key still works then.
+    final pairRes = await _guard(
+      () async => await _localDataSource.readRecoveryPair() != null,
+    );
+    return pairRes;
   }
 
   /// First run in one go, without a recovery key: the core draws every key
@@ -225,18 +242,23 @@ class ChatAuthRepository {
     required String recoveryKey,
     required String newPassword,
   }) async {
-    final blobsRes = await _readReady();
-    if (blobsRes is CryptoCoreFailure<MasterKeyBlobs>) {
-      return CryptoCoreFailure(blobsRes.type);
+    // Only the store wrap and the recovery wrap are needed, so a device
+    // that lost its password wrap alone is still recovered: the new
+    // password's wrap is written below and the set is whole again.
+    final pairRes = await _guard(_localDataSource.readRecoveryPair);
+    if (pairRes is CryptoCoreFailure<
+        ({Uint8List storeWrap, Uint8List recoveryWrap})?>) {
+      return CryptoCoreFailure(pairRes.type);
     }
-    final blobs = (blobsRes as CryptoCoreSuccess<MasterKeyBlobs>).data;
-    final recoveryWrap = blobs.recoveryWrap;
-    if (recoveryWrap == null) {
+    final pair = (pairRes as CryptoCoreSuccess<
+            ({Uint8List storeWrap, Uint8List recoveryWrap})?>)
+        .data;
+    if (pair == null) {
       return const CryptoCoreFailure(CryptoCoreFailureType.wrongPassword);
     }
     final recoverRes = await _cryptoCoreService.recoverMasterPassword(
-      recoveryWrap: recoveryWrap,
-      storeWrap: blobs.storeWrap,
+      recoveryWrap: pair.recoveryWrap,
+      storeWrap: pair.storeWrap,
       recoveryKey: recoveryKey,
       newPassword: newPassword,
     );

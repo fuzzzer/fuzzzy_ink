@@ -5,7 +5,8 @@ import 'package:flutter/services.dart';
 /// runners): whether Face ID or Touch ID is enrolled, the system print
 /// dialog for one image, and (iOS) the system "Save to Files" dialog for one
 /// file. Elsewhere [isAvailable] is false and callers keep their own way.
-/// Android answers only [biometricKind] ([hasBiometricKind]).
+/// Android answers only [biometricKind] ([hasBiometricKind]) and
+/// [clearSecureStorage].
 class InkDeviceChannel {
   const InkDeviceChannel();
 
@@ -19,6 +20,17 @@ class InkDeviceChannel {
   /// iOS, macOS and Android say which quick unlock they have.
   static bool get hasBiometricKind =>
       isAvailable || defaultTargetPlatform == TargetPlatform.android;
+
+  /// Android only: [clearSecureStorage].
+  static bool get canClearSecureStorage =>
+      defaultTargetPlatform == TargetPlatform.android;
+
+  /// Android only, for "erase everything" when the secure-storage plugin
+  /// cannot start: removes the plugin's preference files and its Keystore
+  /// keys directly, so every key wrap is gone and the plugin starts clean.
+  /// Throws when the runner could not do it.
+  Future<void> clearSecureStorage() =>
+      _channel.invokeMethod<void>('clearSecureStorage');
 
   /// `faceId` or `touchId` (iOS, macOS: the hardware, enrolled or not),
   /// `fingerprint` or `face` (Android, when it has only that one), else

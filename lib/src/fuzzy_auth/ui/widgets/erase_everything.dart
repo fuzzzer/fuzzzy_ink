@@ -13,6 +13,26 @@ Future<void> confirmAndEraseEverything(
   required String qaId,
 }) async {
   final localizations = context.fuzzzyInkLocalizations;
+  final erase = await confirmErase(context, qaId: qaId);
+  if (!erase || !context.mounted) return;
+  final eraseRes = await context.read<FuzzyAuthStore>().eraseEverything();
+  if (eraseRes is CryptoCoreFailure<void> && context.mounted) {
+    showInkToast(
+      context,
+      message: localizations.eraseFailed,
+      kind: FuzzzyToastKind.error,
+    );
+  }
+}
+
+/// The "Erase everything?" question on its own: true only for an explicit
+/// yes. Nothing that holds a person's data is ever erased without it
+/// (security analysis round 2, 2026-12-22).
+Future<bool> confirmErase(
+  BuildContext context, {
+  required String qaId,
+}) async {
+  final localizations = context.fuzzzyInkLocalizations;
   final erase = await FuzzzyDialog.show<bool>(
     context,
     title: localizations.eraseTitle,
@@ -37,13 +57,5 @@ Future<void> confirmAndEraseEverything(
       ),
     ],
   );
-  if (!(erase ?? false) || !context.mounted) return;
-  final eraseRes = await context.read<FuzzyAuthStore>().eraseEverything();
-  if (eraseRes is CryptoCoreFailure<void> && context.mounted) {
-    showInkToast(
-      context,
-      message: localizations.unknownError,
-      kind: FuzzzyToastKind.error,
-    );
-  }
+  return erase ?? false;
 }

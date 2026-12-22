@@ -2594,4 +2594,8 @@ class FuzzzyInkLocalizationsHr extends FuzzzyInkLocalizations {
   @override
   String get fileKeptInHistory =>
       'Čuva se na sigurnom. Otvori je iz povijesti s tom osobom.';
+
+  @override
+  String get eraseFailed =>
+      'Brisanje svega nije uspjelo. Da počneš ispočetka, obriši pohranu aplikacije Fuzzzy Ink u postavkama uređaja ili izbriši aplikaciju pa je ponovno instaliraj.';
 }

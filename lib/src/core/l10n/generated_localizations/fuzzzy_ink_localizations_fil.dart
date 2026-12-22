@@ -2617,4 +2617,8 @@ class FuzzzyInkLocalizationsFil extends FuzzzyInkLocalizations {
   @override
   String get fileKeptInHistory =>
       'Ligtas itong nakatago. Buksan ito mula sa kasaysayan ninyo ng taong iyon.';
+
+  @override
+  String get eraseFailed =>
+      'Hindi nabura ang lahat. Para magsimula ulit, i-clear ang storage ng Fuzzzy Ink sa settings ng device, o i-delete ang app at i-install ulit.';
 }

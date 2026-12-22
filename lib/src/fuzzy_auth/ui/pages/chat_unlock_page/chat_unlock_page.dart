@@ -156,11 +156,14 @@ class _ChatUnlockPageState extends State<ChatUnlockPage> {
         return AccessPage(
           qaId: 'unlock',
           centerContent: true,
-          // Without the keys the recovery key opens nothing either.
+          // With keys missing the recovery key opens nothing either, unless
+          // the two wraps it needs are the ones still there.
           bottom: [
-            if (!state.status.isKeysMissing)
+            if (!state.status.isKeysMissing || state.recoveryPossible)
               FuzzzyButton(
-                label: localizations.accessForgotPassword,
+                label: state.status.isKeysMissing
+                    ? localizations.safeUseRecoveryKey
+                    : localizations.accessForgotPassword,
                 variant: FuzzzyButtonVariant.ghost,
                 qaId: 'unlock.recover',
                 onPressed:

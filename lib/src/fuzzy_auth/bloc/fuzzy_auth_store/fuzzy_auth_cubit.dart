@@ -66,10 +66,13 @@ class FuzzyAuthStore extends Cubit<FuzzyAuthState> {
         );
       case MasterKeyStatus.keysMissing:
         await cryptoCoreService.close();
+        final recoveryRes = await chatAuthRepository.hasRecoveryKey();
         emit(
           state.copyWith(
             status: AuthStateStatus.keysMissing,
             biometricKind: biometricKind,
+            recoveryPossible:
+                recoveryRes is CryptoCoreSuccess<bool> && recoveryRes.data,
           ),
         );
       case MasterKeyStatus.ready:

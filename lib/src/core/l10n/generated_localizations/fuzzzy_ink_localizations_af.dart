@@ -2600,4 +2600,8 @@ class FuzzzyInkLocalizationsAf extends FuzzzyInkLocalizations {
   @override
   String get fileKeptInHistory =>
       'Dit word veilig bewaar. Maak dit oop uit die persoon se geskiedenis.';
+
+  @override
+  String get eraseFailed =>
+      'Kon nie alles uitvee nie. Om oor te begin, maak Fuzzzy Ink se berging in die toestel se instellings skoon, of skrap die app en installeer dit weer.';
 }

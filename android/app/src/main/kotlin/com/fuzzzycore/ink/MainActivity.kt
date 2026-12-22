@@ -6,6 +6,7 @@ import android.os.Bundle
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.security.KeyStore
 
 class MainActivity: FlutterFragmentActivity() {
     private var guard: Guard? = null
@@ -40,6 +41,12 @@ class MainActivity: FlutterFragmentActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "biometricKind" -> result.success(biometricKind())
+                    "clearSecureStorage" -> try {
+                        clearSecureStorage()
+                        result.success(null)
+                    } catch (e: Exception) {
+                        result.error("clear_failed", e.javaClass.simpleName, null)
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -67,7 +74,41 @@ class MainActivity: FlutterFragmentActivity() {
         }
     }
 
+    /// "Erase everything" when the secure-storage plugin cannot start (a
+    /// Keystore key that is gone or no longer fits): every call into the
+    /// plugin, delete-all included, repeats the failed start-up, so the app
+    /// was stuck (security analysis round 2, 2026-12-22). This removes what
+    /// the plugin keeps, without the plugin: its preference files (the
+    /// wrapped entries, the wrapped storage key, the algorithm markers) and
+    /// its two Keystore keys. Names as in flutter_secure_storage 10.3.4
+    /// with the app's options (no namespace, no alias suffix). Only ever
+    /// called from the erase the person confirmed.
+    private fun clearSecureStorage() {
+        var failed = false
+        for (name in SECURE_STORAGE_PREFS) {
+            val cleared = getSharedPreferences(name, MODE_PRIVATE).edit().clear().commit()
+            if (!cleared) failed = true
+        }
+        val keyStore = KeyStore.getInstance("AndroidKeyStore")
+        keyStore.load(null)
+        for (suffix in SECURE_STORAGE_KEY_SUFFIXES) {
+            val alias = packageName + suffix
+            if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias)
+        }
+        if (failed) throw IllegalStateException("preferences not cleared")
+    }
+
     companion object {
+        private val SECURE_STORAGE_PREFS = listOf(
+            "FlutterSecureStorage",
+            "FlutterSecureKeyStorage",
+            "FlutterSecureStorageConfiguration",
+            "FlutterSecureStorageConfiguration:FlutterSecureStorage",
+        )
+        private val SECURE_STORAGE_KEY_SUFFIXES = listOf(
+            ".FlutterSecureStoragePluginKey",
+            ".FlutterSecureStoragePluginKeyOAEP",
+        )
         private const val PROCESS_TEXT_CHANNEL = "flutter/processtext"
         private const val DEVICE_CHANNEL = "com.fuzzzycore.ink/device"
     }

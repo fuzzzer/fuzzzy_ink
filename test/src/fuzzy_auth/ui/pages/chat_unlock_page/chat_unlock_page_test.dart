@@ -281,6 +281,24 @@ void main() {
     expect(find.text(l10n.chatUnlockErase), findsOne);
   });
 
+  testWidgets(
+      'keys missing, but the wraps a recovery key needs are there: the '
+      'recovery key is offered before erasing (security analysis round 2)',
+      (tester) async {
+    await pumpPage(
+      tester,
+      const FuzzyAuthState.initial().copyWith(
+        status: AuthStateStatus.keysMissing,
+        recoveryPossible: true,
+      ),
+    );
+    expect(find.byKey(const Key('note.unlock.keysMissing')), findsOne);
+    expect(find.text(l10n.safeUseRecoveryKey), findsOne);
+    expect(find.text(l10n.accessForgotPassword), findsNothing);
+    expect(find.text(l10n.chatUnlockErase), findsOne);
+    verifyNever(() => harness.authStore.eraseEverything());
+  });
+
   testWidgets('"Forgot your password?" leads to the recovery key',
       (tester) async {
     await pumpPage(tester, locked);

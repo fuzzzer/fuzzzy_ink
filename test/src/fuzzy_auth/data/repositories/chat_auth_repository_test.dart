@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fuzzzy_ink/src/src.dart';
 import 'package:mocktail/mocktail.dart';
@@ -21,6 +23,7 @@ void main() {
 
   setUp(() {
     localDataSource = MockMasterKeyLocalDataSource();
+    when(() => localDataSource.hasAnyWrap()).thenAnswer((_) async => false);
   });
 
   ChatAuthRepository repository({
@@ -108,6 +111,129 @@ void main() {
       expect(
         (res as CryptoCoreFailure<MasterKeyStatus>).type,
         CryptoCoreFailureType.io,
+      );
+    });
+  });
+
+  // Security analysis round 2 (2026-12-22): on Android, Linux and Windows
+  // the "old" storage is the current one, so a device that lost one wrap
+  // was read as an earlier test version and the first run erased it.
+  group('a set of wraps that lost a part, beside chats or a vault', () {
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    test('is keys missing even where an earlier build left a key', () async {
+      when(() => localDataSource.read()).thenAnswer((_) async => null);
+      when(() => localDataSource.hasAnyWrap()).thenAnswer((_) async => true);
+      when(() => localDataSource.hasLegacyKey()).thenAnswer((_) async => true);
+      final res = await repository(storeHasData: () async => true).status();
+      expect(statusOf(res), MasterKeyStatus.keysMissing);
+    });
+
+    test('with no data on disk it is a half-written first run: not set up',
+        () async {
+      when(() => localDataSource.read()).thenAnswer((_) async => null);
+      when(() => localDataSource.hasAnyWrap()).thenAnswer((_) async => true);
+      final res = await repository(storeHasData: () async => false).status();
+      expect(statusOf(res), MasterKeyStatus.notSetUp);
+    });
+
+    test('a wrap check that fails is io, never a first run', () async {
+      when(() => localDataSource.read()).thenAnswer((_) async => null);
+      when(() => localDataSource.hasAnyWrap())
+          .thenThrow(PlatformException(code: 'Exception'));
+      final res = await repository(storeHasData: () async => true).status();
+      expect(res, isA<CryptoCoreFailure<MasterKeyStatus>>());
+    });
+
+    const password = MasterKeyLocalDataSource.passwordWrapKey;
+    const store = MasterKeyLocalDataSource.storeWrapKey;
+    const recovery = MasterKeyLocalDataSource.recoveryWrapKey;
+    const lock = MasterKeyLocalDataSource.recoveryLockKey;
+
+    for (final platform in [
+      TargetPlatform.android,
+      TargetPlatform.linux,
+      TargetPlatform.windows,
+    ]) {
+      for (final (lost, left) in [
+        ('the password wrap', [store, recovery, lock]),
+        ('the store wrap', [password, recovery, lock]),
+        ('both, the recovery wrap left', [recovery]),
+      ]) {
+        test(
+            '${platform.name}, the real storage code, lost $lost: keys '
+            'missing, no earlier build seen', () async {
+          debugDefaultTargetPlatformOverride = platform;
+          FlutterSecureStorage.setMockInitialValues({
+            for (final key in left) key: 'AQ==',
+          });
+          final real = MasterKeyLocalDataSource();
+          expect(await real.read(), isNull);
+          expect(await real.hasLegacyKey(), isFalse);
+          final res = await ChatAuthRepository(
+            localDataSource: real,
+            cryptoCoreService: MockCryptoCoreService(),
+            storeHasData: () async => true,
+          ).status();
+          expect(statusOf(res), MasterKeyStatus.keysMissing);
+        });
+      }
+    }
+
+    test(
+        'the recovery key still works when only the password wrap is lost: '
+        'the store wrap and the recovery wrap are enough', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      FlutterSecureStorage.setMockInitialValues({
+        store: 'Ag==',
+        recovery: 'Aw==',
+      });
+      final core = MockCryptoCoreService();
+      final newWrap = Uint8List.fromList([9]);
+      when(
+        () => core.recoverMasterPassword(
+          recoveryWrap: Uint8List.fromList([3]),
+          storeWrap: Uint8List.fromList([2]),
+          recoveryKey: 'the key',
+          newPassword: 'a new password',
+        ),
+      ).thenAnswer((_) async => CryptoCoreSuccess(newWrap));
+      final real = MasterKeyLocalDataSource();
+      final repo = ChatAuthRepository(
+        localDataSource: real,
+        cryptoCoreService: core,
+        storeHasData: () async => true,
+      );
+      expect(statusOf(await repo.status()), MasterKeyStatus.keysMissing);
+      final has = await repo.hasRecoveryKey();
+      expect(has is CryptoCoreSuccess<bool> && has.data, isTrue);
+
+      final res = await repo.recover(
+        recoveryKey: 'the key',
+        newPassword: 'a new password',
+      );
+
+      expect(res, isA<CryptoCoreSuccess<void>>());
+      expect((await real.read())!.passwordWrap, newWrap);
+      expect(statusOf(await repo.status()), MasterKeyStatus.ready);
+    });
+
+    test('without the store wrap or the recovery wrap no recovery is offered',
+        () async {
+      FlutterSecureStorage.setMockInitialValues({
+        password: 'AQ==',
+        lock: 'BA==',
+      });
+      final repo = ChatAuthRepository(
+        localDataSource: MasterKeyLocalDataSource(),
+        cryptoCoreService: MockCryptoCoreService(),
+      );
+      final has = await repo.hasRecoveryKey();
+      expect(has is CryptoCoreSuccess<bool> && has.data, isFalse);
+      final res = await repo.recover(recoveryKey: 'k', newPassword: 'p');
+      expect(
+        (res as CryptoCoreFailure<void>).type,
+        CryptoCoreFailureType.wrongPassword,
       );
     });
   });

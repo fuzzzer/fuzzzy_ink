@@ -2577,4 +2577,8 @@ class FuzzzyInkLocalizationsAz extends FuzzzyInkLocalizations {
   @override
   String get fileKeptInHistory =>
       'Təhlükəsiz saxlanılır. Onu həmin şəxslə tarixçədən açın.';
+
+  @override
+  String get eraseFailed =>
+      'Hər şeyi silmək alınmadı. Yenidən başlamaq üçün cihaz ayarlarında Fuzzzy Ink-in yaddaşını təmizlə və ya tətbiqi silib yenidən quraşdır.';
 }

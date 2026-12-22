@@ -174,6 +174,49 @@ void main() {
     });
 
     testWidgets(
+        "an earlier install's data is erased only after an explicit yes "
+        '(security analysis round 2)', (tester) async {
+      whenListen(
+        harness.authStore,
+        const Stream<FuzzyAuthState>.empty(),
+        initialState: const FuzzyAuthState.initial().copyWith(
+          status: AuthStateStatus.setupRequired,
+          previousDataFound: true,
+        ),
+      );
+      await pumpStep(tester, passwordStep);
+      for (final field in ['field.setup.password', 'field.setup.confirm']) {
+        await tester.enterText(
+          find.descendant(
+            of: find.byKey(Key(field)),
+            matching: find.byType(EditableText),
+          ),
+          strong,
+        );
+      }
+      await tester.pump();
+      await tester
+          .ensureVisible(find.byKey(const Key('check.setup.understand')));
+      await tester.tap(find.byKey(const Key('check.setup.understand')));
+      await tester.pump();
+
+      await tester.ensureVisible(find.byKey(const Key('btn.setup.create')));
+      await tester.tap(find.byKey(const Key('btn.setup.create')));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.eraseTitle), findsOneWidget);
+      verifyNever(() => cubit.create(any()));
+      await tester.tap(find.text(l10n.cancel));
+      await tester.pumpAndSettle();
+      verifyNever(() => cubit.create(any()));
+
+      await tester.tap(find.byKey(const Key('btn.setup.create')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.eraseConfirm));
+      await tester.pumpAndSettle();
+      verify(() => cubit.create(strong)).called(1);
+    });
+
+    testWidgets(
         'a first run closed on the key step says its key never worked '
         '(and a new one comes)', (tester) async {
       await pumpStep(

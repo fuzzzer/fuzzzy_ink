@@ -2569,4 +2569,8 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
   @override
   String get fileKeptInHistory =>
       'It\'s kept safe. Open it from the person\'s history.';
+
+  @override
+  String get eraseFailed =>
+      'Couldn\'t erase everything. To start over, clear Fuzzzy Ink\'s storage in the device settings, or delete the app and install it again.';
 }

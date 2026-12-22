@@ -3029,5 +3029,9 @@
   "fileKeptInHistory": "It's kept safe. Open it from the person's history.",
   "@fileKeptInHistory": {
     "description": "Kept results: nothing the core spent a key for is lost before it is saved (security analysis round 1)."
+  },
+  "eraseFailed": "Couldn't erase everything. To start over, clear Fuzzzy Ink's storage in the device settings, or delete the app and install it again.",
+  "@eraseFailed": {
+    "description": "Toast when 'Erase everything' could not finish (security analysis round 2, 2026-12-22): names the way out that always works."
   }
 }

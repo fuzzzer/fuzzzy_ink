@@ -4495,6 +4495,12 @@ abstract class FuzzzyInkLocalizations {
   /// In en, this message translates to:
   /// **'It\'s kept safe. Open it from the person\'s history.'**
   String get fileKeptInHistory;
+
+  /// Toast when 'Erase everything' could not finish (security analysis round 2, 2026-12-22): names the way out that always works.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t erase everything. To start over, clear Fuzzzy Ink\'s storage in the device settings, or delete the app and install it again.'**
+  String get eraseFailed;
 }
 
 class _FuzzzyInkLocalizationsDelegate

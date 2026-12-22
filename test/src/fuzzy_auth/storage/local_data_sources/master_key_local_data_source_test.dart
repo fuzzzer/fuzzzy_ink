@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -94,8 +95,11 @@ void main() {
     verifyNever(() => own.delete(key: MasterKeyLocalDataSource.storeWrapKey));
   });
 
+  tearDown(() => debugDefaultTargetPlatformOverride = null);
+
   test('an own entry that is there but cannot be removed fails the erase',
       () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     when(() => own.deleteAll()).thenThrow(
       PlatformException(code: 'Unexpected security result code'),
     );
@@ -109,8 +113,99 @@ void main() {
     );
   });
 
+  group(
+      'Android: a key storage that fails for good no longer blocks the '
+      'erase (security analysis round 2, 2026-12-22)', () {
+    const channel = MethodChannel('com.fuzzzycore.ink/device');
+    final calls = <String>[];
+    final broken = PlatformException(
+      code: 'Exception',
+      message: 'Migration failed after algorithm change',
+    );
+
+    setUp(() {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      calls.clear();
+      // The plugin's start-up fails before every call, delete-all included.
+      when(() => own.deleteAll()).thenThrow(broken);
+      when(() => own.containsKey(key: any(named: 'key'))).thenThrow(broken);
+    });
+
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    test("the runner clears the plugin's files and keys without the plugin",
+        () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        return null;
+      });
+
+      await dataSource.deleteAll();
+
+      expect(calls, ['clearSecureStorage']);
+      verify(() => own.deleteAll()).called(1);
+    });
+
+    test('a runner that cannot clear it either fails the erase', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        throw PlatformException(code: 'clear_failed');
+      });
+
+      await expectLater(
+        dataSource.deleteAll(),
+        throwsA(isA<PlatformException>()),
+      );
+    });
+
+    test('a storage that works is never cleared that way', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      when(() => own.deleteAll()).thenAnswer((_) async {});
+      when(() => own.containsKey(key: any(named: 'key')))
+          .thenAnswer((_) async => false);
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        return null;
+      });
+
+      await dataSource.deleteAll();
+
+      expect(calls, isEmpty);
+    });
+  });
+
+  test(
+      'Android, Linux, Windows: the old storage is the current one, so a '
+      'current wrap found there is no earlier build', () async {
+    when(
+      () => legacy.containsKey(
+        key: MasterKeyLocalDataSource.passwordWrapKey,
+      ),
+    ).thenAnswer((_) async => true);
+    for (final platform in [
+      TargetPlatform.android,
+      TargetPlatform.linux,
+      TargetPlatform.windows,
+    ]) {
+      debugDefaultTargetPlatformOverride = platform;
+      expect(await dataSource.hasLegacyKey(), isFalse, reason: platform.name);
+    }
+    // The key of the builds before the master password still is one.
+    when(() => own.containsKey(key: MasterKeyLocalDataSource.legacyStoreKeyKey))
+        .thenAnswer((_) async => true);
+    expect(await dataSource.hasLegacyKey(), isTrue);
+  });
+
   test('a key an earlier build kept under the old service is a leftover',
       () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     expect(await dataSource.hasLegacyKey(), isFalse);
     when(
       () => legacy.containsKey(

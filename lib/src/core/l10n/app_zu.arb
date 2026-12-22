@@ -729,5 +729,6 @@
   "openErrorUnplacedLine": "Kungenzeka kudala kakhulu, sekuvuliwe kule foni, noma kungokomunye umuntu.",
   "historyNotSavedYet": "Akukwazanga ukungezwa emlandweni manje. Kugcinwe kuphephile futhi kuzongezwa lapho uvula futhi.",
   "openErrorKeptTitle": "Akukavulwa",
-  "fileKeptInHistory": "Kugcinwe kuphephile. Kuvule emlandweni walowo muntu."
+  "fileKeptInHistory": "Kugcinwe kuphephile. Kuvule emlandweni walowo muntu.",
+  "eraseFailed": "Akukwazanga ukusula konke. Ukuze uqale kabusha, sula isitoreji se-Fuzzzy Ink kuzilungiselelo zedivayisi, noma ususe uhlelo bese ulufaka futhi."
 }

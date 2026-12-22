@@ -2587,4 +2587,8 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
   @override
   String get fileKeptInHistory =>
       'უსაფრთხოდ ინახება. გახსენით ამ ადამიანის ისტორიიდან.';
+
+  @override
+  String get eraseFailed =>
+      'ყველაფრის წაშლა ვერ მოხერხდა. თავიდან დასაწყებად მოწყობილობის პარამეტრებში გაასუფთავეთ Fuzzzy Ink-ის მეხსიერება, ან წაშალეთ აპი და ხელახლა დააინსტალირეთ.';
 }

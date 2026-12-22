@@ -69,6 +69,8 @@ void main() {
     );
     when(() => mockChatAuth.hasLegacyData())
         .thenAnswer((_) async => const CryptoCoreSuccess(false));
+    when(() => mockChatAuth.hasRecoveryKey())
+        .thenAnswer((_) async => const CryptoCoreSuccess(false));
   });
 
   FuzzyAuthStore buildStore() => FuzzyAuthStore(
@@ -248,12 +250,33 @@ void main() {
       expect: () => [
         isA<FuzzyAuthState>()
             .having((s) => s.status, 'status', AuthStateStatus.keysMissing)
-            .having((s) => s.status.hasAccess, 'hasAccess', isFalse),
+            .having((s) => s.status.hasAccess, 'hasAccess', isFalse)
+            .having((s) => s.recoveryPossible, 'recoveryPossible', isFalse),
       ],
       verify: (_) {
         verify(() => mockService.close()).called(1);
         verifyNever(() => mockReset.eraseEverything());
       },
+    );
+
+    blocTest<FuzzyAuthStore, FuzzyAuthState>(
+      'keys missing with the two wraps a recovery key needs still there: '
+      'the recovery key is offered (security analysis round 2)',
+      setUp: () {
+        when(() => mockChatAuth.status()).thenAnswer(
+          (_) async => const CryptoCoreSuccess(MasterKeyStatus.keysMissing),
+        );
+        when(() => mockChatAuth.hasRecoveryKey())
+            .thenAnswer((_) async => const CryptoCoreSuccess(true));
+      },
+      build: buildStore,
+      act: (store) => store.checkAuthStatus(),
+      expect: () => [
+        isA<FuzzyAuthState>()
+            .having((s) => s.status, 'status', AuthStateStatus.keysMissing)
+            .having((s) => s.recoveryPossible, 'recoveryPossible', isTrue),
+      ],
+      verify: (_) => verifyNever(() => mockReset.eraseEverything()),
     );
 
     blocTest<FuzzyAuthStore, FuzzyAuthState>(
