@@ -451,6 +451,38 @@ void main() {
         'a genuine long message from an app without the limit (security '
         'analysis round 3)', () {
       test(
+          "the limits are the core's: 1 MiB of text, 1 485 482 as pasted or "
+          'as a text file', () {
+        expect(LockFlowCubit.maxTextBytes, 1048576);
+        expect(OpenFlowCubit.maxPastedLength, 1485482);
+      });
+
+      test(
+          'a locked text saved as a file at the limit is left to the core, '
+          'whatever it answers', () async {
+        final file = path.join(dir.path, 'at-limit.txt');
+        File(file).writeAsStringSync(
+          'Fuzz/${'A' * (OpenFlowCubit.maxPastedLength - 5)}',
+        );
+        when(
+          () => crypto.peekFile(
+            inputPath: file,
+            chatIds: any(named: 'chatIds'),
+          ),
+        ).thenAnswer(
+          (_) async => const CryptoCoreSuccess(
+            CryptoCorePeek(kind: CryptoCorePeekKind.notFuzzzy),
+          ),
+        );
+        final cubit = build();
+
+        await cubit.open(OpenChosenFile(file));
+
+        expect(cubit.state.problem, OpenProblem.notFuzzzy);
+        await cubit.close();
+      });
+
+      test(
           'a pasted message the core refuses as over its limit is "too '
           'long", not "cut off, ask them to send it again"', () async {
         peekAnswers(
@@ -498,7 +530,7 @@ void main() {
           '"too long", not "this is not from Fuzzzy Ink"', () async {
         final file = path.join(dir.path, 'long.txt');
         File(file).writeAsStringSync(
-          'Fuzz/${'A' * (OpenFlowCubit.longestTextAsPasted + 8)}',
+          'Fuzz/${'A' * OpenFlowCubit.maxPastedLength}',
         );
         when(
           () => crypto.peekFile(
@@ -522,7 +554,7 @@ void main() {
           () async {
         final file = path.join(dir.path, 'photo.jpg');
         File(file).writeAsBytesSync(
-          List.filled(OpenFlowCubit.longestTextAsPasted + 8, 0x41),
+          List.filled(OpenFlowCubit.maxPastedLength + 8, 0x41),
         );
         when(
           () => crypto.peekFile(

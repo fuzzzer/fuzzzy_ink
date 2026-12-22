@@ -147,6 +147,9 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
   /// a message blob of at most 1 MiB of text plus 16 KiB
   /// (`MAX_MESSAGE_BLOB_LEN`), which is a third longer as pasted text; the
   /// rest is room for the prefix and for line breaks a messenger added.
+  /// 1 485 482: also the largest text file the core reads as a message
+  /// (its `MAX_TEXT_FILE_LEN`), so a paste and a shared text file have one
+  /// limit.
   static const maxPastedLength = ((1 << 20) + (16 << 10)) * 4 ~/ 3 + (64 << 10);
 
   /// The pasted length of a message that holds exactly the longest text
@@ -161,11 +164,13 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
       blob.replaceAll(RegExp(r'\s'), '').length > longestTextAsPasted;
 
   /// Whether the file the core did not recognise is a locked text that is
-  /// simply too long: it starts as one and is longer than the longest one.
+  /// simply too long: it starts as one and is larger than the largest text
+  /// file the core reads as a message, which is [maxPastedLength] bytes
+  /// (the core's text-file limit is the same figure, 1 485 482).
   static Future<bool> _isOverLongTextFile(String filePath) async {
     try {
       final file = File(filePath);
-      if (await file.length() <= longestTextAsPasted) return false;
+      if (await file.length() <= maxPastedLength) return false;
       final start = await file.openRead(0, 64).expand((part) => part).toList();
       return String.fromCharCodes(start)
           .trimLeft()
