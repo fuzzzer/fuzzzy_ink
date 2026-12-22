@@ -6,7 +6,7 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `finished`, `run_ticket`, `run`, `running`
+// These functions are ignored because they are not marked as `pub`: `finished`, `note_damaged_run`, `run_ticket`, `run`, `running`, `take_damaged_run`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `JobKind`, `PreparedJob`
 
 Future<FileJob> newFileJob() =>

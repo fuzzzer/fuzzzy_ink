@@ -212,8 +212,13 @@ abstract class VaultKey implements RustOpaqueInterface {
   Future<void> close();
 
   /// Makes a quick-unlock copy of this unlocked vault key under a new
-  /// random secret (one Argon2id run). A closed handle is `StoreLocked`.
-  Future<QuickUnlock> createQuickUnlock();
+  /// random secret (one Argon2id run), bound to `wrapped`: the vault key's
+  /// wrapping as the vault metadata stores it now. The copy opens only
+  /// while the vault still stores that wrapping (see
+  /// [`vault_unlock_with_quick_unlock`]). A closed handle is
+  /// `StoreLocked`; a `wrapped` that is no vault key wrapping is
+  /// `UnsupportedFormat` or `Corrupt`.
+  Future<QuickUnlock> createQuickUnlock({required List<int> wrapped});
 }
 
 /// What [`vault_init_with_master`] hands back: the unlocked key and its

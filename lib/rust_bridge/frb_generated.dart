@@ -256,7 +256,7 @@ abstract class FuzzyCryptoCoreLibApi extends BaseApi {
   Future<void> crateApiVaultVaultKeyClose({required VaultKey that});
 
   Future<QuickUnlock> crateApiVaultVaultKeyCreateQuickUnlock(
-      {required VaultKey that});
+      {required VaultKey that, required List<int> wrapped});
 
   bool crateApiFormatsBlobIsProtected({required String text});
 
@@ -409,7 +409,9 @@ abstract class FuzzyCryptoCoreLibApi extends BaseApi {
       required List<int> wrapped});
 
   Future<VaultKey> crateApiQuickUnlockVaultUnlockWithQuickUnlock(
-      {required List<int> wrap, required String secret});
+      {required List<int> wrap,
+      required String secret,
+      required List<int> wrapped});
 
   Future<Uint8List> crateApiVaultVaultUseMasterPassword(
       {required List<int> wrapped,
@@ -1753,12 +1755,13 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
 
   @override
   Future<QuickUnlock> crateApiVaultVaultKeyCreateQuickUnlock(
-      {required VaultKey that}) {
+      {required VaultKey that, required List<int> wrapped}) {
     return handler.executeNormal(NormalTask(
       callFfi: (port_) {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultKey(
             that, serializer);
+        sse_encode_list_prim_u_8_loose(wrapped, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
             funcId: 45, port: port_);
       },
@@ -1767,7 +1770,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         decodeErrorData: sse_decode_core_error,
       ),
       constMeta: kCrateApiVaultVaultKeyCreateQuickUnlockConstMeta,
-      argValues: [that],
+      argValues: [that, wrapped],
       apiImpl: this,
     ));
   }
@@ -1775,7 +1778,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
   TaskConstMeta get kCrateApiVaultVaultKeyCreateQuickUnlockConstMeta =>
       const TaskConstMeta(
         debugName: "VaultKey_create_quick_unlock",
-        argNames: ["that"],
+        argNames: ["that", "wrapped"],
       );
 
   @override
@@ -2828,12 +2831,15 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
 
   @override
   Future<VaultKey> crateApiQuickUnlockVaultUnlockWithQuickUnlock(
-      {required List<int> wrap, required String secret}) {
+      {required List<int> wrap,
+      required String secret,
+      required List<int> wrapped}) {
     return handler.executeNormal(NormalTask(
       callFfi: (port_) {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_list_prim_u_8_loose(wrap, serializer);
         sse_encode_String(secret, serializer);
+        sse_encode_list_prim_u_8_loose(wrapped, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
             funcId: 82, port: port_);
       },
@@ -2843,7 +2849,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
         decodeErrorData: sse_decode_core_error,
       ),
       constMeta: kCrateApiQuickUnlockVaultUnlockWithQuickUnlockConstMeta,
-      argValues: [wrap, secret],
+      argValues: [wrap, secret, wrapped],
       apiImpl: this,
     ));
   }
@@ -2851,7 +2857,7 @@ class FuzzyCryptoCoreLibApiImpl extends FuzzyCryptoCoreLibApiImplPlatform
   TaskConstMeta get kCrateApiQuickUnlockVaultUnlockWithQuickUnlockConstMeta =>
       const TaskConstMeta(
         debugName: "vault_unlock_with_quick_unlock",
-        argNames: ["wrap", "secret"],
+        argNames: ["wrap", "secret", "wrapped"],
       );
 
   @override
@@ -4569,7 +4575,15 @@ class CryptoCoreImpl extends RustOpaque implements CryptoCore {
   /// The app has saved the result of `receipt`: it is dropped from the
   /// chat's state (atomic write). A receipt the chat does not hold (already
   /// acknowledged) and a chat the store no longer has are success, so the
-  /// app may acknowledge any number of times.
+  /// app may acknowledge any number of times. The app acknowledges only
+  /// after its own write is durable (PROTOCOL.md §10.3a): this write is
+  /// synced to disk, so a kept result must never be dropped ahead of the
+  /// record that replaces it.
+  ///
+  /// One exception to "dropped": a received file whose run in this process
+  /// proved its container damaged keeps its file key in the chat's state
+  /// (bounded, see [`crate::state::DamagedFile`]), so an intact copy of
+  /// the same container still opens although its key message is spent.
   Future<void> acknowledge({required String chatId, required String receipt}) =>
       FuzzyCryptoCoreLib.instance.api.crateApiCoreCryptoCoreAcknowledge(
           that: this, chatId: chatId, receipt: receipt);
@@ -4665,7 +4679,9 @@ class CryptoCoreImpl extends RustOpaque implements CryptoCore {
   /// `00` ‖ the blob's text without `Fuzz/`, formed here) and kept until
   /// [`CryptoCore::acknowledge`]. Every failure of `decrypt_text` is the
   /// same here and spends nothing; a chat with too many unsaved results is
-  /// `Io`, also before anything is spent.
+  /// `Io`, also before anything is spent. A blob longer than any message
+  /// this build makes ([`messages::MAX_MESSAGE_BLOB_LEN`]) is
+  /// `UnsupportedFormat` before any key is touched.
   Future<OpenedText> decryptTextKept(
           {required String chatId, required String blob}) =>
       FuzzyCryptoCoreLib.instance.api.crateApiCoreCryptoCoreDecryptTextKept(
@@ -4690,7 +4706,8 @@ class CryptoCoreImpl extends RustOpaque implements CryptoCore {
   /// sealed under the chat's history key for the sent row (direction `01`
   /// ‖ the blob text without `Fuzz/`) and kept, with the blob, until
   /// [`CryptoCore::acknowledge`]. A chat with too many unsaved results is
-  /// `Io`, before the counter or a key is spent.
+  /// `Io`, and a text over [`messages::MAX_TEXT_LEN`] UTF-8 bytes is
+  /// `UnsupportedFormat`, before the counter or a key is spent.
   Future<SentText> encryptTextKept(
           {required String chatId, required String text}) =>
       FuzzyCryptoCoreLib.instance.api.crateApiCoreCryptoCoreEncryptTextKept(
@@ -4815,6 +4832,15 @@ class CryptoCoreImpl extends RustOpaque implements CryptoCore {
   /// seal ([`FileTicket::kept_key`]) and the receipt the app acknowledges
   /// once its history row is written. A chat with too many unsaved results
   /// is `Io`, before anything is spent.
+  ///
+  /// A container cut off or changed inside a chunk passes the structural
+  /// check and is only found out by the run, after its key message is
+  /// spent. When such a run ends `corrupt` and the app acknowledges the
+  /// receipt, the file key is set aside in the chat's state (at most 4 per
+  /// chat, each for at most 64 further kept results). A later call on an
+  /// intact copy of the same container — the same header, byte for byte —
+  /// then answers a ticket from that key instead of `Replay`, as a new
+  /// kept result.
   Future<FileTicket> prepareFileReceiveKept(
           {required String chatId,
           required String input,
@@ -5016,9 +5042,13 @@ class VaultKeyImpl extends RustOpaque implements VaultKey {
       );
 
   /// Makes a quick-unlock copy of this unlocked vault key under a new
-  /// random secret (one Argon2id run). A closed handle is `StoreLocked`.
-  Future<QuickUnlock> createQuickUnlock() =>
-      FuzzyCryptoCoreLib.instance.api.crateApiVaultVaultKeyCreateQuickUnlock(
-        that: this,
-      );
+  /// random secret (one Argon2id run), bound to `wrapped`: the vault key's
+  /// wrapping as the vault metadata stores it now. The copy opens only
+  /// while the vault still stores that wrapping (see
+  /// [`vault_unlock_with_quick_unlock`]). A closed handle is
+  /// `StoreLocked`; a `wrapped` that is no vault key wrapping is
+  /// `UnsupportedFormat` or `Corrupt`.
+  Future<QuickUnlock> createQuickUnlock({required List<int> wrapped}) =>
+      FuzzyCryptoCoreLib.instance.api
+          .crateApiVaultVaultKeyCreateQuickUnlock(that: this, wrapped: wrapped);
 }

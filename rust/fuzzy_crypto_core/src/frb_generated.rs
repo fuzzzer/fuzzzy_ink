@@ -2423,6 +2423,7 @@ fn wire__crate__api__vault__VaultKey_create_quick_unlock_impl(
             let api_that = <RustOpaqueMoi<
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<VaultKey>,
             >>::sse_decode(&mut deserializer);
+            let api_wrapped = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::error::CoreError>((move || {
@@ -2440,8 +2441,10 @@ fn wire__crate__api__vault__VaultKey_create_quick_unlock_impl(
                         }
                     }
                     let api_that_guard = api_that_guard.unwrap();
-                    let output_ok =
-                        crate::api::vault::VaultKey::create_quick_unlock(&*api_that_guard)?;
+                    let output_ok = crate::api::vault::VaultKey::create_quick_unlock(
+                        &*api_that_guard,
+                        api_wrapped,
+                    )?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -4023,11 +4026,14 @@ fn wire__crate__api__quick_unlock__vault_unlock_with_quick_unlock_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_wrap = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_secret = <String>::sse_decode(&mut deserializer);
+            let api_wrapped = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::error::CoreError>((move || {
                     let output_ok = crate::api::quick_unlock::vault_unlock_with_quick_unlock(
-                        api_wrap, api_secret,
+                        api_wrap,
+                        api_secret,
+                        api_wrapped,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())

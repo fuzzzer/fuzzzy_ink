@@ -26,6 +26,25 @@ const STORE_KEY_QUICK_AAD: &[u8] = b"store-key-quick-unlock";
 /// Role of a vault key under a quick-unlock secret.
 const VAULT_KEY_QUICK_AAD: &[u8] = b"vault-key-quick-unlock";
 
+/// The AAD of a vault's quick-unlock copy: the role ‖ `0x00` ‖
+/// SHA-256(`wrapped`), where `wrapped` is the vault key's stored wrapping
+/// (the `0x10` or `0x20` in the vault metadata) at the time the copy is
+/// made. The copy therefore opens only while the vault still stores exactly
+/// that wrapping: a vault that got a new key (its own password,
+/// [`crate::api::vault::vault_use_own_password`]) or whose wrapping was
+/// replaced for any other reason no longer opens from an old copy, even one
+/// an interrupted switch left behind. `UnsupportedFormat` / `Corrupt` when
+/// `wrapped` is not a vault key wrapping.
+fn vault_quick_aad(wrapped: &[u8]) -> Result<Vec<u8>, CoreError> {
+    use sha2::{Digest, Sha256};
+    crate::vault::wrapping_of(wrapped)?;
+    let mut aad = Vec::with_capacity(VAULT_KEY_QUICK_AAD.len() + 1 + 32);
+    aad.extend_from_slice(VAULT_KEY_QUICK_AAD);
+    aad.push(0);
+    aad.extend_from_slice(&Sha256::digest(wrapped));
+    Ok(aad)
+}
+
 /// A new quick-unlock copy: the `secret` the app stores behind the biometric
 /// check and the `wrap` it stores beside its other key wraps.
 #[frb(non_opaque)]
@@ -72,14 +91,20 @@ pub fn open_store_with_quick_unlock(
 
 impl VaultKey {
     /// Makes a quick-unlock copy of this unlocked vault key under a new
-    /// random secret (one Argon2id run). A closed handle is `StoreLocked`.
-    pub fn create_quick_unlock(&self) -> Result<QuickUnlock, CoreError> {
+    /// random secret (one Argon2id run), bound to `wrapped`: the vault key's
+    /// wrapping as the vault metadata stores it now. The copy opens only
+    /// while the vault still stores that wrapping (see
+    /// [`vault_unlock_with_quick_unlock`]). A closed handle is
+    /// `StoreLocked`; a `wrapped` that is no vault key wrapping is
+    /// `UnsupportedFormat` or `Corrupt`.
+    pub fn create_quick_unlock(&self, wrapped: Vec<u8>) -> Result<QuickUnlock, CoreError> {
         let key = self.unlocked()?;
+        let aad = vault_quick_aad(&wrapped)?;
         let secret = RecoveryKey::generate()?;
         let wrap = store::wrap_key_with(
             key,
             secret.as_password(),
-            VAULT_KEY_QUICK_AAD,
+            &aad,
             store::random_array()?,
             store::random_array()?,
         )?;
@@ -90,14 +115,22 @@ impl VaultKey {
     }
 }
 
-/// Unlocks a vault from its quick-unlock copy (one Argon2id run); failures
-/// as [`open_store_with_quick_unlock`].
+/// Unlocks a vault from its quick-unlock copy (one Argon2id run). `wrapped`
+/// is the vault key's wrapping read from the vault metadata **now**: the
+/// copy opens only if it was made for exactly that wrapping, so a copy of a
+/// key the vault no longer uses — left behind by an interrupted or failed
+/// switch to the vault's own password, say — is `WrongPassword` like any
+/// other copy that no longer opens, and the app drops it; the vault stays
+/// locked and nothing is ever sealed under a dead key. Other failures as
+/// [`open_store_with_quick_unlock`].
 pub fn vault_unlock_with_quick_unlock(
     wrap: Vec<u8>,
     secret: String,
+    wrapped: Vec<u8>,
 ) -> Result<VaultKey, CoreError> {
     let secret = zeroize::Zeroizing::new(secret);
-    let key = unwrap(&wrap, &secret, VAULT_KEY_QUICK_AAD)?;
+    let aad = vault_quick_aad(&wrapped).map_err(|_| CoreError::WrongPassword)?;
+    let key = unwrap(&wrap, &secret, &aad)?;
     Ok(VaultKey::holding(key))
 }
 
@@ -107,7 +140,9 @@ mod tests {
 
     use super::*;
     use crate::api::core::{create_master_key, open_store};
-    use crate::api::vault::{vault_init_with_master, vault_open, vault_seal};
+    use crate::api::vault::{
+        vault_init_with_master, vault_open, vault_seal, vault_unlock, vault_use_own_password,
+    };
     use crate::store::test_support::{err_of, temp_dir};
 
     const PASSWORD: &str = "correct horse battery staple";
@@ -216,15 +251,22 @@ mod tests {
         let mut vault =
             vault_init_with_master(setup.password_wrap.clone(), PASSWORD.into()).unwrap();
         let sealed = vault_seal(&vault.key, "item-1".into(), 1, b"note".to_vec()).unwrap();
-        let copy = vault.key.create_quick_unlock().unwrap();
+        let copy = vault
+            .key
+            .create_quick_unlock(vault.wrapped.clone())
+            .unwrap();
         vault.key.close();
         assert_eq!(
-            vault.key.create_quick_unlock().err(),
+            vault.key.create_quick_unlock(vault.wrapped.clone()).err(),
             Some(CoreError::StoreLocked)
         );
 
-        let unlocked =
-            vault_unlock_with_quick_unlock(copy.wrap.clone(), copy.secret.clone()).unwrap();
+        let unlocked = vault_unlock_with_quick_unlock(
+            copy.wrap.clone(),
+            copy.secret.clone(),
+            vault.wrapped.clone(),
+        )
+        .unwrap();
         assert_eq!(
             vault_open(&unlocked, "item-1".into(), 1, sealed).unwrap(),
             b"note"
@@ -243,12 +285,85 @@ mod tests {
         assert_eq!(
             err_of(vault_unlock_with_quick_unlock(
                 store_copy.wrap,
-                store_copy.secret
+                store_copy.secret,
+                vault.wrapped.clone()
             )),
             CoreError::WrongPassword
         );
         assert_eq!(
-            err_of(vault_unlock_with_quick_unlock(copy.wrap, "AAAA".into())),
+            err_of(vault_unlock_with_quick_unlock(
+                copy.wrap,
+                "AAAA".into(),
+                vault.wrapped
+            )),
+            CoreError::WrongPassword
+        );
+        setup.core.close();
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// Security analysis round 2: a copy left behind by a switch to the
+    /// vault's own password (a kill or a storage error between the committed
+    /// switch and the clean-up) held the old key, opened the vault with it
+    /// and had new items sealed under a key nothing else opens.
+    #[test]
+    fn a_copy_of_a_key_the_vault_no_longer_uses_does_not_open_it() {
+        const OWN: &str = "the vault's own password";
+        let dir = temp_dir();
+        let mut setup =
+            create_master_key(dir.to_string_lossy().into_owned(), PASSWORD.into()).unwrap();
+        let vault = vault_init_with_master(setup.password_wrap.clone(), PASSWORD.into()).unwrap();
+        let copy = vault
+            .key
+            .create_quick_unlock(vault.wrapped.clone())
+            .unwrap();
+
+        // The switch: a new key, a new wrapping in the vault metadata. The
+        // copy is still in the app's storage.
+        let switched = vault_use_own_password(
+            &setup.core,
+            setup.password_wrap.clone(),
+            PASSWORD.into(),
+            vault.wrapped.clone(),
+            OWN.into(),
+        )
+        .unwrap();
+        assert_eq!(
+            err_of(vault_unlock_with_quick_unlock(
+                copy.wrap.clone(),
+                copy.secret.clone(),
+                switched.wrapped.clone()
+            )),
+            CoreError::WrongPassword,
+            "the stale copy is refused: the app drops it and stays locked"
+        );
+        // It was made for the old wrapping only, which the vault no longer
+        // stores; a copy made after the switch opens the new key.
+        let fresh = switched
+            .key
+            .create_quick_unlock(switched.wrapped.clone())
+            .unwrap();
+        let sealed = vault_seal(&switched.key, "item-1".into(), 1, b"note".to_vec()).unwrap();
+        let unlocked =
+            vault_unlock_with_quick_unlock(fresh.wrap, fresh.secret, switched.wrapped.clone())
+                .unwrap();
+        assert_eq!(
+            vault_open(&unlocked, "item-1".into(), 1, sealed.clone()).unwrap(),
+            b"note"
+        );
+        let by_password = vault_unlock(OWN.into(), switched.wrapped.clone()).unwrap();
+        assert_eq!(
+            vault_open(&by_password, "item-1".into(), 1, sealed).unwrap(),
+            b"note"
+        );
+        // Anything that is not a vault key wrapping binds nothing.
+        assert!(switched.key.create_quick_unlock(Vec::new()).is_err());
+        assert_eq!(
+            err_of(vault_unlock_with_quick_unlock(
+                copy.wrap,
+                copy.secret,
+                Vec::new()
+            )),
             CoreError::WrongPassword
         );
         setup.core.close();

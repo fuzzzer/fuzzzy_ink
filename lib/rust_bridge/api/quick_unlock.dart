@@ -9,7 +9,7 @@ import 'core.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'vault.dart';
 
-// These functions are ignored because they are not marked as `pub`: `unwrap`
+// These functions are ignored because they are not marked as `pub`: `unwrap`, `vault_quick_aad`
 
 /// Opens the store from a quick-unlock copy (one Argon2id run). A secret
 /// that is not this wrap's, a malformed secret, a tampered wrap or a wrap of
@@ -22,13 +22,21 @@ Future<CryptoCore> openStoreWithQuickUnlock(
     FuzzyCryptoCoreLib.instance.api.crateApiQuickUnlockOpenStoreWithQuickUnlock(
         storeDir: storeDir, wrap: wrap, secret: secret);
 
-/// Unlocks a vault from its quick-unlock copy (one Argon2id run); failures
-/// as [`open_store_with_quick_unlock`].
+/// Unlocks a vault from its quick-unlock copy (one Argon2id run). `wrapped`
+/// is the vault key's wrapping read from the vault metadata **now**: the
+/// copy opens only if it was made for exactly that wrapping, so a copy of a
+/// key the vault no longer uses — left behind by an interrupted or failed
+/// switch to the vault's own password, say — is `WrongPassword` like any
+/// other copy that no longer opens, and the app drops it; the vault stays
+/// locked and nothing is ever sealed under a dead key. Other failures as
+/// [`open_store_with_quick_unlock`].
 Future<VaultKey> vaultUnlockWithQuickUnlock(
-        {required List<int> wrap, required String secret}) =>
+        {required List<int> wrap,
+        required String secret,
+        required List<int> wrapped}) =>
     FuzzyCryptoCoreLib.instance.api
         .crateApiQuickUnlockVaultUnlockWithQuickUnlock(
-            wrap: wrap, secret: secret);
+            wrap: wrap, secret: secret, wrapped: wrapped);
 
 /// A new quick-unlock copy: the `secret` the app stores behind the biometric
 /// check and the `wrap` it stores beside its other key wraps.

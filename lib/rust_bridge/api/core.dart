@@ -109,7 +109,15 @@ abstract class CryptoCore implements RustOpaqueInterface {
   /// The app has saved the result of `receipt`: it is dropped from the
   /// chat's state (atomic write). A receipt the chat does not hold (already
   /// acknowledged) and a chat the store no longer has are success, so the
-  /// app may acknowledge any number of times.
+  /// app may acknowledge any number of times. The app acknowledges only
+  /// after its own write is durable (PROTOCOL.md §10.3a): this write is
+  /// synced to disk, so a kept result must never be dropped ahead of the
+  /// record that replaces it.
+  ///
+  /// One exception to "dropped": a received file whose run in this process
+  /// proved its container damaged keeps its file key in the chat's state
+  /// (bounded, see [`crate::state::DamagedFile`]), so an intact copy of
+  /// the same container still opens although its key message is spent.
   Future<void> acknowledge({required String chatId, required String receipt});
 
   /// `Connected` once this side holds a session, `Invited` before.
@@ -178,7 +186,9 @@ abstract class CryptoCore implements RustOpaqueInterface {
   /// `00` ‖ the blob's text without `Fuzz/`, formed here) and kept until
   /// [`CryptoCore::acknowledge`]. Every failure of `decrypt_text` is the
   /// same here and spends nothing; a chat with too many unsaved results is
-  /// `Io`, also before anything is spent.
+  /// `Io`, also before anything is spent. A blob longer than any message
+  /// this build makes ([`messages::MAX_MESSAGE_BLOB_LEN`]) is
+  /// `UnsupportedFormat` before any key is touched.
   Future<OpenedText> decryptTextKept(
       {required String chatId, required String blob});
 
@@ -197,7 +207,8 @@ abstract class CryptoCore implements RustOpaqueInterface {
   /// sealed under the chat's history key for the sent row (direction `01`
   /// ‖ the blob text without `Fuzz/`) and kept, with the blob, until
   /// [`CryptoCore::acknowledge`]. A chat with too many unsaved results is
-  /// `Io`, before the counter or a key is spent.
+  /// `Io`, and a text over [`messages::MAX_TEXT_LEN`] UTF-8 bytes is
+  /// `UnsupportedFormat`, before the counter or a key is spent.
   Future<SentText> encryptTextKept(
       {required String chatId, required String text});
 
@@ -294,6 +305,15 @@ abstract class CryptoCore implements RustOpaqueInterface {
   /// seal ([`FileTicket::kept_key`]) and the receipt the app acknowledges
   /// once its history row is written. A chat with too many unsaved results
   /// is `Io`, before anything is spent.
+  ///
+  /// A container cut off or changed inside a chunk passes the structural
+  /// check and is only found out by the run, after its key message is
+  /// spent. When such a run ends `corrupt` and the app acknowledges the
+  /// receipt, the file key is set aside in the chat's state (at most 4 per
+  /// chat, each for at most 64 further kept results). A later call on an
+  /// intact copy of the same container — the same header, byte for byte —
+  /// then answers a ticket from that key instead of `Replay`, as a new
+  /// kept result.
   Future<FileTicket> prepareFileReceiveKept(
       {required String chatId, required String input, required String tag});
 
