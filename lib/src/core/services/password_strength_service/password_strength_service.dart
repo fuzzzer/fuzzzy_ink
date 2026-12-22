@@ -1,6 +1,8 @@
 import '../../../fuzzy_vault/data/models/password_strength.dart';
 import 'password_guess_estimate.dart';
 
+export 'password_guess_estimate.dart';
+
 class PasswordStrengthService {
   static const kMinLength = 'Length >= 8';
   static const kHasUppercase = 'Has uppercase';
