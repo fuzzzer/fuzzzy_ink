@@ -606,6 +606,15 @@ an answer's ciphertext attached). Both are `UnsupportedFormat`, before any key i
 1.1.7 app has no limit: a text of more than 1 MiB pasted there is not opened here, and the message after it
 opens as after any lost message. Longer content goes as a file (§9). The reason is §10.3a.
 
+Every text within the limit can travel every way the app offers (security analysis round 3): pasted, or as a
+text file made by "Send as a file". The text file read by the peek (§8.1) is at most
+`MAX_MESSAGE_BLOB_LEN · 4 / 3 + 65 536` = 1 485 482 bytes, made from the message limit
+([`api/formats.rs` `MAX_TEXT_FILE_LEN`](../../rust/fuzzy_crypto_core/src/api/formats.rs)): the largest blob as
+base64url text (1 398 481 characters for a text of 1 048 576 bytes) with room for the prefix and for line
+breaks a messenger added. The app's limit for a paste is the same figure. Before, the file limit was a
+separate 1 MiB, and a text between about 786 kB and 1 MiB locked and pasted but read as "not Fuzzzy Ink" when
+shared as a file.
+
 ### 6.6 File container `0x04`
 
 See §9 for the chunks; this is the header. Two key modes. `header_len` is not stored: the decoder recomputes
@@ -892,7 +901,7 @@ not already on disk, no output file.
 | invitation (`0x01` or `0x06`) / acceptance | `Invitation` / `Acceptance` + the clear chat id, only if it has the chat-id shape (§2) — a **hint**, exactly as `peek_chat_id`; nothing is verified until `accept_invitation` / `complete_handshake` |
 | password-sealed blob / password-mode container | `PasswordText` / `PasswordFile` |
 | message / chat-mode container | `Message` / `ChatFile` + the chat whose session sent it, or none |
-| a file ≤ 1 MiB that is UTF-8 text | peeked as that text, `is_text_file` set (a `.fuzz` file holding a `Fuzz/` blob, made by "Send as a file") |
+| a file ≤ 1 485 482 bytes (§6.5) that is UTF-8 text | peeked as that text, `is_text_file` set (a `.fuzz` file holding a `Fuzz/` blob, made by "Send as a file") |
 
 **Finding the chat of a message without a chat id (§6.5).** The app passes the chat ids of its connected people;
 for each, `messages::is_for_chat` runs the Olm step on a **copy** of the session and drops it. A match is either a
@@ -963,6 +972,10 @@ more than 63 behind after a run of newer messages was read. The layer can theref
 accept, never the reverse — strictly safer, but a product limit users must be told: *a blob more than 63
 messages behind the newest one you already read (per direction) can no longer be unfuzzed*, on top of Olm's
 40-per-chain rule.
+
+**A forward jump is not limited.** One accepted message with a counter far ahead moves the window there, and
+everything the partner then sends with its real counters is `TooOld`. Only a holder of the partner's keys
+can make such a message; what that means and why no limit was added is `THREAT_MODEL.md` R46.
 
 ### 8.2a The outer index window (post-quantum, `PQ§10`)
 
@@ -1420,8 +1433,18 @@ random, unique within the chat). The rules:
   power loss while the core has already dropped its copy (security analysis round 2). The app's database
   must therefore be opened with full durability (Isar: `relaxedDurability: false`; the package default is the
   relaxed mode). This is the app's side of the rule and cannot be enforced by the core.
+- **A received file's container is durable too** (security analysis round 3). The spent key opens only the
+  kept container, so the container must be on disk before the key message is spent and its final name before
+  the acknowledgement. `prepare_file_receive_kept` syncs the container at the path it is given and that
+  folder's entry for it before the state write that spends the key (`Io` with nothing spent if that fails;
+  the app copied the container there a moment before, unsynced). After the app renamed or moved the kept
+  container it calls `sync_kept_file(path)` (the file and its folder's entry, synced) and acknowledges only
+  when that returned; this second half is the app's side. Without it a power loss within seconds of a
+  receive could leave the row and the acknowledgement on disk and a short or missing container, with the
+  intact copy a `Replay`.
 - **Replay.** `stored_chats()` lists every state file that opens, with its handshake status and its number of
-  items (a state that does not open is left out); `pending_items(chat)` lists a chat's items, oldest first,
+  items (a state that does not open is left out), and drops, with one write per chat that has one, every
+  damaged file's key whose time is up (below); `pending_items(chat)` lists a chat's items, oldest first,
   read-only. Right after every unlock, and after a save that failed, the app writes the record of every item it
   finds, unless the record already exists (same chat, direction and blob text; for a file the same kept key; for
   a pairing the chat already connected), then acknowledges (`APP_LOGIC.md` §8.5). Replaying any number of times
@@ -1462,11 +1485,26 @@ random, unique within the chat). The rules:
   the run proceeds as for a first receive (damaged again: back to the list; opened in full: gone with the
   acknowledgement). Only the same header, byte for byte, matches, and the key opens only the container it was
   made for (§9.4), so nothing else can be opened with it. Bounds, which are the forward-secrecy cost: at most
-  4 such keys per chat (the oldest goes first), each dropped after 64 further kept results in the chat, and
-  all with the chat. The key is in the sealed state for that time instead of being gone at the
-  acknowledgement — the protection a kept file's key has in its history row anyway (§9.6). The run leaves
-  word of a damaged container in the process's memory, since a run never touches the core: after a kill
-  between the failed run and the acknowledgement the key is dropped as before and the sender sends again.
+  4 such keys per chat (the oldest goes first), all dropped with the chat, and each dropped at the first of
+  two ends, both counted **from the first proof of damage** and never started over (security analysis round
+  3): after 64 further kept results in the chat, and seven days (604 800 seconds of the device's clock)
+  after that first proof. The entry carries both (`wait: { age, until }`); a key taken out for another try
+  carries them on its kept item (`waited`, the retry counted as one result, results kept meanwhile counted
+  too) and goes back with them, or not at all once either end is reached. Before, a retry went back with a
+  count of zero, so showing the damaged copy again kept the key without end, and a chat in which nothing
+  else was kept held it for good. The time is enforced wherever a state is written (every state change
+  drops what is over before anything else) and by `stored_chats()`, which the app calls after every unlock,
+  so a chat in which nothing happens loses the key at the first unlock after the seven days; while the app
+  is never unlocked the key stays in the sealed file, which nothing can open then either. A clock set back
+  never lengthens the wait: an end further away than seven days counts as reached. A clock set forward ends
+  it early, and the sender sends again. The key is in the sealed state for that time instead of being gone
+  at the acknowledgement — the protection a kept file's key has in its history row anyway (§9.6). The run
+  leaves word of a damaged container in the process's memory, since a run never touches the core: after a
+  kill between the failed run and the acknowledgement the key is dropped as before and the sender sends
+  again. The acknowledgement only reads that word and forgets it once its state write is on disk, so an
+  acknowledgement that failed (`Io`: a full disk) changed nothing and the app's next one sets the key aside
+  as the first would have (round 3; before, the failed one consumed the word and the retry dropped the
+  key).
 - **Not covered:** a failed file *send* still spends its message (the sender sends again; nothing is lost on
   the receiving side). The accepter's side of a pairing needs no item: an accept whose chat row was never
   written is undone by accepting the same invitation again (§4.5).
@@ -1721,6 +1759,11 @@ function; the KEK is a wiped 32-byte buffer; the AEAD object wipes its key on dr
   (§10.2a): a copy made by an earlier build of this branch no longer opens and is dropped — quick unlock
   never left the branch, so no published app holds one. What earlier builds of this unpublished branch saved
   is otherwise not kept compatible on purpose (`PQ_LAYER.md` §19 limit 17).
+- **The round-three fixes (2026-12-22) are not a bump either.** An entry of the `damaged` list carries
+  `wait: { age, until }` in place of `age`, and a kept item may carry `waited` (§10.3a). Published 1.1.7
+  never wrote either. A state of an earlier build of this branch that held a damaged file's key does not
+  load (`PQ_LAYER.md` §19 limit 17: the release condition there covers it). The text-file limit of the peek
+  (§6.5), the offer rule of `PQ_LAYER.md` §8.2 and the new `sync_kept_file` call change no format.
 - **Argon2 parameters are data, not format** (§11): changing the values a build *writes* is not a bump.
 - **Text encoding.** Version 1 has exactly one text encoding, base64url without padding, and no encoding byte
   after `Fuzz/`. The design note that a base91 encoding could later be added as "encoding `0x02`" of the
@@ -2135,7 +2178,7 @@ a file job's terminal event carries.
 | state file extensions | `.state`, `.state.tmp` | [`store.rs#L51`](../../rust/fuzzy_crypto_core/src/store.rs#L51) |
 | kept results per chat | 32 items, 8 388 608 bytes of `row` + `seal` + `name`, 3 145 728 bytes in one item; receipt 8 random bytes as 16 hex characters | [`state.rs` `MAX_PENDING_ITEMS`](../../rust/fuzzy_crypto_core/src/state.rs) |
 | message text / message blob, largest | 1 048 576 UTF-8 bytes / 1 064 960 bytes decoded | [`messages.rs` `MAX_TEXT_LEN`](../../rust/fuzzy_crypto_core/src/messages.rs) |
-| damaged-file keys per chat | 4, each for 64 further kept results; header fingerprint domain `FUZZZYINK_FILE_HEADER_V1` | [`state.rs` `MAX_DAMAGED_FILES`](../../rust/fuzzy_crypto_core/src/state.rs), [`files.rs` `header_fingerprint`](../../rust/fuzzy_crypto_core/src/files.rs) |
+| damaged-file keys per chat | 4, each for 64 further kept results and 604 800 s from the first proof of damage; header fingerprint domain `FUZZZYINK_FILE_HEADER_V1` | [`state.rs` `MAX_DAMAGED_FILES`](../../rust/fuzzy_crypto_core/src/state.rs), [`files.rs` `header_fingerprint`](../../rust/fuzzy_crypto_core/src/files.rs) |
 | AAD `store-key-quick-unlock` / `vault-key-quick-unlock` ‖ `0x00` ‖ SHA-256(vault key wrapping) (0x10) | | [`api/quick_unlock.rs`](../../rust/fuzzy_crypto_core/src/api/quick_unlock.rs) |
 | state body version | 2 (1 read and migrated) | [`state.rs#L20`](../../rust/fuzzy_crypto_core/src/state.rs#L20) |
 | counter window | 64 | [`counters.rs#L22`](../../rust/fuzzy_crypto_core/src/counters.rs#L22) |
