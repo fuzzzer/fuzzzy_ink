@@ -1119,8 +1119,7 @@ the same password. **No import path exists** and none is planned: it is a human-
 state transfer, and a restored install cannot turn it back into a chat.
 
 What a reader must hold: the archive is **outside forward secrecy by design** — it is plaintext the ratchet
-had already released, protected only by the password (the export dialog shows its strength and suggests a stronger one; since
-2026-12-23 it refuses only an empty one, `THREAT_MODEL.md` R48)
+had already released, protected only by the password (the export dialog refuses weak and fair passwords)
 against offline, Argon2id-bounded guessing (§11). The export is gated on an open store (a locked store
 returns before a byte is written, so a blank-rows archive cannot be produced). During the seal the JSON
 lines exist in the clear as `<application support directory>/chat_archive_<chat_id>.jsonl` (default file
