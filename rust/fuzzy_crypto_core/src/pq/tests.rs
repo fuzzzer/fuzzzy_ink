@@ -504,7 +504,7 @@ mod rekey {
             }
         }
         let (index, since) = offer_at.expect("an offer was made");
-        assert_eq!(index % 2, 0, "the inviter offers first (50 < 60)");
+        assert_eq!(index % 2, 0, "the inviter offers first (10 < 12)");
         assert_eq!(since, crate::pq::PQ_REKEY_AFTER_INVITER);
         assert_eq!((epoch(&a), epoch(&b)), (2, 2));
         assert_eq!(pq(&a).th, pq(&b).th);
@@ -576,6 +576,50 @@ mod rekey {
         exchange(&mut b, &mut a, "answer");
         assert_eq!(epoch(&a), 1);
         assert_eq!(pq(&a).bind, pq(&b).bind);
+    }
+
+    /// The thresholds are two apart (10 and 12), so the two offers cross
+    /// whenever the accepter writes past its own threshold before the
+    /// inviter's offer reaches it. Here both sides write `each` messages
+    /// before either reads, round after round, at the real thresholds: every
+    /// message opens, the epochs move on and the two never drift apart.
+    #[test]
+    fn crossing_messages_at_the_real_thresholds_converge() {
+        for each in [1usize, 2, 3, 5] {
+            let (mut a, mut b) = born_pair(CHAT_X);
+            exchange(&mut b, &mut a, "first");
+            let mut both_offered = 0;
+            for round in 0..60 {
+                let from_a: Vec<_> = (0..each).map(|_| send(&mut a, "from a")).collect();
+                let from_b: Vec<_> = (0..each).map(|_| send(&mut b, "from b")).collect();
+                if pq(&a).offer.is_some() && pq(&b).offer.is_some() {
+                    both_offered += 1;
+                }
+                for blob in &from_a {
+                    assert_eq!(recv(&mut b, blob).as_deref(), Ok("from a"), "round {round}");
+                }
+                for blob in &from_b {
+                    assert_eq!(recv(&mut a, blob).as_deref(), Ok("from b"), "round {round}");
+                }
+                assert!(epoch(&a).abs_diff(epoch(&b)) <= 1, "round {round}");
+            }
+            // Taking turns, the two are on one epoch again within a message
+            // each way (a new re-key may be the reason they were apart).
+            for _ in 0..2 {
+                if epoch(&a) == epoch(&b) {
+                    break;
+                }
+                exchange(&mut a, &mut b, "settle");
+                exchange(&mut b, &mut a, "settle");
+            }
+            assert_eq!(epoch(&a), epoch(&b));
+            assert_eq!(pq(&a).th, pq(&b).th);
+            assert!(epoch(&a) >= 4, "{each} each: epoch {}", epoch(&a));
+            println!(
+                "crossing, {each} each for 60 rounds: epoch {}, both had an offer out in {both_offered} rounds",
+                epoch(&a)
+            );
+        }
     }
 
     #[test]
@@ -661,7 +705,8 @@ mod rekey {
                 break;
             }
         }
-        assert!(read_epoch_1 > 20);
+        // Four or five of A's messages before the re-key at 10 / 12.
+        assert!(read_epoch_1 >= 3, "{read_epoch_1}");
         assert_eq!(epoch_2_seen, 5);
         assert_eq!(read_epoch_2, 0, "healed at the first re-key after the copy");
     }
@@ -1446,6 +1491,50 @@ mod overlap {
         }
         assert_eq!(a.state(CHAT_X).pq().unwrap().recv.len(), PQ_MAX_RECV_EPOCHS);
     }
+
+    /// With a re-key every 10 to 12 messages five epochs can pass inside the
+    /// 64-counter window, so the five-epoch rule (§8.5 rule 2) could in
+    /// principle refuse a late message the window would still take. It never
+    /// is the first limit: every epoch change needs a message each way, each
+    /// of which moves Olm to a new chain, and Olm keeps five. A message held
+    /// back while the two talk (1, 2, 3 or 6 in a row each, at the real
+    /// thresholds) opens until Olm itself has dropped its chain, and at that
+    /// moment the layer still holds the epoch.
+    #[test]
+    fn a_late_message_is_lost_to_olms_five_chains_before_the_five_epoch_rule() {
+        for burst in [1usize, 2, 3, 6] {
+            let mut lost_at = None;
+            for later in 1..=140usize {
+                let (mut a, mut b) = born_pair(CHAT_X);
+                for _ in 0..7 {
+                    exchange(&mut b, &mut a, "before");
+                    exchange(&mut a, &mut b, "before");
+                }
+                let held_epoch = epoch(&a);
+                let held = send(&mut a, "held");
+                for i in 0..later {
+                    let (from, to) = if (i / burst).is_multiple_of(2) {
+                        (&mut b, &mut a)
+                    } else {
+                        (&mut a, &mut b)
+                    };
+                    exchange(from, to, "later");
+                }
+                let epoch_kept = pq(&b).recv.iter().any(|c| c.epoch == held_epoch);
+                if recv(&mut b, &held).is_err() {
+                    assert!(
+                        epoch_kept,
+                        "{burst} in a row, {later} later: the layer dropped the epoch first"
+                    );
+                    lost_at = Some((later, epoch(&b) - held_epoch));
+                    break;
+                }
+            }
+            let (later, epochs) = lost_at.expect("Olm drops the chain within 140 messages");
+            assert!(epochs < PQ_MAX_RECV_EPOCHS as u32, "{burst} in a row");
+            println!("late message, {burst} in a row each: lost after {later} later messages, {epochs} re-keys on");
+        }
+    }
 }
 
 mod restore {
@@ -1724,6 +1813,65 @@ mod measure {
         let state_len = body(&a).len();
         println!("state body, A after one re-key: {state_len} bytes");
     }
+
+    /// Bytes and `Fuzz/` characters of `total` 5-byte messages, each side
+    /// writing `burst` in a row; `rekey = false` holds both counters at zero
+    /// so no re-key ever runs. Returns `(bytes, characters, epochs, messages
+    /// carrying an offer, messages carrying an answer's ciphertext)`.
+    fn conversation(total: usize, burst: usize, rekey: bool) -> (usize, usize, u32, usize, usize) {
+        let (mut a, mut b) = born_pair(CHAT_X);
+        // Past the pre-key and reveal messages, which are longer by themselves.
+        exchange(&mut b, &mut a, "hello");
+        exchange(&mut a, &mut b, "hello");
+        exchange(&mut b, &mut a, "hello");
+        a.pq_mut().unwrap().since_epoch = 0;
+        b.pq_mut().unwrap().since_epoch = 0;
+        let first_epoch = epoch(&a);
+        let (mut bytes, mut characters, mut offers, mut answers) = (0, 0, 0, 0);
+        for i in 0..total {
+            let (from, to) = if (i / burst).is_multiple_of(2) {
+                (&mut a, &mut b)
+            } else {
+                (&mut b, &mut a)
+            };
+            if !rekey {
+                from.pq_mut().unwrap().since_epoch = 0;
+            }
+            let blob = exchange(from, to, "hello");
+            bytes += blob.len();
+            characters += encode_text(&blob).len();
+            offers += usize::from(carries_offer(&blob));
+            answers += usize::from(has_kem_ct(&blob));
+        }
+        (bytes, characters, epoch(&a) - first_epoch, offers, answers)
+    }
+
+    /// The price of the re-key thresholds (§8.1), per 100 messages, for
+    /// three ways of talking. Sizes are exact: nothing here is random in
+    /// length.
+    #[test]
+    fn rekey_cost_per_100_messages() {
+        for burst in [1usize, 3, 8] {
+            let (plain_bytes, plain_characters, none, _, _) = conversation(100, burst, false);
+            assert_eq!(none, 0);
+            let (bytes, characters, epochs, offers, answers) = conversation(100, burst, true);
+            println!(
+                "re-key cost, {burst} in a row each: {epochs} re-keys in 100 messages, \
+                 {offers} carry an offer, {answers} an answer; {} bytes more ({} per \
+                 message on average), {} characters more as Fuzz/ text; without re-keys \
+                 {plain_bytes} bytes, {plain_characters} characters",
+                bytes - plain_bytes,
+                (bytes - plain_bytes) / 100,
+                characters - plain_characters,
+            );
+            // Every re-key costs one key (1184 bytes) and at least one
+            // ciphertext (1088 bytes), and no more than the resend rules allow.
+            assert!(epochs >= 1);
+            let extra = bytes - plain_bytes;
+            assert!(extra >= epochs as usize * (1184 + 1088));
+            assert!(extra <= (offers * 1184 + answers * 1088) + 100 * 64);
+        }
+    }
 }
 
 /// Security analysis round 1: keys left in freed heap memory. Every block
@@ -1888,7 +2036,9 @@ mod rollback {
         let mut a = snapshot;
         let (_, to_a) = talk(&mut a, &mut b, 20);
         assert!(to_a >= 15, "B to A recovers: {to_a} of 20");
-        assert_eq!((epoch(&a), epoch(&b)), (1, 1));
+        // Twenty rounds run past the re-key thresholds; the number both
+        // show stays the one of epoch 1.
+        assert!(epoch(&a) >= 1 && epoch(&a) == epoch(&b));
         assert_eq!(pq(&a).bind, pq(&b).bind, "both show the same number");
         assert_ne!(pq(&b).bind, first_bind);
         assert!(

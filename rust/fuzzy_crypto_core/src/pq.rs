@@ -37,9 +37,9 @@ pub const PQ_MAX_SUBCHAIN_JUMP: u32 = 1024;
 /// Receiving epochs kept per chat (= Olm's `MAX_RECEIVING_CHAINS`).
 pub const PQ_MAX_RECV_EPOCHS: usize = 5;
 /// Messages in an epoch before the inviter offers a re-key (§8.1).
-pub const PQ_REKEY_AFTER_INVITER: u32 = 50;
+pub const PQ_REKEY_AFTER_INVITER: u32 = 10;
 /// Messages in an epoch before the accepter offers a re-key (§8.1).
-pub const PQ_REKEY_AFTER_ACCEPTER: u32 = 60;
+pub const PQ_REKEY_AFTER_ACCEPTER: u32 = 12;
 /// A re-key offer rides on every 4th message until answered (§8.2).
 pub const PQ_OFFER_RESEND: u8 = 4;
 /// Keys of one epoch an answerer holds a derivation for at once (§8.2): the

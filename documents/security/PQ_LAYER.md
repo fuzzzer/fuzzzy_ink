@@ -35,7 +35,7 @@ protected message  =  AEAD( outer key from the ML-KEM chain ,  the unchanged Olm
   next message, and the partner's next message is already protected (§7.2).
 - **After the upgrade** a device sends only protected messages and refuses classical ones from the partner's
   switch point on, with a new error `Unprotected` (§7.4).
-- **Re-key:** about every 50 messages a fresh ML-KEM exchange replaces the outer keys (§8). Between re-keys a
+- **Re-key:** about every 10 messages a fresh ML-KEM exchange replaces the outer keys (§8). Between re-keys a
   hash chain gives one key per message, deleted after use (§4.5); each message also carries a fresh random
   nonce, so a restored older state cannot repeat a key and nonce pair (§4.6).
 - **Safety check:** new safety versions 3 (number) and 4 (pictures) also commit to the ML-KEM material, so a
@@ -144,7 +144,7 @@ Dart.
 | `PQ_SUBCHAIN_LEN` | 1024 | outer indexes per sub-chain (§4.5) |
 | `PQ_MAX_SUBCHAIN_JUMP` | 1024 | whole sub-chains one received message may jump (§10): about a million indexes |
 | `PQ_MAX_RECV_EPOCHS` | 5 | receiving epochs kept per chat, equal to Olm's `MAX_RECEIVING_CHAINS` |
-| `PQ_REKEY_AFTER_INVITER` / `PQ_REKEY_AFTER_ACCEPTER` | 50 / 60 | messages in an epoch before this device offers a re-key (§8.1; coordinator default, owner may change) |
+| `PQ_REKEY_AFTER_INVITER` / `PQ_REKEY_AFTER_ACCEPTER` | 10 / 12 | messages in an epoch before this device offers a re-key (§8.1; owner decision of 2026-12-23, 50 / 60 before) |
 | `PQ_NONCE_LEN` | 24 | the random outer nonce carried in every slot header (§4.6) |
 | `PQ_OFFER_RESEND` | 4 | a re-key offer rides on every 4th message until answered (§8.2) |
 | `PQ_MAX_ANSWERED_KEYS` | 4 | keys of one epoch an answerer holds a derivation for, counting only answers it sent, until the offerer is heard on that epoch (§4.6) |
@@ -741,21 +741,53 @@ caused the install (the one carrying the answer, or the one carrying the offer) 
 epoch. The count saturates at `u32::MAX`. When the device sends a message and all of these hold, it creates
 an offer for `epoch + 1`:
 
-- `since_epoch ≥ PQ_REKEY_AFTER_INVITER` (50) for the inviter, `≥ PQ_REKEY_AFTER_ACCEPTER` (60) for the
+- `since_epoch ≥ PQ_REKEY_AFTER_INVITER` (10) for the inviter, `≥ PQ_REKEY_AFTER_ACCEPTER` (12) for the
   accepter (the two counts move together, so equal thresholds would make both sides offer at once every
-  time);
+  time; two apart, they cross only when the accepter writes past 12 before the inviter's offer reaches it,
+  which §8.3 settles);
 - it has no offer outstanding and no answer pending;
 - `epoch < u32::MAX`.
 
 There is no clock in the rule: the core has none, and a device clock is not an input an attacker should be
 able to steer.
 
-**The thresholds are a coordinator default; the owner may change them.** The trade-off, written out: against
-an attacker with a quantum computer Olm's own healing counts for nothing, so this re-key is the only
-healing, and a chat with a few messages a week changes keys every few months at 50/60. Each re-key costs
-about 2.3 kB once (one message about 1.6 thousand characters longer in each direction). At 20/25 the same
-cost falls on every 20 messages. The blobs that carry key material are visibly larger, so someone watching
-the channel sees when a re-key runs at any threshold (§19.3).
+**The thresholds are the owner's decision of 2026-12-23** ("50 encrypted messages are too much"); they were
+50 / 60 before. The trade-off, written out: against an attacker with a quantum computer Olm's own healing
+counts for nothing, so this re-key is the only healing, and a copied state now reads at most about a dozen
+further messages instead of fifty to sixty. The price is size. A message that carries an offer or an answer
+is about 1.4 kB instead of about 0.26 kB (§15), an offer rides on one message (and every 4th until
+answered), and the answerer repeats its 1088-byte ciphertext on every message until the offerer writes back
+(§8.2), so the cost depends on how the two take turns. Measured on 100 messages of the text `hello`
+(`pq::tests::measure::rekey_cost_per_100_messages`; without any re-key they are 26.4 kB together):
+
+| How the two write | Re-keys in 100 messages | Messages carrying key material | Extra, 10 / 12 | Extra, 50 / 60 |
+|---|---|---|---|---|
+| strictly taking turns | 8 | 16 | 18.4 kB (184 bytes a message on average) | 2.3 kB |
+| three in a row each | 8 | 30 | 34.1 kB (341 a message) | 4.5 kB |
+| eight in a row each | 6 | 50 | 56.4 kB (564 a message) | 11.3 kB |
+
+As `Fuzz/` text that is 24.6, 45.5 and 75.2 thousand characters more per 100 messages. A message that
+carries key material is too long for a QR code (§15), so between one message in six and one in two is
+shared as a link, text or file only. The blobs that carry key material are visibly larger, so someone
+watching the channel sees when a re-key runs at any threshold (§19.3).
+
+**Re-checked for 10 / 12** (nothing else in the layer depended on the old numbers):
+
+- *Simultaneous offers* (§8.3) were rare with thresholds ten apart and are ordinary with two: when both
+  write five messages before either reads, both have an offer out in about one round in three. The
+  inviter's offer wins as before, every message opens, and the two are on one epoch again within a message
+  each way (`pq::tests::rekey::crossing_messages_at_the_real_thresholds_converge`).
+- *Overlap* (§8.5): five epochs can now pass inside the 64-counter window, so the five-epoch rule could in
+  principle be the first limit. It is not: Olm drops the message's chain first, with the layer still holding
+  its epoch (`pq::tests::overlap::a_late_message_is_lost_to_olms_five_chains_before_the_five_epoch_rule`).
+- *The four held answers* (§4.6) and the resend of an offer on every 4th message count keys and messages of
+  one epoch, not messages between re-keys; unchanged.
+- *Sub-chains* (§4.5): `n` starts at 0 in every epoch, so a shorter epoch only makes a jump over a
+  sub-chain rarer; unchanged.
+- *Counters* (§8.6): `epoch` is a `u32` and now grows five times faster; at one re-key per ten messages it
+  is still about 43 thousand million messages away, and a device at the top stops offering instead of
+  wrapping. `since_epoch` saturates. The per-direction message counter is not touched by a re-key.
+- *State size* (§12.4): the worst case counts five receiving chains whatever the threshold; unchanged.
 
 ### 8.2 Offer, answer, confirmation
 
@@ -862,11 +894,13 @@ this order:
 Rule 1 loses nothing: the partner numbers its messages with one counter across epochs, so once 64 newer
 messages were accepted, any message of epoch `x` is more than 63 counters behind and P§8.2 would answer
 `TooOld` anyway. Rule 2 loses nothing in practice: each epoch change needs the partner to send after
-receiving, which moves Olm to a new chain, and Olm keeps 5 chains. A message of a dropped epoch is `TooOld`.
+receiving, which moves Olm to a new chain, and Olm keeps 5 chains. With a re-key every 10 to 12 messages
+rule 2 can come before rule 1, but not before Olm's own limit (§8.1, re-check; pinned by a test). A message of a dropped epoch is `TooOld`.
 
 ### 8.6 Limits
 
-`epoch` and `n` are `u32`. With a re-key every 50 to 60 messages neither is reachable; a sender at
+`epoch` and `n` are `u32`. With a re-key every 10 to 12 messages neither is reachable (`epoch` after about
+43 thousand million messages); a sender at
 `n = u32::MAX` answers `Internal` and a device at `epoch = u32::MAX` stops offering.
 
 ---
@@ -1347,7 +1381,8 @@ acceptance for now; a two-part QR code for pairing in person is a later project.
 that: the existing rule already disables the tile above 1200 characters. The fallback is what the share
 sheet already offers for anything long: the link, the text, or a `.fuzz` file (AirDrop, Nearby Share, a
 messenger). Links stay far below the parser's 8192-character limit. Ordinary protected messages keep their
-QR code (a 331-character blob is a 366-character link); the few messages that carry key material do not.
+QR code (a 331-character blob is a 366-character link); the messages that carry key material do not (with a
+re-key every 10 to 12 messages, between one message in six and one in two, §8.1).
 
 ---
 
@@ -1515,7 +1550,7 @@ fn encrypt_payload(state, content_type, body) -> Sealed:
             if o.skip == 0: offer = (o.epoch, ek(o.seed));  o.skip = PQ_OFFER_RESEND − 1
             else: o.skip −= 1
         else if pq.answer is None and pq.epoch < u32::MAX
-                and pq.since_epoch >= (role == Inviter ? 50 : 60):
+                and pq.since_epoch >= (role == Inviter ? 10 : 12):
             pq.offer = { epoch: pq.epoch + 1, seed: random(64), skip: PQ_OFFER_RESEND − 1 }
             offer = (pq.epoch + 1, ek(pq.offer.seed))
         n = pq.send.n  (must be < u32::MAX, else Internal)
@@ -1786,14 +1821,15 @@ may record, change, replay, reorder or drop anything on that channel, now and fo
    safety check was done.
 3. **Metadata.** A protected blob shows a small epoch number, a message index, whether it carries key
    material, and its size. Message counts per epoch, and the moment a re-key runs (those blobs are about
-   1.2 kB larger), are visible to the channel; who talks to whom is
+   1.2 kB larger; with a re-key every 10 to 12 messages that is one blob in six or more), are visible to the
+   channel; who talks to whom is
    whatever the channel shows. Local metadata is unchanged (P§10.5).
 4. **Until the safety check, pairing is unauthenticated,** as today. Versions 3 and 4 make the check hold
    against an attacker who can forge Ed25519; they do not make people do it. The number's bound against a
    quantum collision search is stated in §11.3. A check counts only when both phones show the same version:
    a phone whose chat was created protected next to a partner's phone showing version 1 is a warning sign,
    not a reason to wait (§11.1).
-5. **Healing needs both people to write, and is slow in a quiet chat.** A re-key starts after 50 to 60
+5. **Healing needs both people to write, and is slow in a quiet chat.** A re-key starts after 10 to 12
    messages and completes with one message in each direction. Until then a copied state reads on, at the
    outer layer; a silent partner means no re-key. Healing completes at the first re-key whose offer was
    created after the copy was taken; a copy that contains an outstanding offer (or a pending invitation's
@@ -1810,7 +1846,8 @@ may record, change, replay, reorder or drop anything on that channel, now and fo
    helper crates had aarch64 bugs in 2025 and 2026, all fixed in the pinned versions (§2). The known-answer
    tests of §18.1 on both architectures are a release condition.
 10. **Bigger blobs.** Pairing blobs are about 1.9 and 2.1 thousand characters and lose their QR code (§15);
-    a few messages around each re-key grow by 1.5 to 1.6 thousand characters.
+    the messages around each re-key grow by 1.5 to 1.6 thousand characters and lose their QR code: at least
+    two in every dozen, measured in §8.1.
 11. **Unchanged limits:** local history is outside forward secrecy (P§17.3); no deniability claim; one
     device per person; no groups; a compromised operating system is out of scope.
 12. **No going back to an older app** for a chat this build has written (§12.2): unsupported, and said in
@@ -1928,7 +1965,8 @@ The independent review of 2026-12-21 (`receipts/pq-spec-review.md` in the task f
 (commit 7152aacd). Every finding and its resolution.
 
 **Coordinator decisions on the owner questions** (each marked in place "coordinator default, owner may
-change"): re-key after 50 (inviter) / 60 (accepter) messages (§8.1); the pairing blobs lose the QR option
+change"): re-key after 50 (inviter) / 60 (accepter) messages (§8.1; changed by the owner to 10 / 12 on
+2026-12-23); the pairing blobs lose the QR option
 for now, a two-part QR is a later project (§15); the vault's recovery box stays X25519 for a later project
 and is a recorded limitation (§13, §19.8); upgraded chats offer the new number check once, without nagging
 (§11.5); going back to an older app is unsupported for chats the new app touched (§12.2); RustCrypto
@@ -1950,7 +1988,7 @@ and is a recorded limitation (§13, §19.8); upgraded chats offer the new number
 | **S4** ML-KEM wiping claims partly wrong | Accepted. Caller keeps seeds in `Zeroizing`, wraps the shared secret at once, keeps the `Hkdf` object inside one function | §2, §4.1 |
 | **S5** the old-app "too old" case is recoverable | Accepted. Stated; no app keeps such blobs, so it is recoverable only from the original text or file the person still has; core test added | §7.1, §19 limit 6, §18.2 |
 | **S6** migration: the bitmap is not fully relative to the highest | Accepted. Stated, with the instruction not to "repair" it | §12.3 |
-| **S7** healing latency and visible re-key | Accepted as text; thresholds stay 50/60 by coordinator decision, trade-off written out | §8.1, §19 limit 3 and 5 |
+| **S7** healing latency and visible re-key | Accepted as text; thresholds stayed 50/60 by coordinator decision (10/12 since the owner's decision of 2026-12-23), trade-off written out | §8.1, §19 limit 3 and 5 |
 | **S8** state size underestimated | Accepted and recomputed for 32-byte window entries (the nonce is no longer stored): about 40 kB added, 70 to 80 kB in all, worst case | §12.4 |
 | Note 3: key confirmation in the `0x09` acceptance | **Not taken** (the reviewer marked it optional). The signature already covers the ciphertext, so only a signer can cause the silent failure, and a confirmation value would be one more secret-derived field on a pairing blob for no attacker it stops | §6 |
 | Note 4: forged capability flag | Accepted, one line | §19 limit 13 |

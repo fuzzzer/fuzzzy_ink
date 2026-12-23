@@ -484,6 +484,12 @@ fn a_freshly_accepted_protected_chat_saves_reloads_and_keeps_working() {
         assert_eq!(b.recv(CHAT_X, &from_a).as_deref(), Ok("a"), "round {round}");
         b.reopen();
     }
+    // The last message may have carried an offer B answered at once: one
+    // more from B brings A to the same epoch.
+    let from_b = b.send(CHAT_X, "b");
+    b.reopen();
+    assert_eq!(a.recv(CHAT_X, &from_b).as_deref(), Ok("b"));
+    a.reopen();
     let (on_a, on_b) = (
         a.state(CHAT_X).pq().unwrap().epoch,
         b.state(CHAT_X).pq().unwrap().epoch,
