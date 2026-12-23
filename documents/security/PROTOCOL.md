@@ -1119,7 +1119,8 @@ the same password. **No import path exists** and none is planned: it is a human-
 state transfer, and a restored install cannot turn it back into a chat.
 
 What a reader must hold: the archive is **outside forward secrecy by design** — it is plaintext the ratchet
-had already released, protected only by the password (the export dialog refuses weak and fair passwords)
+had already released, protected only by the password (the export dialog shows its strength and suggests a stronger one; since
+2026-12-23 it refuses only an empty one, `THREAT_MODEL.md` R48)
 against offline, Argon2id-bounded guessing (§11). The export is gated on an open store (a locked store
 returns before a byte is written, so a blank-rows archive cannot be produced). During the seal the JSON
 lines exist in the clear as `<application support directory>/chat_archive_<chat_id>.jsonl` (default file
@@ -1878,7 +1879,7 @@ the state file can read.
    overwritten per message and wiped when the next epoch is installed; a nonce is drawn fresh per message, so
    a restored older state never repeats a key and nonce pair. A copy of the state reads forward at the outer
    layer until the first re-key whose offer was created after the copy (one more epoch if the copy held an
-   outstanding offer or the pairing seed); re-keys run every 50 (inviter) / 60 (accepter) messages and need
+   outstanding offer or the pairing seed); re-keys run every 10 (inviter) / 12 (accepter) messages and need
    one message each way. Against an attacker who can break X25519 this re-key is the only healing.
 
 ---
@@ -2022,7 +2023,7 @@ Stated so a reviewer does not have to discover them.
   build reads inner version 3; the next classical message carries an ML-KEM key (`OFFER`), the answer comes
   back as a protected message carrying the ciphertext; the inviter's offer wins a tie. From the partner's
   switch point on, classical messages are `Unprotected`; earlier ones still open within the windows.
-- **Re-keys** (`PQ§8`): after 50 (inviter) / 60 (accepter) protected messages in an epoch the device offers
+- **Re-keys** (`PQ§8`): after 10 (inviter) / 12 (accepter) protected messages in an epoch the device offers
   the next epoch on every 4th message until answered; the answerer switches at once and repeats the
   ciphertext until the offerer writes back. At most five receiving epochs are kept (§8.2a).
 - **Files** (§9): the `0x0A` container, same chunks.
@@ -2032,7 +2033,8 @@ Stated so a reviewer does not have to discover them.
   `mark_verified` takes the version on the screen; `CoreError::Unprotected`.
 - **Sizes** (measured): invitation 1419 bytes, acceptance 1543, an ordinary protected text message about 248
   (B→A, `hello`), one carrying an offer or an answer about 1.4 kB, a protected file header 321 bytes (1441
-  with a ciphertext).
+  with a ciphertext). Re-keys add 18 to 56 kB to every 100 short messages, depending on how the two take
+  turns (`PQ§8.1`).
 
 ---
 
@@ -2194,7 +2196,7 @@ a file job's terminal event carries.
 | inner version 3 flags | `REVEAL 0x01`, `SLOT 0x02`, `OFFER 0x04`, `ANSWER 0x08` | [`formats.rs#L848`](../../rust/fuzzy_crypto_core/src/formats.rs#L848) |
 | capability flag / `seq` mask | `1 << 62` / `(1 << 62) − 1` | [`formats.rs#L850`](../../rust/fuzzy_crypto_core/src/formats.rs#L850) |
 | outer window / sub-chain length / sub-chain jump / receiving epochs | 64 / 1024 / 1024 / 5 | [`pq.rs#L28`](../../rust/fuzzy_crypto_core/src/pq.rs#L28) |
-| re-key thresholds inviter / accepter, offer resend | 50 / 60, every 4th message | [`pq.rs#L34`](../../rust/fuzzy_crypto_core/src/pq.rs#L34) |
+| re-key thresholds inviter / accepter, offer resend | 10 / 12, every 4th message | [`pq.rs#L34`](../../rust/fuzzy_crypto_core/src/pq.rs#L34) |
 | outer nonce | 24 random bytes per message | [`formats.rs#L59`](../../rust/fuzzy_crypto_core/src/formats.rs#L59) |
 | post-quantum domains | `FUZZZYINK_PQ_PAIRING_V1`, `FUZZZYINK_PQ_REKEY_V1`, `FUZZZYINK_PQ_EPOCH_V1`, `FUZZZYINK_PQ_STEP_V1` | [`pq.rs#L40`](../../rust/fuzzy_crypto_core/src/pq.rs#L40) |
 | safety number version 3 / pictures version 4 domains | `FUZZZYINK_SAFETY_NUMBER_V3` / `FUZZZYINK_SAFETY_PICTURES_V4`, `FUZZZYINK_PICTURES_COMMIT_V4` | [`safety.rs#L61`](../../rust/fuzzy_crypto_core/src/safety.rs#L61) |

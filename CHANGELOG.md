@@ -6,7 +6,7 @@ All notable changes to Fuzzzy Ink are documented here. The format follows
 ## [Unreleased]
 
 ### Added
-- **One master password over every key**, chosen at the first run ("good" strength or better, cannot be switched
+- **One master password over every key**, chosen at the first run (cannot be switched
   off), and a **printable recovery key** shown once, which opens the app if the password is forgotten. Builds before
   this one start fresh.
 - **The whole app locks itself** after the idle time you choose (5 minutes by default) and shortly after you leave
@@ -41,6 +41,12 @@ All notable changes to Fuzzzy Ink are documented here. The format follows
     show the same version. A chat that turned protection on after you checked it offers, once, to compare the new
     number.
   - The new invites and acceptances are longer, so they go as a link, a file or text, no longer as a QR code.
+  - **The second lock changes its keys about every 10 messages** (it was about every 50). If someone ever copied
+    a chat's keys from a device, the copy stops reading after about a dozen further messages once both of you
+    have written. The price is size: the messages that carry a new key are about 1.4 kB instead of about a
+    quarter of that, and they go as a link, text or file, not as a QR code. In a chat where you take turns that
+    is about one message in six and about 18 kB more per 100 short messages; when each of you writes several in a
+    row it is more (up to about half the messages and 56 kB per 100).
   - Going back to an older version of the app afterwards is not supported: chats this version has used will not
     open there until you install it again.
 - **Fixes from the first independent security review of this version:**
@@ -48,9 +54,7 @@ All notable changes to Fuzzzy Ink are documented here. The format follows
     read such an error as "nothing set up yet" and start over; it now says it can't read the keys and offers Try
     again. If the keys are really gone while your chats or safe are still there, it tells you so and erases only if
     you choose to.
-  - New passwords (master password, safe password, password-locked texts, files and history files) need at least 12
-    characters; short passwords and repeated words no longer pass as "good". Your current passwords keep working;
-    the new rule applies the next time you change one.
+  - The strength meter no longer calls short passwords and repeated words "good".
   - "Different numbers" on a checked person now marks them as not checked before showing what to do. The new-number
     check after a chat turns on quantum protection is offered only once the other phone can show the new number,
     and a chat whose protection could not be read is never shown as checked.
@@ -103,9 +107,9 @@ All notable changes to Fuzzzy Ink are documented here. The format follows
     the countdown shows the same clock the check uses. Only switching the phone off and on repeats the part not yet
     waited. A fingerprint or face unlock no longer clears the count of wrong master passwords. A count the app
     can't read becomes one 30-second wait and repairs itself, instead of refusing every password for good.
-  - **New passwords are judged by how hard they are to guess, not by their length.** Twelve digits, a date or two
-    plain words no longer pass. Four random words, or a mix of letters, digits and symbols with no pattern, do.
-    Your current passwords keep working.
+  - **The strength meter judges a password by how hard it is to guess, not by its length.** Twelve digits, a date
+    or two plain words read as weak or fair. Four random words, or a mix of letters, digits and symbols with no
+    pattern, read as good.
   - "Right away" as your lock time now also holds for the first unlock after starting the app.
   - A person's "Checked" mark and protection line are current wherever you opened a message from (Home, a link, a
     shared file), and an old "Checked" can no longer come back after you unmarked someone.
@@ -195,6 +199,12 @@ All notable changes to Fuzzzy Ink are documented here. The format follows
   log opened messages.
 
 ### Changed
+- **Your password is your choice.** The app takes any password you type for the master password, My safe, a
+  password-locked text or file and a saved history file; only an empty one is refused. It still shows how strong
+  the password is and suggests a stronger one ("Easy to guess. A few random words are stronger. You can still use
+  it."), and the same button goes on with one tap. The master password and the safe's password guard keys that
+  stay on your device, so someone has to get into the device first. A password-locked text or file and a history
+  file leave your device, and there the password is all that protects them, so a strong one matters most there.
 - **The app is called Fuzzzy Ink** (was Fuzzzy Seal) wherever a person sees the name: the home-screen and window
   titles on every platform, the welcome and unlock screens, the Face ID and biometric prompts, and the text sent with a
   shared invitation, acceptance or message, in English and Georgian. The identifiers changed too, from 1.1.1 on:
