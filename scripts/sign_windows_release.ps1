@@ -5,7 +5,7 @@
 #
 #   pwsh scripts/sign_windows_release.ps1 <bundle dir>
 #
-# Inputs come from the environment (the signing job's secrets, from the GitHub environment `release`) and are never printed:
+# Inputs come from the environment (the release-tag job's repository secrets) and are never printed:
 #   WINDOWS_SIGNING_PFX_BASE64    the certificate and private key (.pfx, base64)
 #   WINDOWS_SIGNING_PFX_PASSWORD  its password
 # A missing input is named and the release stops before anything is signed.
