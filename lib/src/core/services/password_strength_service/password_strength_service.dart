@@ -12,10 +12,13 @@ class PasswordStrengthService {
   static const kHasNumbers = 'Has numbers';
   static const kHasSpecialChars = 'Has special characters';
 
-  /// The length the meter suggests for a new password (security analysis
-  /// round 1, 2026-12-21: four characters of four kinds, or a capitalised
+  /// The shortest password that can reach "good" (security analysis round
+  /// 1, 2026-12-21: four characters of four kinds, or a capitalised
   /// six-letter word, scored "good"). Shorter is at most "fair", under 8
-  /// "weak". A suggestion only: a shorter password is taken ([isAccepted]).
+  /// "weak". A rule where a password locks something that leaves the device
+  /// ([isStrongEnough]); a suggestion for the app's master password and the
+  /// safe's own password ([isAccepted]). A password set earlier keeps
+  /// opening what it locked.
   static const minNewPasswordLength = 12;
 
   /// Fewer different characters than this is a pattern, not a password.
@@ -28,9 +31,9 @@ class PasswordStrengthService {
   static final _repeatedUnitPattern = RegExp(r'^(.{1,6})\1+$');
   static final _nonLetterEdgesPattern = RegExp(r'^[^a-z]+|[^a-z]+$');
 
-  /// The guesses the meter suggests for a new password, as bits: "good". Under it, a
-  /// password of any length is "fair" at most (security analysis round 2,
-  /// 2026-12-22: twelve digits and two plain words used to pass). Four
+  /// The guesses "good" takes, as bits. Under it, a password of any length
+  /// is "fair" at most (security analysis round 2, 2026-12-22: twelve
+  /// digits and two plain words used to pass). Four
   /// random common words reach it; so do thirteen random digits or eight
   /// random characters of every kind (with the length rule, twelve).
   static const goodBits = 40;
@@ -39,19 +42,22 @@ class PasswordStrengthService {
   static const fairBits = 25;
   static const strongBits = 60;
 
-  /// The one rule for every new password in the app — the master password,
-  /// a vault password, a Basics password, a password-locked text or file,
-  /// an archive password: anything the person types is taken, except
-  /// nothing at all (owner decision, 2026-12-23). The password guards keys
-  /// that live only on this device, so whoever attacks it must first hold
-  /// the device, and the device is the person's own. Strength is advice
-  /// ([isStrongEnough], the meter), never a refusal.
+  /// The rule for the two passwords that never leave this device: the app's
+  /// master password and the safe's own password. Anything the person
+  /// types is taken, except nothing at all (owner decision, 2026-12-23).
+  /// They guard keys that live only on this device, so whoever attacks them
+  /// must first hold the device, and the device is the person's own. There
+  /// the meter only suggests.
   bool isAccepted(String password) => password.isNotEmpty;
 
-  /// What the meter suggests, never a condition: "good" or better, which
-  /// needs at least [minNewPasswordLength] characters and [goodBits] of
-  /// guessing. Under it the meter says how to make the password stronger
-  /// and that it can still be used.
+  /// The bar for every password that locks something that leaves the
+  /// device: a password-locked text, a password-locked file, a saved
+  /// history file. "Good" or better, which needs at least
+  /// [minNewPasswordLength] characters and [goodBits] of guessing. Whoever
+  /// holds a copy of such an item can guess its password with nothing else
+  /// in the way, so a weaker one is refused (owner, 2026-12-23: the advice
+  /// was meant for the app password only). Only locking meets this bar:
+  /// opening an existing item is never measured.
   bool isStrongEnough(String password) {
     final level = assess(password).level;
     return level == PasswordStrengthLevel.good ||
@@ -93,7 +99,7 @@ class PasswordStrengthService {
     );
   }
 
-  /// Whether [password] is shorter than the suggested length; the meter
+  /// Whether [password] is shorter than [minNewPasswordLength]; the meter
   /// says so instead of its level hint.
   bool isTooShort(String password) =>
       password.runes.length < minNewPasswordLength;

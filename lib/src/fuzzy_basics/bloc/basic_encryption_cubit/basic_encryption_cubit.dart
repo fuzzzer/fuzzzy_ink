@@ -12,16 +12,25 @@ class BasicEncryptionCubit extends Cubit<BasicEncryptionState> {
     required this.passwordStrengthService,
   }) : super(const BasicEncryptionState(status: StateStatus.initial));
 
-  /// Any password seals text except an empty one (owner decision,
-  /// 2026-12-23); the page's meter suggests a stronger one. Opening accepts
-  /// any password, since the sender chose it.
+  /// A password that seals text must reach the app's bar ("good" or
+  /// better, security review 2026-10-22); opening accepts any password,
+  /// since the sender chose it.
 
   Future<void> encryptText({required String text, required String key}) async {
-    if (text.isEmpty || !passwordStrengthService.isAccepted(key)) {
+    if (text.isEmpty || key.isEmpty) {
       emit(
         BasicEncryptionState(
           status: StateStatus.failed,
           failure: DefaultFailure(message: 'textAndKeyCannotBeEmpty'),
+        ),
+      );
+      return;
+    }
+    if (!passwordStrengthService.isStrongEnough(key)) {
+      emit(
+        BasicEncryptionState(
+          status: StateStatus.failed,
+          failure: DefaultFailure(message: 'basicsPasswordTooWeak'),
         ),
       );
       return;

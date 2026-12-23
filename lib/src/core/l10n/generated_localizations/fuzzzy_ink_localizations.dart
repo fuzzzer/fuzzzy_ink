@@ -518,7 +518,13 @@ abstract class FuzzzyInkLocalizations {
   /// **'Close'**
   String get close;
 
-  /// Shown when a new password is asked for and nothing was typed. Any other password is taken; its strength is only a suggestion (owner decision, 2026-12-23).
+  /// No description provided for @chatAuthPasswordTooWeak.
+  ///
+  /// In en, this message translates to:
+  /// **'Password is too weak. Use a longer one with letters, numbers and symbols.'**
+  String get chatAuthPasswordTooWeak;
+
+  /// Shown when a new master password or a new password for the safe is asked for and nothing was typed. Any other password is taken there; its strength is only a suggestion (owner decision, 2026-12-23). Passwords that lock something leaving the device keep the strength rule.
   ///
   /// In en, this message translates to:
   /// **'Type a password first.'**
@@ -1555,6 +1561,12 @@ abstract class FuzzzyInkLocalizations {
   /// In en, this message translates to:
   /// **'Choose a file first.'**
   String get lockChooseFileFirst;
+
+  /// Fuzzzy Ink redesign, Lock and Open flows (DESIGN.md copy table).
+  ///
+  /// In en, this message translates to:
+  /// **'It needs to reach Good.'**
+  String get lockPasswordNotGood;
 
   /// Fuzzzy Ink redesign, Lock and Open flows (DESIGN.md copy table).
   ///
@@ -2759,14 +2771,26 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign, access screens (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Easy to guess. A few random words are stronger. You can still use it.'**
+  /// **'Make it longer.'**
   String get accessStrengthHintWeak;
+
+  /// Password meter hint for the app's master password and the safe's own password, where strength is a suggestion and any non-empty password is taken (owner decision, 2026-12-23).
+  ///
+  /// In en, this message translates to:
+  /// **'Easy to guess. A few random words are stronger. You can still use it.'**
+  String get accessStrengthHintWeakAdvice;
 
   /// Fuzzzy Ink redesign, access screens (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Could be stronger. Add a few more words. You can still use it.'**
+  /// **'Add a few more words.'**
   String get accessStrengthHintFair;
+
+  /// Password meter hint for the app's master password and the safe's own password, where strength is a suggestion and any non-empty password is taken (owner decision, 2026-12-23).
+  ///
+  /// In en, this message translates to:
+  /// **'Could be stronger. Add a few more words. You can still use it.'**
+  String get accessStrengthHintFairAdvice;
 
   /// Fuzzzy Ink redesign, access screens (DESIGN.md copy table).
   ///
@@ -4430,11 +4454,17 @@ abstract class FuzzzyInkLocalizations {
   /// **'Fuzzzy Ink\'s keys are missing from this device\'s secure key storage, but your chats or your safe are still here. Nothing was erased. Try again, or restart the device. If the keys stay missing, nothing here can be opened, and you can choose to erase everything and start over.'**
   String get accessKeysMissing;
 
+  /// Password meter hint while a new password is shorter than the app's minimum (security analysis round 1, 2026-12-21). {count} is the minimum length (12).
+  ///
+  /// In en, this message translates to:
+  /// **'Use at least {count} characters. A few random words work well.'**
+  String accessStrengthHintShort(int count);
+
   /// Password meter hint while a new password is shorter than the suggested length. A suggestion: the password can still be used (owner decision, 2026-12-23). {count} is the suggested length (12).
   ///
   /// In en, this message translates to:
   /// **'Stronger with {count} or more characters. A few random words work well. You can still use it.'**
-  String accessStrengthHintShort(int count);
+  String accessStrengthHintShortAdvice(int count);
 
   /// Safety number screen, security analysis round 1 (2026-12-21): a checked chat turned quantum protection on here, but the partner's phone has not switched yet and still shows version 1. {name} is the person.
   ///

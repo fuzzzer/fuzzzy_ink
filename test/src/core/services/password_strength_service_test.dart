@@ -255,8 +255,8 @@ void main() {
     });
 
     test(
-        'every password is accepted except an empty one (owner decision, '
-        '2026-12-23)', () {
+        'the app password and the safe password take anything except an '
+        'empty one (owner decision, 2026-12-23)', () {
       expect(service.isAccepted(''), isFalse);
       for (final password in [
         'a',
@@ -272,19 +272,95 @@ void main() {
       }
     });
 
-    test(
-        'strength refuses nothing: no file of the app calls the strength '
-        'check as a condition, only the service that defines it', () {
-      final callers = Directory('lib/src')
+    group('which passwords are advice and which are a rule', () {
+      const definedIn = 'lib/src/core/services/password_strength_service/'
+          'password_strength_service.dart';
+
+      List<String> filesWith(String call) => Directory('lib/src')
           .listSync(recursive: true)
           .whereType<File>()
           .where((file) => file.path.endsWith('.dart'))
-          .where((file) => file.readAsStringSync().contains('isStrongEnough'))
+          .where((file) => file.readAsStringSync().contains(call))
           .map((file) => file.path.replaceAll(r'\', '/'))
-          .toList();
-      const definedIn = 'lib/src/core/services/password_strength_service/'
-          'password_strength_service.dart';
-      expect(callers, [definedIn]);
+          .where((path) => path != definedIn)
+          .map((path) => path.split('/').last)
+          .toList()
+        ..sort();
+
+      test(
+          'a password that locks something leaving the device must reach '
+          'Good: locked text, locked files, the saved history file', () {
+        expect(filesWith('isStrongEnough('), [
+          'basic_encryption_cubit.dart',
+          'custom_file_processing_cubit.dart',
+          'history_export_sheet.dart',
+          'lock_flow_cubit.dart',
+        ]);
+      });
+
+      test(
+          'only the app password and the safe password take any non-empty '
+          'password', () {
+        expect(filesWith('isAccepted('), [
+          'fuzzy_user_auth_preferences_cubit.dart',
+          'master_password_recovery_cubit.dart',
+          'master_password_setup_cubit.dart',
+          'new_password_fields.dart',
+          'vault_crypto_repository.dart',
+        ]);
+      });
+
+      test(
+          'the meter says "You can still use it." only where the fields '
+          'for those two passwords show it', () {
+        expect(filesWith('isAdvice: true'), [
+          'new_password_fields.dart',
+        ]);
+        // Those fields are used by the master password and the safe pages
+        // only.
+        expect(filesWith('NewPasswordFields('), [
+          'change_master_password_page.dart',
+          'master_password_recovery_page.dart',
+          'master_password_setup_page.dart',
+          'new_password_fields.dart',
+          'safe_opens_with_page.dart',
+          'vault_recovery_form.dart',
+        ]);
+      });
+
+      test('opening a locked item measures nothing', () {
+        // Pinned from the source: the two cubits that lock with a password
+        // call the gate once each, on the locking path.
+        final basics = File(
+          'lib/src/fuzzy_basics/bloc/basic_encryption_cubit/'
+          'basic_encryption_cubit.dart',
+        ).readAsStringSync();
+        expect('isStrongEnough('.allMatches(basics).length, 1);
+        expect(
+          basics.indexOf('isStrongEnough('),
+          lessThan(basics.indexOf('Future<void> decryptText')),
+        );
+        final files = File(
+          'lib/src/fuzzy_basics/bloc/custom_file_processing_cubit/'
+          'custom_file_processing_cubit.dart',
+        ).readAsStringSync();
+        expect(
+          files,
+          contains(
+            'processingOption is FileEncryptionOption &&\n'
+            '        !passwordStrengthService.isStrongEnough(customKey)',
+          ),
+        );
+        for (final path in [
+          'lib/src/fuzzzy_ink/bloc/open_flow_cubit/open_flow_cubit.dart',
+        ]) {
+          expect(
+            File(path).readAsStringSync(),
+            isNot(contains('isStrongEnough')),
+            reason: path,
+          );
+        }
+      });
     });
 
     test(

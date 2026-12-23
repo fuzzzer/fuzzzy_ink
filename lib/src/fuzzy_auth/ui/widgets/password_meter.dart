@@ -5,14 +5,26 @@ import 'package:fuzzzy_ui_kit/fuzzzy_ui_kit.dart';
 /// The redesign's strength meter (DESIGN.md section 4.1): four short bars,
 /// one hint ("Tip: a few random words." … "Very hard to guess.") and the
 /// level (Weak · Fair · Good · Strong). The level comes from the app's one
-/// strength check ([PasswordStrengthService]). It is a suggestion: under
-/// Good the hint says how to make the password stronger and that it can
-/// still be used, and nothing is refused (owner decision, 2026-12-23). The
-/// level is said in words, never by colour alone.
+/// strength check ([PasswordStrengthService]). Where the password locks
+/// something that leaves the device (a locked text or file, a saved
+/// history file) it must reach Good, and the hint says what is missing.
+/// With [isAdvice], for the app's master password and the safe's own
+/// password, it is a suggestion: under Good the hint says how to make the
+/// password stronger and that it can still be used (owner decision,
+/// 2026-12-23). The level is said in words, never by colour alone.
 class PasswordMeter extends StatelessWidget {
-  const PasswordMeter({super.key, required this.password, this.qaId});
+  const PasswordMeter({
+    super.key,
+    required this.password,
+    this.isAdvice = false,
+    this.qaId,
+  });
 
   final String password;
+
+  /// Whether the level is only a suggestion: the hints under Good end with
+  /// "You can still use it."
+  final bool isAdvice;
   final String? qaId;
 
   @override
@@ -33,11 +45,15 @@ class PasswordMeter extends StatelessWidget {
     var (String hint, String name) = switch (level) {
       null => (localizations.accessStrengthHintEmpty, ''),
       PasswordStrengthLevel.weak => (
-          localizations.accessStrengthHintWeak,
+          isAdvice
+              ? localizations.accessStrengthHintWeakAdvice
+              : localizations.accessStrengthHintWeak,
           localizations.accessStrengthWeak,
         ),
       PasswordStrengthLevel.fair => (
-          localizations.accessStrengthHintFair,
+          isAdvice
+              ? localizations.accessStrengthHintFairAdvice
+              : localizations.accessStrengthHintFair,
           localizations.accessStrengthFair,
         ),
       PasswordStrengthLevel.good => (
@@ -50,11 +66,13 @@ class PasswordMeter extends StatelessWidget {
         ),
     };
 
-    // A short password is told the length that would make it stronger.
+    // A short password is told the length: the one it needs, or with
+    // [isAdvice] the one that would make it stronger.
     if (level != null && service.isTooShort(password)) {
-      hint = localizations.accessStrengthHintShort(
-        PasswordStrengthService.minNewPasswordLength,
-      );
+      const length = PasswordStrengthService.minNewPasswordLength;
+      hint = isAdvice
+          ? localizations.accessStrengthHintShortAdvice(length)
+          : localizations.accessStrengthHintShort(length);
     }
 
     return Semantics(

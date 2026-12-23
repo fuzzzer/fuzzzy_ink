@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:fuzzzy_ink/src/src.dart';
 import 'package:fuzzzy_ui_kit/fuzzzy_ui_kit.dart';
 
-/// A new password and its confirmation in the redesign (DESIGN.md section
+/// A new master password or a new password for the safe, and its
+/// confirmation, in the redesign (DESIGN.md section
 /// 4.1): the field with its eye, the strength meter (Weak · Fair · Good ·
 /// Strong), then "Type it again" with one short line while the two differ.
 /// The caller's button stays off until [isReady]: something typed, and typed
@@ -54,7 +55,7 @@ class NewPasswordFields extends StatelessWidget {
           qaId: '$qaId.password',
         ),
         SizedBox(height: space.s),
-        PasswordMeter(password: password, qaId: qaId),
+        PasswordMeter(password: password, isAdvice: true, qaId: qaId),
         SizedBox(height: space.m),
         InkPasswordField(
           controller: confirmController,

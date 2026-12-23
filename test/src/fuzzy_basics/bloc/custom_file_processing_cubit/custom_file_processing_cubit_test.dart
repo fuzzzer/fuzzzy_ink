@@ -174,46 +174,13 @@ void main() {
   });
 
   group('password strength', () {
-    test(
-        'a weak password seals a file like any other: strength is a '
-        'suggestion (owner decision, 2026-12-23)', () async {
-      when(
-        () => mockService.encryptFileWithPassword(
-          password: any(named: 'password'),
-          inputPath: any(named: 'inputPath'),
-          outputPath: any(named: 'outputPath'),
-        ),
-      ).thenAnswer(
-        (_) async => const CryptoCoreFailure(CryptoCoreFailureType.internal),
-      );
-      final cubit = buildEncrypt();
-      addTearDown(cubit.close);
-
-      expect(
-        cubit.addFilesToProcess(
-          filePaths: ['/pick/photo.jpg'],
-          customKey: '1234',
-        ),
-        isTrue,
-      );
-      // Let the queued run finish before the cubit closes.
-      await cubit.stream.firstWhere((state) => state.processedFiles.isNotEmpty);
-      verify(
-        () => mockService.encryptFileWithPassword(
-          password: '1234',
-          inputPath: '/pick/photo.jpg',
-          outputPath: any(named: 'outputPath'),
-        ),
-      ).called(1);
-    });
-
-    test('an empty password seals no file: nothing is queued or fuzzed', () {
+    test('a weak password seals no file: nothing is queued or fuzzed', () {
       final cubit = buildEncrypt();
       addTearDown(cubit.close);
 
       final isQueued = cubit.addFilesToProcess(
         filePaths: ['/pick/photo.jpg'],
-        customKey: '',
+        customKey: '1234',
       );
 
       expect(isQueued, isFalse);

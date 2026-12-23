@@ -3,8 +3,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fuzzzy_ink/src/src.dart';
 import 'package:fuzzzy_ui_kit/fuzzzy_ui_kit.dart';
 
-/// "Save Nino's history": one file, locked with a password (its strength
-/// is a suggestion), then the phone's save menu (DESIGN.md section 4.13, prototype
+/// "Save Nino's history": one file, locked with a password that must reach
+/// Good, then the phone's save menu (DESIGN.md section 4.13, prototype
 /// `export`). The person's whole history goes into one sealed archive
 /// ([ChatArchiveExportCubit]); it opens later through Open.
 Future<void> showHistoryExportSheet(
@@ -116,8 +116,7 @@ class _HistoryExportSheetBodyState extends State<HistoryExportSheetBody> {
       },
       builder: (context, state) {
         final isSaving = state.status.isLoading;
-        // Any password saves the file except an empty one; the meter suggests.
-        final canSave = !isSaving && service.isAccepted(password);
+        final canSave = !isSaving && service.isStrongEnough(password);
 
         return PopScope(
           canPop: !isSaving,

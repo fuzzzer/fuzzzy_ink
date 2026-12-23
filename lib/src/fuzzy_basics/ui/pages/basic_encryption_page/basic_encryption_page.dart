@@ -133,10 +133,10 @@ class _ProvidedBasicEncryptionPageState
         customKey: key,
       );
       if (!isQueued) {
-        // The selection stays, so a password can be typed.
+        // The selection stays, so a stronger password can be typed.
         FuzzzyToast.show(
           context,
-          message: context.fuzzzyInkLocalizations.accessPasswordFirst,
+          message: _localizeFailureMessage(context, 'basicsPasswordTooWeak'),
         );
         return;
       }
@@ -169,6 +169,8 @@ class _ProvidedBasicEncryptionPageState
             .fuzzzyInkLocalizations.decryptionFailedCheckYourKeyOrEncryptedText;
       case 'basicsWrongPassword':
         return context.fuzzzyInkLocalizations.basicsWrongPassword;
+      case 'basicsPasswordTooWeak':
+        return context.fuzzzyInkLocalizations.chatAuthPasswordTooWeak;
       case 'corruptBlob':
         return context.fuzzzyInkLocalizations.corruptBlob;
       default:

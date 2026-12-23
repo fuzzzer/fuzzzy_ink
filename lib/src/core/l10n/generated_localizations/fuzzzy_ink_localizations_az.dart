@@ -224,6 +224,10 @@ class FuzzzyInkLocalizationsAz extends FuzzzyInkLocalizations {
   String get close => 'Bağla';
 
   @override
+  String get chatAuthPasswordTooWeak =>
+      'Parol çox zəifdir. Hərf, rəqəm və simvollardan ibarət daha uzun parol seçin.';
+
+  @override
   String get accessPasswordFirst => 'Əvvəlcə parol yazın.';
 
   @override
@@ -808,6 +812,9 @@ class FuzzzyInkLocalizationsAz extends FuzzzyInkLocalizations {
 
   @override
   String get lockChooseFileFirst => 'Əvvəlcə fayl seçin.';
+
+  @override
+  String get lockPasswordNotGood => 'Yaxşı səviyyəsinə çatmalıdır.';
 
   @override
   String get lockFailed => 'Kilidləmək alınmadı. Yenidən cəhd edin.';
@@ -1486,11 +1493,17 @@ class FuzzzyInkLocalizationsAz extends FuzzzyInkLocalizations {
   String get accessStrengthHintEmpty => 'Məsləhət: bir neçə təsadüfi söz.';
 
   @override
-  String get accessStrengthHintWeak =>
+  String get accessStrengthHintWeak => 'Daha uzun edin.';
+
+  @override
+  String get accessStrengthHintWeakAdvice =>
       'Təxmin etmək asandır. Bir neçə təsadüfi söz daha güclüdür. Yenə də istifadə edə bilərsiniz.';
 
   @override
-  String get accessStrengthHintFair =>
+  String get accessStrengthHintFair => 'Bir neçə söz də əlavə edin.';
+
+  @override
+  String get accessStrengthHintFairAdvice =>
       'Daha güclü ola bilər. Bir neçə söz də əlavə edin. Yenə də istifadə edə bilərsiniz.';
 
   @override
@@ -2536,6 +2549,11 @@ class FuzzzyInkLocalizationsAz extends FuzzzyInkLocalizations {
 
   @override
   String accessStrengthHintShort(int count) {
+    return 'Ən azı $count simvol istifadə edin. Bir neçə təsadüfi söz yaxşı işləyir.';
+  }
+
+  @override
+  String accessStrengthHintShortAdvice(int count) {
     return '$count və ya daha çox simvolla daha güclü olar. Bir neçə təsadüfi söz yaxşı işləyir. Yenə də istifadə edə bilərsiniz.';
   }
 

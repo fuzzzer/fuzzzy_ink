@@ -23,22 +23,26 @@ void main() {
     await pumpRedesign(tester, const PasswordMeter(password: ''));
     expect(find.text(l10n.accessStrengthHintEmpty), findsOneWidget);
 
+    // Where the password locks something that leaves the device, the meter
+    // states the rule: short of the length every such password needs.
     await pumpRedesign(tester, const PasswordMeter(password: 'abc'));
     expect(find.text(l10n.accessStrengthWeak), findsOneWidget);
-    // Short of the suggested length: the meter says it, and that the
-    // password can still be used.
     expect(find.text(l10n.accessStrengthHintShort(12)), findsOneWidget);
-    expect(l10n.accessStrengthHintShort(12), endsWith('You can still use it.'));
+    expect(
+      l10n.accessStrengthHintShort(12),
+      'Use at least 12 characters. A few random words work well.',
+    );
 
-    // Long enough but easy to guess: a suggestion, never a refusal.
+    // Long enough but easy to guess: still the rule's wording.
     await pumpRedesign(
       tester,
       const PasswordMeter(password: 'passwordpassword'),
     );
     expect(find.text(l10n.accessStrengthWeak), findsOneWidget);
     expect(find.text(l10n.accessStrengthHintWeak), findsOneWidget);
-    expect(l10n.accessStrengthHintWeak, endsWith('You can still use it.'));
-    expect(l10n.accessStrengthHintFair, endsWith('You can still use it.'));
+    expect(l10n.accessStrengthHintWeak, 'Make it longer.');
+    expect(l10n.accessStrengthHintFair, 'Add a few more words.');
+    expect(find.textContaining('You can still use it.'), findsNothing);
 
     await pumpRedesign(
       tester,
@@ -49,6 +53,65 @@ void main() {
       tester.getSemantics(find.byKey(const Key('meter.password'))).label,
       l10n.accessStrengthLabel(l10n.accessStrengthStrong),
     );
+  });
+
+  testWidgets(
+      'the meter as advice (the app password, the safe password): the same '
+      'levels, and under Good "You can still use it." (owner, 2026-12-23)',
+      (tester) async {
+    await pumpRedesign(
+      tester,
+      const PasswordMeter(password: 'abc', isAdvice: true),
+    );
+    expect(find.text(l10n.accessStrengthWeak), findsOneWidget);
+    expect(find.text(l10n.accessStrengthHintShortAdvice(12)), findsOneWidget);
+    expect(
+      l10n.accessStrengthHintShortAdvice(12),
+      endsWith('You can still use it.'),
+    );
+
+    await pumpRedesign(
+      tester,
+      const PasswordMeter(password: 'passwordpassword', isAdvice: true),
+    );
+    expect(find.text(l10n.accessStrengthWeak), findsOneWidget);
+    expect(find.text(l10n.accessStrengthHintWeakAdvice), findsOneWidget);
+    expect(
+      l10n.accessStrengthHintWeakAdvice,
+      endsWith('You can still use it.'),
+    );
+    expect(
+      l10n.accessStrengthHintFairAdvice,
+      endsWith('You can still use it.'),
+    );
+
+    // Good and Strong read the same either way.
+    await pumpRedesign(
+      tester,
+      const PasswordMeter(
+        password: 'quiet lantern river orbit maple 58!',
+        isAdvice: true,
+      ),
+    );
+    expect(find.text(l10n.accessStrengthHintStrong), findsOneWidget);
+  });
+
+  testWidgets(
+      'the fields for a new app or safe password show the meter as advice',
+      (tester) async {
+    final password = TextEditingController(text: 'abc');
+    final confirm = TextEditingController(text: 'abc');
+    addTearDown(password.dispose);
+    addTearDown(confirm.dispose);
+    await pumpRedesign(
+      tester,
+      NewPasswordFields(
+        passwordController: password,
+        confirmController: confirm,
+        label: 'Password',
+      ),
+    );
+    expect(find.text(l10n.accessStrengthHintShortAdvice(12)), findsOneWidget);
   });
 
   test(

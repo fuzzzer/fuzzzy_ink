@@ -189,10 +189,10 @@ void main() {
       expect(find.text('Weak'), findsNothing);
     });
 
-    testWidgets('an empty password says what is missing', (tester) async {
-      show(const LockFlowState(failure: LockFailure.passwordMissing));
+    testWidgets('a password below Good says what it needs', (tester) async {
+      show(const LockFlowState(failure: LockFailure.passwordNotGood));
       await pumpFlow(tester);
-      expect(find.text('Type a password first.'), findsOneWidget);
+      expect(find.text('It needs to reach Good.'), findsOneWidget);
     });
 
     testWidgets('Georgian fits', (tester) async {

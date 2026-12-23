@@ -225,6 +225,10 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
   String get close => 'დახურვა';
 
   @override
+  String get chatAuthPasswordTooWeak =>
+      'პაროლი ძალიან სუსტია. გამოიყენეთ უფრო გრძელი, ასოებით, ციფრებით და სიმბოლოებით.';
+
+  @override
   String get accessPasswordFirst => 'ჯერ პაროლი ჩაწერეთ.';
 
   @override
@@ -811,6 +815,9 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String get lockChooseFileFirst => 'ჯერ ფაილი აირჩიეთ.';
+
+  @override
+  String get lockPasswordNotGood => 'პაროლი მინიმუმ „კარგი“ უნდა იყოს.';
 
   @override
   String get lockFailed => 'ჩაკეტვა ვერ მოხერხდა. სცადეთ ხელახლა.';
@@ -1489,11 +1496,17 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
   String get accessStrengthHintEmpty => 'რჩევა: რამდენიმე შემთხვევითი სიტყვა.';
 
   @override
-  String get accessStrengthHintWeak =>
+  String get accessStrengthHintWeak => 'უფრო გრძელი უნდა იყოს.';
+
+  @override
+  String get accessStrengthHintWeakAdvice =>
       'ადვილად გამოსაცნობია. რამდენიმე შემთხვევითი სიტყვა უფრო ძლიერია. ამის გამოყენებაც შეგიძლიათ.';
 
   @override
-  String get accessStrengthHintFair =>
+  String get accessStrengthHintFair => 'დაამატეთ კიდევ რამდენიმე სიტყვა.';
+
+  @override
+  String get accessStrengthHintFairAdvice =>
       'შეიძლება უფრო ძლიერი იყოს. დაამატეთ კიდევ რამდენიმე სიტყვა. ამის გამოყენებაც შეგიძლიათ.';
 
   @override
@@ -2546,6 +2559,11 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String accessStrengthHintShort(int count) {
+    return 'გამოიყენეთ მინიმუმ $count სიმბოლო. კარგია რამდენიმე შემთხვევითი სიტყვა.';
+  }
+
+  @override
+  String accessStrengthHintShortAdvice(int count) {
     return '$count ან მეტი სიმბოლო უფრო ძლიერია. კარგია რამდენიმე შემთხვევითი სიტყვა. ამის გამოყენებაც შეგიძლიათ.';
   }
 

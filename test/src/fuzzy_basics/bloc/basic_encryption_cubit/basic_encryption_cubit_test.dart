@@ -84,15 +84,18 @@ void main() {
     );
 
     blocTest<BasicEncryptionCubit, BasicEncryptionState>(
-      'a weak key seals like any other: strength is a suggestion '
-      '(owner decision 2026-12-23)',
-      setUp: () => stubSeal(const CryptoCoreSuccess(_blob)),
+      'a key below "good" is refused before the service is called '
+      '(security review 2026-10-22)',
       build: build,
-      act: (cubit) => cubit.encryptText(text: 'hello', key: '1234'),
+      act: (cubit) async {
+        await cubit.encryptText(text: 'hello', key: '1234');
+        await cubit.encryptText(text: 'hello', key: 'password123');
+      },
       expect: () => [
-        loading(),
-        isA<BasicEncryptionState>().having((s) => s.result, 'result', _blob),
+        failed('basicsPasswordTooWeak'),
+        failed('basicsPasswordTooWeak'),
       ],
+      verify: (_) => verifyZeroInteractions(mockService),
     );
 
     blocTest<BasicEncryptionCubit, BasicEncryptionState>(

@@ -226,6 +226,10 @@ class FuzzzyInkLocalizationsAf extends FuzzzyInkLocalizations {
   String get close => 'Maak toe';
 
   @override
+  String get chatAuthPasswordTooWeak =>
+      'Wagwoord is te swak. Gebruik \'n langer een met letters, syfers en simbole.';
+
+  @override
   String get accessPasswordFirst => 'Tik eers \'n wagwoord in.';
 
   @override
@@ -818,6 +822,9 @@ class FuzzzyInkLocalizationsAf extends FuzzzyInkLocalizations {
 
   @override
   String get lockChooseFileFirst => 'Kies eers \'n lêer.';
+
+  @override
+  String get lockPasswordNotGood => 'Dit moet Goed bereik.';
 
   @override
   String get lockFailed => 'Kon dit nie sluit nie. Probeer weer.';
@@ -1495,11 +1502,17 @@ class FuzzzyInkLocalizationsAf extends FuzzzyInkLocalizations {
   String get accessStrengthHintEmpty => 'Wenk: \'n paar lukrake woorde.';
 
   @override
-  String get accessStrengthHintWeak =>
+  String get accessStrengthHintWeak => 'Maak dit langer.';
+
+  @override
+  String get accessStrengthHintWeakAdvice =>
       'Maklik om te raai. \'n Paar lukrake woorde is sterker. Jy kan dit steeds gebruik.';
 
   @override
-  String get accessStrengthHintFair =>
+  String get accessStrengthHintFair => 'Voeg nog \'n paar woorde by.';
+
+  @override
+  String get accessStrengthHintFairAdvice =>
       'Dit kan sterker wees. Voeg nog \'n paar woorde by. Jy kan dit steeds gebruik.';
 
   @override
@@ -2559,6 +2572,11 @@ class FuzzzyInkLocalizationsAf extends FuzzzyInkLocalizations {
 
   @override
   String accessStrengthHintShort(int count) {
+    return 'Gebruik minstens $count karakters. \'n Paar lukrake woorde werk goed.';
+  }
+
+  @override
+  String accessStrengthHintShortAdvice(int count) {
     return 'Sterker met $count of meer karakters. \'n Paar lukrake woorde werk goed. Jy kan dit steeds gebruik.';
   }
 
