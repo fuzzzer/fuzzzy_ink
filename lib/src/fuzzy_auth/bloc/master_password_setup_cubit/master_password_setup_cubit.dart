@@ -5,7 +5,7 @@ import 'package:fuzzzy_ink/src/src.dart';
 
 part 'master_password_setup_state.dart';
 
-/// The first run: a master password ("good" or better), then the recovery
+/// The first run: a master password (any, the meter suggests), then the recovery
 /// key — saved and confirmed, or explicitly skipped — then the fingerprint
 /// shortcut where the device has strong biometrics, then "You're ready".
 /// The app opens only at [finish]. Nothing from an earlier build survives:
@@ -46,8 +46,8 @@ class MasterPasswordSetupCubit extends Cubit<MasterPasswordSetupState> {
   /// Remembers a first run that drew keys but did not keep them yet.
   final PreferencesService? _preferencesService;
 
-  bool isStrongEnough(String password) =>
-      _passwordStrengthService.isStrongEnough(password);
+  bool isAccepted(String password) =>
+      _passwordStrengthService.isAccepted(password);
 
   /// Whether the fingerprint step will be offered, so the step bar can
   /// count it from the start.
@@ -63,8 +63,8 @@ class MasterPasswordSetupCubit extends Cubit<MasterPasswordSetupState> {
   /// next.
   Future<void> create(String password) async {
     if (state.status.isLoading) return;
-    if (!isStrongEnough(password)) {
-      emit(state.copyWith(status: StateStatus.failed, tooWeak: true));
+    if (!isAccepted(password)) {
+      emit(state.copyWith(status: StateStatus.failed, emptyPassword: true));
       return;
     }
     emit(state.copyWith(status: StateStatus.loading));

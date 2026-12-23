@@ -6,8 +6,8 @@ import 'package:fuzzzy_ui_kit/fuzzzy_ui_kit.dart';
 
 /// Lock → "What?" (step 2 of 2, private): Message | File, the message box
 /// (paste allowed, copy and cut refused) or the file (pick, or drop on a
-/// computer), and for a password lock the password with its strength, which
-/// must reach Good. One main button: Lock.
+/// computer), and for a password lock the password with its strength, a
+/// suggestion only. One main button: Lock.
 class LockWhatView extends StatefulWidget {
   const LockWhatView({super.key, required this.chat, required this.onClose});
 
@@ -140,7 +140,7 @@ class _LockWhatViewState extends State<LockWhatView> {
                         localizations.lockStoppedNothingKept,
                       LockFailure.textTooLong => localizations.lockTextTooLong,
                       LockFailure.failed => localizations.lockFailed,
-                      LockFailure.passwordNotGood || null => null,
+                      LockFailure.passwordMissing || null => null,
                     },
                     qaId: 'lock.error',
                   ),
@@ -148,7 +148,7 @@ class _LockWhatViewState extends State<LockWhatView> {
                   if (chat == null) ...[
                     _PasswordField(
                       controller: _password,
-                      isNotGood: state.failure == LockFailure.passwordNotGood,
+                      isMissing: state.failure == LockFailure.passwordMissing,
                     ),
                     SizedBox(height: space.m),
                     TipLine(
@@ -297,13 +297,14 @@ class _FileChoice extends StatelessWidget {
   }
 }
 
-/// "Password for this", its strength (Weak · Fair · Good · Strong), and
-/// "It needs to reach Good." when Lock was pressed below it.
+/// "Password for this", its strength (Weak · Fair · Good · Strong) as a
+/// suggestion, and "Type a password first." when Lock was pressed with the
+/// field empty.
 class _PasswordField extends StatefulWidget {
-  const _PasswordField({required this.controller, required this.isNotGood});
+  const _PasswordField({required this.controller, required this.isMissing});
 
   final TextEditingController controller;
-  final bool isNotGood;
+  final bool isMissing;
 
   @override
   State<_PasswordField> createState() => _PasswordFieldState();
@@ -321,7 +322,7 @@ class _PasswordFieldState extends State<_PasswordField> {
           label: localizations.lockPasswordLabel,
           obscure: true,
           errorText:
-              widget.isNotGood ? localizations.lockPasswordNotGood : null,
+              widget.isMissing ? localizations.accessPasswordFirst : null,
           onChanged: (_) => setState(() {}),
           qaId: 'lock.password',
         ),

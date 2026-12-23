@@ -343,10 +343,22 @@ void main() {
   });
 
   group('with a password', () {
-    test('a password below Good is refused before the core', () async {
+    test('a weak password locks: strength is a suggestion (owner, 2026-12-23)',
+        () async {
+      when(
+        () => crypto.passwordSealText(password: 'abc', text: 'hello'),
+      ).thenAnswer((_) async => const CryptoCoreSuccess('Fuzz/BQ'));
       final cubit = cubitFor(const LockTarget.password());
       await cubit.lock(text: 'hello', password: 'abc');
-      expect(cubit.state.failure, LockFailure.passwordNotGood);
+      expect(cubit.state.failure, isNull);
+      expect(cubit.state.phase, LockPhase.locked);
+      await cubit.close();
+    });
+
+    test('an empty password is refused before the core', () async {
+      final cubit = cubitFor(const LockTarget.password());
+      await cubit.lock(text: 'hello');
+      expect(cubit.state.failure, LockFailure.passwordMissing);
       verifyNever(
         () => crypto.passwordSealText(
           password: any(named: 'password'),

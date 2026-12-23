@@ -225,8 +225,7 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
   String get close => 'Mbyll';
 
   @override
-  String get chatAuthPasswordTooWeak =>
-      'Fjalëkalimi është shumë i dobët. Përdor një më të gjatë me shkronja, numra dhe simbole.';
+  String get accessPasswordFirst => 'Shkruaj më parë një fjalëkalim.';
 
   @override
   String get biometricNotStrongEnough =>
@@ -818,9 +817,6 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
 
   @override
   String get lockChooseFileFirst => 'Zgjidh fillimisht një skedar.';
-
-  @override
-  String get lockPasswordNotGood => 'Duhet të arrijë nivelin “I mirë”.';
 
   @override
   String get lockFailed => 'Nuk u kyç. Provo sërish.';
@@ -1503,10 +1499,12 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
   String get accessStrengthHintEmpty => 'Këshillë: disa fjalë të rastësishme.';
 
   @override
-  String get accessStrengthHintWeak => 'Bëje më të gjatë.';
+  String get accessStrengthHintWeak =>
+      'I lehtë për t\'u gjetur. Disa fjalë të rastësishme janë më të forta. Mund ta përdorësh gjithsesi.';
 
   @override
-  String get accessStrengthHintFair => 'Shto edhe disa fjalë.';
+  String get accessStrengthHintFair =>
+      'Mund të jetë më i fortë. Shto edhe disa fjalë. Mund ta përdorësh gjithsesi.';
 
   @override
   String get accessStrengthHintGood => 'I vështirë për t\'u gjetur.';
@@ -2559,7 +2557,7 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
 
   @override
   String accessStrengthHintShort(int count) {
-    return 'Përdor të paktën $count karaktere. Disa fjalë të rastësishme funksionojnë mirë.';
+    return 'Më i fortë me $count ose më shumë karaktere. Disa fjalë të rastësishme funksionojnë mirë. Mund ta përdorësh gjithsesi.';
   }
 
   @override

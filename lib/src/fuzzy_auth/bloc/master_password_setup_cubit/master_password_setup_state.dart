@@ -9,7 +9,7 @@ class MasterPasswordSetupState {
   const MasterPasswordSetupState({
     this.step = MasterPasswordSetupStep.password,
     this.status = StateStatus.initial,
-    this.tooWeak = false,
+    this.emptyPassword = false,
     this.failureType,
     this.recoveryKey,
     this.recoveryWrap,
@@ -23,7 +23,7 @@ class MasterPasswordSetupState {
 
   final MasterPasswordSetupStep step;
   final StateStatus status;
-  final bool tooWeak;
+  final bool emptyPassword;
   final CryptoCoreFailureType? failureType;
 
   /// Shown once on the recovery-key step and dropped with this state.
@@ -56,7 +56,7 @@ class MasterPasswordSetupState {
   MasterPasswordSetupState copyWith({
     MasterPasswordSetupStep? step,
     StateStatus? status,
-    bool? tooWeak,
+    bool? emptyPassword,
     CryptoCoreFailureType? failureType,
     bool? quickUnlockAvailable,
     bool? quickUnlockOn,
@@ -66,7 +66,7 @@ class MasterPasswordSetupState {
     return MasterPasswordSetupState(
       step: step ?? this.step,
       status: status ?? this.status,
-      tooWeak: tooWeak ?? false,
+      emptyPassword: emptyPassword ?? false,
       failureType: failureType,
       recoveryKey: dropRecoveryKey ? null : recoveryKey,
       recoveryWrap: dropRecoveryKey ? null : recoveryWrap,

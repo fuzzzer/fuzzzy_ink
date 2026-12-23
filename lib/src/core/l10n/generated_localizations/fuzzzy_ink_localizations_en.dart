@@ -225,8 +225,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
   String get close => 'Close';
 
   @override
-  String get chatAuthPasswordTooWeak =>
-      'Password is too weak. Use a longer one with letters, numbers and symbols.';
+  String get accessPasswordFirst => 'Type a password first.';
 
   @override
   String get biometricNotStrongEnough =>
@@ -807,9 +806,6 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
 
   @override
   String get lockChooseFileFirst => 'Choose a file first.';
-
-  @override
-  String get lockPasswordNotGood => 'It needs to reach Good.';
 
   @override
   String get lockFailed => 'Couldn\'t lock it. Try again.';
@@ -1484,10 +1480,12 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
   String get accessStrengthHintEmpty => 'Tip: a few random words.';
 
   @override
-  String get accessStrengthHintWeak => 'Make it longer.';
+  String get accessStrengthHintWeak =>
+      'Easy to guess. A few random words are stronger. You can still use it.';
 
   @override
-  String get accessStrengthHintFair => 'Add a few more words.';
+  String get accessStrengthHintFair =>
+      'Could be stronger. Add a few more words. You can still use it.';
 
   @override
   String get accessStrengthHintGood => 'Hard to guess.';
@@ -2530,7 +2528,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
 
   @override
   String accessStrengthHintShort(int count) {
-    return 'Use at least $count characters. A few random words work well.';
+    return 'Stronger with $count or more characters. A few random words work well. You can still use it.';
   }
 
   @override

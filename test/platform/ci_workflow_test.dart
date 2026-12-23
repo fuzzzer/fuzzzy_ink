@@ -86,15 +86,15 @@ void main() {
       'silicon, aarch64 Linux and armv7', () {
     const knownAnswers = '--locked -- vectors:: pq::';
     final rust = commands(jobs()['rust']!);
-    expect(rust, contains('test "\$(uname -m)" = x86_64'));
+    expect(rust, contains(r'test "$(uname -m)" = x86_64'));
     expect(knownAnswers.allMatches(rust).length, 2);
     expect(rust, contains('LIBCRUX_DISABLE_SIMD128: "1"'));
     expect(rust, contains('LIBCRUX_DISABLE_SIMD256: "1"'));
     final macos = commands(jobs()['macos']!);
-    expect(macos, contains('test "\$(uname -m)" = arm64'));
+    expect(macos, contains(r'test "$(uname -m)" = arm64'));
     expect(macos, contains(knownAnswers));
     final arm64 = commands(jobs()['rust-linux-arm64']!);
-    expect(arm64, contains('test "\$(uname -m)" = aarch64'));
+    expect(arm64, contains(r'test "$(uname -m)" = aarch64'));
     expect(arm64, contains(knownAnswers));
     expect(
       commands(jobs()['rust-armv7']!),

@@ -246,7 +246,7 @@ Opened in `L/core/dependency_injection.dart:51-62` with 5 collections; `compactO
 ```
 create(password):                                                           :64-107
   1 if loading: return
-  2 if !PasswordStrengthService.isStrongEnough(password) -> tooWeak        (>= 12 characters and "good", see 3.3)
+  2 if !PasswordStrengthService.isAccepted(password) -> emptyPassword      (anything but empty is taken, see 3.3)
   3 emit loading
   3b ChatAuthRepository.status() must answer notSetUp again, else failed, STOP (never erase keysMissing/ready/io)
   4 AppResetRepository.eraseEverything(keepFirstRunChoices: true)  (3.9)    failure -> failed, STOP
@@ -333,12 +333,33 @@ Levels: under 25 bits weak, under 40 fair, under 60 good, else strong. A passwor
 piece or fewer than 5 different characters is weak outright. The level is also capped by length: under 8
 characters weak, under 12 (`minNewPasswordLength`) at most fair. `isStrongEnough` ⇔ good or strong, so ≥ 12
 characters **and** ≥ 40 bits (round 1 set the length; round 2 the estimate; round 3 the patterns). No dictionary
-is shipped: an unusual long single word can still pass, and a random but pronounceable string can be refused.
-Applies to every NEW password: master, the vault's own password, Basics, Lock-with-password and archive export.
-Existing passwords are never re-checked (unlock and open paths do not call it, pinned by a test), so an older one
-keeps working until it is next changed. The meter says "Use at least 12 characters" while shorter. Not
-cryptography; the core accepts any non-empty password for wraps and **any password, even empty, for `0x05` blobs
-and password-mode files** (§15 OBS-R1).
+is shipped: an unusual long single word can still read as good, and a random but pronounceable string as fair.
+"Taken" and "refused" in the paragraphs above mean "reads as good or better" and "reads as weak or fair".
+
+**The estimate suggests; it refuses nothing (owner decision, 2026-12-23).** Every new password is accepted
+whatever the person types: master, the vault's own password, Basics, Lock-with-password and archive export. The
+one rule is `isAccepted(password) ⇔ password is not empty`, in the service and called at every place that used to
+call `isStrongEnough`; the core refuses an empty password by itself for every wrap, `0x05` blob and
+password-mode file (`PROTOCOL.md` §6.7, `master::refuse_empty`), so the Dart check only says it sooner.
+
+```
+new password typed (NewPasswordFields, the Lock field, the history-file sheet):
+  meter: four bars + level (Weak, Fair, Good, Strong) + one line
+    empty                 "Tip: a few random words."
+    under 12 characters   "Stronger with 12 or more characters. A few random words work well. You can still use it."
+    weak                  "Easy to guess. A few random words are stronger. You can still use it."
+    fair                  "Could be stronger. Add a few more words. You can still use it."
+    good / strong         "Hard to guess." / "Very hard to guess."
+  the page's own button (Set, Change, Lock, Save) is on as soon as something is typed
+  (and typed the same twice where the page asks twice): one tap goes on, no dialog, no second question
+  empty on a path with no disabled button (Lock, Basics): "Type a password first."
+```
+
+Why this is the owner's rule: the master password and the safe's own password guard keys that live only on this
+device, in the OS secure storage; whoever guesses at them must first hold the device, and the device is the
+person's own. What the reasoning does not cover is stated in `THREAT_MODEL.md` (R48): a password-locked text or
+file and a history file leave the device, and there the password is the only protection. Existing passwords were
+never re-checked and are not now (unlock and open paths call neither function, pinned by a test).
 
 ### 3.4 Unlock (`fuzzy_auth_cubit.dart:123-179`)
 
@@ -1133,7 +1154,8 @@ password_open_text(pw, text): decode_text (no storage-kind check needed: type mu
   aad = received bytes 0..31; derive_kek (caps); tag -> WrongPassword; non-UTF-8 -> Corrupt     :62-83
 ```
 
-- Lock with a password (`lock_flow_cubit.dart:142-156,220-275`): strength bar; text → `passwordSealText`, shown and
+- Lock with a password (`lock_flow_cubit.dart:142-156,220-275`): strength meter (a suggestion, §3.3), an empty
+  password refused; text → `passwordSealText`, shown and
   shared, **not stored**; file → `sealed_files/basics/<clean name>.fuzz` via `encryptFileWithPassword`.
 - Open → `PasswordText` / `PasswordFile` (`open_flow_cubit.dart:423-543`): empty password refused in Dart; text opened
   and shown, no history row; file opened into handoff, wiped on start-over / new open / close.
@@ -1143,7 +1165,7 @@ password_open_text(pw, text): decode_text (no storage-kind check needed: type mu
 Archive export (`FI/data/repositories/chat_archive_repository/chat_archive_repository.dart:32-105`):
 
 ```
-0 sheet: SensitiveScreen, GuardedTextField; Save only when isStrongEnough
+0 sheet: SensitiveScreen, GuardedTextField; meter as a suggestion; Save when the password is not empty
 1 output: phone -> handoff/<n>/fuzzzy_ink_archive_<YYYY-MM-DD>.fuzz ; desktop -> user-chosen path
 2 !CCS.isOpen -> storeLocked (checked once)
 3 rows = all messages ascending, every seal opened; none -> nothingToExport
@@ -1318,7 +1340,7 @@ Never: master, store, KEK, history, vault, file keys, Olm state, recovery-lock s
 | D-7 | PROTOCOL §4.1 order: chat-id shape check "before the store is touched" | `accept_invitation`/`complete_handshake` call `opened_mut()` before decoding, so a locked store answers `StoreLocked` before a malformed blob answers anything (`R/api/pairing.rs:52-55,73-76`); harmless ordering difference |
 | D-8 | PROTOCOL §4.4 step 4: the handshake header must be the version-1 shape with empty body | `complete_handshake` does not check `pictures_secret == None` or `body.is_empty()` (`R/pairing.rs:271-281`) |
 | D-9 | PROTOCOL §4.2: "Calling it again while the chat is still pending **regenerates**" (implied product path) | no Dart caller; re-invite = Remove + new chat id |
-| D-10 | PROTOCOL §9.5: archive export "the export dialog refuses weak and fair passwords" | same bar as everywhere (score ≥ 55 "good"); consistent, but the gate is a Dart heuristic, not core-enforced |
+| D-10 | PROTOCOL §9.5: archive export "the export dialog refuses weak and fair passwords" | same bar as everywhere (score ≥ 55 "good"); consistent, but the gate is a Dart heuristic, not core-enforced. Since 2026-12-23 no password is refused for its strength anywhere (§3.3) |
 | D-11 | PROTOCOL §10.4: row binding = direction ‖ "the UTF-8 of the row's `Fuzz/` blob text" | Dart passes the blob text **without** the `Fuzz/` prefix (`message_data_repository.dart:87-95`); consistent within the app, but a reimplementation from the spec would not open existing seals |
 | D-13 | THREAT_MODEL §2.3 / §2.8: Android secure storage described with explicit options | no `AndroidOptions` are passed (`default_constants.dart`); plugin defaults of `flutter_secure_storage` 10.3.4 apply |
 | D-14 | THREAT_MODEL §4.3: "wrong master passwords start growing waits **after five**" | the **5th** failure already sets a 30 s wait (`app_lock_throttle_data.dart:12-31`); biometric unlock and both recovery paths are not throttled |
@@ -1332,7 +1354,8 @@ Never: master, store, KEK, history, vault, file keys, Olm state, recovery-lock s
 
 - **OBS-R1 Empty password accepted for `0x05` blobs and password-mode files.** `seal_bytes` and
   `encrypt_with_password` never call `refuse_empty` (`R/passwords.rs:22-55`, `R/files.rs:100-110`). The app's
-  strength bar blocks it today; the core does not.
+  strength bar blocks it today; the core does not. **Fixed**: both refuse an empty password in the core
+  (`R/passwords.rs:45`, `R/files.rs:115`); since 2026-12-23 that is the only rule for a new password (§3.3).
 - **OBS-R2 Counter jump by a peer.** The counter is peer-chosen inside the authenticated header; a malicious peer can
   send `counter = u64::MAX`, after which every later honest message is `TooOld` (`R/counters.rs:28-49`). Only a peer
   can do it (Olm authenticates), so it is a self-inflicted denial, but it is unbounded.
@@ -1507,8 +1530,8 @@ The sections above carry the detail; this is the list.
 - **Limits** (§6.5, §8): a text is at most 1 048 576 bytes of UTF-8; as pasted text or as a text file a message is
   at most 1 485 482 characters or bytes, one figure in the app and the core.
 - **Kept files** (§8.5, §9.3): the container is synced under its final name before the acknowledgement.
-- **Passwords** (§3.3), **the wrong-password wait** (§3.4), **old fingerprint copies** (§1, §2.1): as described
-  there.
+- **Passwords** (§3.3: since 2026-12-23 strength is a suggestion and only an empty password is refused), **the
+  wrong-password wait** (§3.4), **old fingerprint copies** (§1, §2.1): as described there.
 - **Release**: release signing is managed outside this repository's code work; `RELEASE.md` and the signing
   steps of the workflow are as published.
 

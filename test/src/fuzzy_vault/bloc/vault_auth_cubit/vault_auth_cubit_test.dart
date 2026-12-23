@@ -180,14 +180,14 @@ void main() {
     );
 
     blocTest<VaultAuthCubit, VaultAuthState>(
-      'a weak password fails before anything is saved',
+      'an empty password fails before anything is saved',
       setUp: () {
-        when(() => mockCryptoRepo.initializeVault('weak')).thenAnswer(
-          (_) async => const VaultFailure(VaultFailureType.weakPassword),
+        when(() => mockCryptoRepo.initializeVault('')).thenAnswer(
+          (_) async => const VaultFailure(VaultFailureType.emptyPassword),
         );
       },
       build: buildCubit,
-      act: (cubit) => cubit.createVault('weak'),
+      act: (cubit) => cubit.createVault(''),
       expect: () => [
         isA<VaultAuthState>()
             .having((s) => s.status, 'status', StateStatus.loading),
@@ -196,7 +196,7 @@ void main() {
             .having(
               (s) => s.failureType,
               'failureType',
-              VaultFailureType.weakPassword,
+              VaultFailureType.emptyPassword,
             )
             .having((s) => s.masterKey, 'masterKey', isNull),
       ],

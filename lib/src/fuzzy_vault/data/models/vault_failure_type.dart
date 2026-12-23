@@ -2,7 +2,10 @@ enum VaultFailureType {
   // Auth failures
   incorrectMasterPassword,
   incorrectCustomPassword,
-  weakPassword,
+
+  /// Nothing was typed as a new password. Any other new password is taken;
+  /// its strength is a suggestion (owner decision, 2026-12-23).
+  emptyPassword,
   vaultNotInitialized,
   vaultAlreadyExists,
 

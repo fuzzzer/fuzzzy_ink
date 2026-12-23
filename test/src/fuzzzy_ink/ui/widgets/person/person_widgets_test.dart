@@ -153,13 +153,16 @@ void main() {
 
         await tester.enterText(find.byType(TextField), 'abc');
         await tester.pump();
+        // A suggestion, and Save is on: any password is the person's
+        // choice (owner decision, 2026-12-23).
         expect(
           find.text(
-            'Use at least 12 characters. A few random words work well.',
+            'Stronger with 12 or more characters. A few random words work '
+            'well. You can still use it.',
           ),
           findsOneWidget,
         );
-        expect(saveButton(tester).onPressed, isNull);
+        expect(saveButton(tester).onPressed, isNotNull);
 
         await tester.enterText(
           find.byType(TextField),

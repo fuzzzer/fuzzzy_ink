@@ -151,8 +151,10 @@
   },
   "close": "Close",
   "@close": {},
-  "chatAuthPasswordTooWeak": "Password is too weak. Use a longer one with letters, numbers and symbols.",
-  "@chatAuthPasswordTooWeak": {},
+  "accessPasswordFirst": "Type a password first.",
+  "@accessPasswordFirst": {
+    "description": "Shown when a new password is asked for and nothing was typed. Any other password is taken; its strength is only a suggestion (owner decision, 2026-12-23)."
+  },
   "biometricNotStrongEnough": "Fingerprint or face unlock on this device isn't strong enough to protect your password. Keep unlocking with your password.",
   "@biometricNotStrongEnough": {},
   "biometricNotTurnedOn": "Quick unlock was not turned on.",
@@ -755,10 +757,6 @@
   },
   "lockChooseFileFirst": "Choose a file first.",
   "@lockChooseFileFirst": {
-    "description": "Fuzzzy Ink redesign, Lock and Open flows (DESIGN.md copy table)."
-  },
-  "lockPasswordNotGood": "It needs to reach Good.",
-  "@lockPasswordNotGood": {
     "description": "Fuzzzy Ink redesign, Lock and Open flows (DESIGN.md copy table)."
   },
   "lockFailed": "Couldn't lock it. Try again.",
@@ -1681,11 +1679,11 @@
   "@accessStrengthHintEmpty": {
     "description": "Fuzzzy Ink redesign, access screens (DESIGN.md copy table)."
   },
-  "accessStrengthHintWeak": "Make it longer.",
+  "accessStrengthHintWeak": "Easy to guess. A few random words are stronger. You can still use it.",
   "@accessStrengthHintWeak": {
     "description": "Fuzzzy Ink redesign, access screens (DESIGN.md copy table)."
   },
-  "accessStrengthHintFair": "Add a few more words.",
+  "accessStrengthHintFair": "Could be stronger. Add a few more words. You can still use it.",
   "@accessStrengthHintFair": {
     "description": "Fuzzzy Ink redesign, access screens (DESIGN.md copy table)."
   },
@@ -2975,9 +2973,9 @@
   "@accessKeysMissing": {
     "description": "Lock screen, security analysis round 1 (2026-12-21): the key blobs are gone from the secure storage while chats or the safe are still on the device. Nothing was erased; erasing is only by the person's choice."
   },
-  "accessStrengthHintShort": "Use at least {count} characters. A few random words work well.",
+  "accessStrengthHintShort": "Stronger with {count} or more characters. A few random words work well. You can still use it.",
   "@accessStrengthHintShort": {
-    "description": "Password meter hint while a new password is shorter than the app's minimum (security analysis round 1, 2026-12-21). {count} is the minimum length (12).",
+    "description": "Password meter hint while a new password is shorter than the suggested length. A suggestion: the password can still be used (owner decision, 2026-12-23). {count} is the suggested length (12).",
     "placeholders": {
       "count": {
         "type": "int"

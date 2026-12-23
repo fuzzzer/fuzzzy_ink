@@ -12,11 +12,10 @@ class PasswordStrengthService {
   static const kHasNumbers = 'Has numbers';
   static const kHasSpecialChars = 'Has special characters';
 
-  /// The shortest new password the app takes (security analysis round 1,
-  /// 2026-12-21: four characters of four kinds, or a capitalised six-letter
-  /// word, scored "good"). Shorter is at most "fair", under 8 "weak". Only
-  /// new passwords meet this bar: a password set earlier keeps opening
-  /// what it locked, and meets it when it is next changed.
+  /// The length the meter suggests for a new password (security analysis
+  /// round 1, 2026-12-21: four characters of four kinds, or a capitalised
+  /// six-letter word, scored "good"). Shorter is at most "fair", under 8
+  /// "weak". A suggestion only: a shorter password is taken ([isAccepted]).
   static const minNewPasswordLength = 12;
 
   /// Fewer different characters than this is a pattern, not a password.
@@ -29,7 +28,7 @@ class PasswordStrengthService {
   static final _repeatedUnitPattern = RegExp(r'^(.{1,6})\1+$');
   static final _nonLetterEdgesPattern = RegExp(r'^[^a-z]+|[^a-z]+$');
 
-  /// The guesses a new password must take, as bits: "good". Under it, a
+  /// The guesses the meter suggests for a new password, as bits: "good". Under it, a
   /// password of any length is "fair" at most (security analysis round 2,
   /// 2026-12-22: twelve digits and two plain words used to pass). Four
   /// random common words reach it; so do thirteen random digits or eight
@@ -40,11 +39,19 @@ class PasswordStrengthService {
   static const fairBits = 25;
   static const strongBits = 60;
 
-  /// The bar every new password in the app must reach — the master
-  /// password, a vault password, a Basics password, a password-locked text
-  /// or file, an archive password: "good" or better, which needs at least
-  /// [minNewPasswordLength] characters and [goodBits] of guessing. Only
-  /// new passwords meet it; one set earlier keeps working.
+  /// The one rule for every new password in the app — the master password,
+  /// a vault password, a Basics password, a password-locked text or file,
+  /// an archive password: anything the person types is taken, except
+  /// nothing at all (owner decision, 2026-12-23). The password guards keys
+  /// that live only on this device, so whoever attacks it must first hold
+  /// the device, and the device is the person's own. Strength is advice
+  /// ([isStrongEnough], the meter), never a refusal.
+  bool isAccepted(String password) => password.isNotEmpty;
+
+  /// What the meter suggests, never a condition: "good" or better, which
+  /// needs at least [minNewPasswordLength] characters and [goodBits] of
+  /// guessing. Under it the meter says how to make the password stronger
+  /// and that it can still be used.
   bool isStrongEnough(String password) {
     final level = assess(password).level;
     return level == PasswordStrengthLevel.good ||
@@ -86,7 +93,7 @@ class PasswordStrengthService {
     );
   }
 
-  /// Whether [password] is shorter than a new password may be; the meter
+  /// Whether [password] is shorter than the suggested length; the meter
   /// says so instead of its level hint.
   bool isTooShort(String password) =>
       password.runes.length < minNewPasswordLength;

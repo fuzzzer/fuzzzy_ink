@@ -5,8 +5,9 @@ import 'package:fuzzzy_ui_kit/fuzzzy_ui_kit.dart';
 /// A new password and its confirmation in the redesign (DESIGN.md section
 /// 4.1): the field with its eye, the strength meter (Weak · Fair · Good ·
 /// Strong), then "Type it again" with one short line while the two differ.
-/// The caller's button stays off until [isReady]; the caller rebuilds on
-/// every keystroke.
+/// The caller's button stays off until [isReady]: something typed, and typed
+/// the same twice. The meter only suggests; a weak password goes on with the
+/// same one tap. The caller rebuilds on every keystroke.
 class NewPasswordFields extends StatelessWidget {
   const NewPasswordFields({
     super.key,
@@ -27,15 +28,14 @@ class NewPasswordFields extends StatelessWidget {
   final VoidCallback? onSubmitted;
   final String qaId;
 
-  /// Whether the two fields hold one password that reaches the bar
-  /// ("Good" or better).
+  /// Whether the two fields hold one password the app takes: anything but
+  /// nothing ([PasswordStrengthService.isAccepted]).
   static bool isReady({
     required String password,
     required String confirm,
   }) =>
-      password.isNotEmpty &&
       password == confirm &&
-      sl.get<PasswordStrengthService>().isStrongEnough(password);
+      sl.get<PasswordStrengthService>().isAccepted(password);
 
   @override
   Widget build(BuildContext context) {

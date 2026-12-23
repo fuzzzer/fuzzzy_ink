@@ -135,7 +135,7 @@ class _MasterPasswordRecoveryViewState
       );
       return;
     }
-    if (!state.status.isFailed || state.tooWeak) return;
+    if (!state.status.isFailed || state.emptyPassword) return;
     final failure = state.failureType;
     if (failure == CryptoCoreFailureType.corrupt ||
         failure == CryptoCoreFailureType.wrongPassword) {

@@ -236,11 +236,21 @@ void main() {
         _failureOf(
           await repository.useOwnPassword(
             masterPassword: _master,
-            newPassword: 'abc',
+            newPassword: '',
             metadata: metadata,
           ),
         ),
-        VaultFailureType.weakPassword,
+        VaultFailureType.emptyPassword,
+      );
+      // A weak one is taken: its strength is a suggestion (owner decision,
+      // 2026-12-23). Nothing is stored by this call.
+      expect(
+        await repository.useOwnPassword(
+          masterPassword: _master,
+          newPassword: 'abc',
+          metadata: metadata,
+        ),
+        isA<VaultSuccess<CryptoCoreVaultOwnPassword>>(),
       );
       expect(
         _failureOf(
@@ -383,7 +393,7 @@ void main() {
       key.dispose();
     });
 
-    test('wrong password → incorrectMasterPassword; weak → weakPassword',
+    test('wrong password → incorrectMasterPassword; empty → emptyPassword',
         () async {
       final metadata = (await ownVault()).metadata;
       expect(
@@ -395,8 +405,8 @@ void main() {
         VaultFailureType.incorrectMasterPassword,
       );
       expect(
-        _failureOf(await repository.rewrap(_password, 'abc', metadata)),
-        VaultFailureType.weakPassword,
+        _failureOf(await repository.rewrap(_password, '', metadata)),
+        VaultFailureType.emptyPassword,
       );
 
       final tampered = base64Decode(metadata.verificationToken);
@@ -491,11 +501,11 @@ void main() {
         _failureOf(
           await repository.recover(
             recoveryKey: switched.recoveryKey,
-            newPassword: 'short',
+            newPassword: '',
             metadata: metadata,
           ),
         ),
-        VaultFailureType.weakPassword,
+        VaultFailureType.emptyPassword,
       );
       // The first run's key (or one somebody made with the master password
       // before the switch) opens nothing any more.

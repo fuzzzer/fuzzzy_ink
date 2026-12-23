@@ -4,7 +4,7 @@ import 'package:fuzzzy_ink/src/src.dart';
 part 'master_password_recovery_state.dart';
 
 /// The forgotten-password path: the recovery key sets a new master password
-/// ("good" or better) and opens the app.
+/// (anything but an empty one) and opens the app.
 class MasterPasswordRecoveryCubit extends Cubit<MasterPasswordRecoveryState> {
   MasterPasswordRecoveryCubit({
     required ChatAuthRepository chatAuthRepository,
@@ -19,19 +19,19 @@ class MasterPasswordRecoveryCubit extends Cubit<MasterPasswordRecoveryState> {
   final FuzzyAuthStore _fuzzyAuthStore;
   final PasswordStrengthService _passwordStrengthService;
 
-  bool isStrongEnough(String password) =>
-      _passwordStrengthService.isStrongEnough(password);
+  bool isAccepted(String password) =>
+      _passwordStrengthService.isAccepted(password);
 
   Future<void> recover({
     required String recoveryKey,
     required String newPassword,
   }) async {
     if (state.status.isLoading) return;
-    if (!isStrongEnough(newPassword)) {
+    if (!isAccepted(newPassword)) {
       emit(
         const MasterPasswordRecoveryState(
           status: StateStatus.failed,
-          tooWeak: true,
+          emptyPassword: true,
         ),
       );
       return;

@@ -226,8 +226,7 @@ class FuzzzyInkLocalizationsHr extends FuzzzyInkLocalizations {
   String get close => 'Zatvori';
 
   @override
-  String get chatAuthPasswordTooWeak =>
-      'Lozinka je preslaba. Upotrijebi dulju, sa slovima, brojevima i simbolima.';
+  String get accessPasswordFirst => 'Prvo upiši lozinku.';
 
   @override
   String get biometricNotStrongEnough =>
@@ -818,9 +817,6 @@ class FuzzzyInkLocalizationsHr extends FuzzzyInkLocalizations {
 
   @override
   String get lockChooseFileFirst => 'Najprije odaberi datoteku.';
-
-  @override
-  String get lockPasswordNotGood => 'Mora doseći razinu Dobra.';
 
   @override
   String get lockFailed => 'Zaključavanje nije uspjelo. Pokušaj ponovno.';
@@ -1500,10 +1496,12 @@ class FuzzzyInkLocalizationsHr extends FuzzzyInkLocalizations {
   String get accessStrengthHintEmpty => 'Savjet: nekoliko nasumičnih riječi.';
 
   @override
-  String get accessStrengthHintWeak => 'Produlji je.';
+  String get accessStrengthHintWeak =>
+      'Lako ju je pogoditi. Nekoliko nasumičnih riječi je jače. Ipak je možeš upotrijebiti.';
 
   @override
-  String get accessStrengthHintFair => 'Dodaj još nekoliko riječi.';
+  String get accessStrengthHintFair =>
+      'Može biti jača. Dodaj još nekoliko riječi. Ipak je možeš upotrijebiti.';
 
   @override
   String get accessStrengthHintGood => 'Teško ju je pogoditi.';
@@ -2555,7 +2553,7 @@ class FuzzzyInkLocalizationsHr extends FuzzzyInkLocalizations {
 
   @override
   String accessStrengthHintShort(int count) {
-    return 'Upotrijebi najmanje $count znakova. Nekoliko nasumičnih riječi dobar je izbor.';
+    return 'Jača je s $count ili više znakova. Nekoliko nasumičnih riječi dobar je izbor. Ipak je možeš upotrijebiti.';
   }
 
   @override

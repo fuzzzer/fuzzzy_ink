@@ -222,11 +222,20 @@ void main() {
     ],
   );
 
-  test('a weak password never reaches the core', () async {
+  test('an empty password never reaches the core', () async {
+    final cubit = build();
+    await cubit.create('');
+    expect(cubit.state.emptyPassword, isTrue);
+    verifyNever(() => chatAuth.prepareSetUp(any()));
+    await cubit.close();
+  });
+
+  test('a weak password is taken: strength is a suggestion (owner, 2026-12-23)',
+      () async {
     final cubit = build();
     await cubit.create('abc');
-    expect(cubit.state.tooWeak, isTrue);
-    verifyNever(() => chatAuth.prepareSetUp(any()));
+    expect(cubit.state.emptyPassword, isFalse);
+    verify(() => chatAuth.prepareSetUp('abc')).called(1);
     await cubit.close();
   });
 

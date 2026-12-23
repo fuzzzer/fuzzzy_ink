@@ -18,8 +18,8 @@ part 'lock_flow_state.dart';
 ///   ([FileProcessingCubit] for sending), which writes the `.fuzz` into the
 ///   person's sealed folder and the history row; this cubit follows it for
 ///   the progress, Pause and Cancel;
-/// - with a password (Basics): text or a file locked under a password that
-///   must reach "good"; the file lands in the sealed Basics folder. Nothing
+/// - with a password (Basics): text or a file locked under a password
+///   (any but an empty one); the file lands in the sealed Basics folder. Nothing
 ///   goes into anyone's history.
 ///
 /// The original file stays where it was; on a phone the picker's copy is
@@ -102,9 +102,10 @@ class LockFlowCubit extends Cubit<LockFlowState> {
     if (!isFile && utf8.encode(text).length > maxTextBytes) {
       return _fail(LockFailure.textTooLong);
     }
-    if (target.isPassword &&
-        !passwordStrengthService.isStrongEnough(password)) {
-      return _fail(LockFailure.passwordNotGood);
+    // Any password locks except an empty one; the meter under the field
+    // only suggests (owner decision, 2026-12-23).
+    if (target.isPassword && !passwordStrengthService.isAccepted(password)) {
+      return _fail(LockFailure.passwordMissing);
     }
 
     emit(state.copyWith(isBusy: true, clearFailure: true));

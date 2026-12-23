@@ -229,8 +229,7 @@ class FuzzzyInkLocalizationsSw extends FuzzzyInkLocalizations {
   String get close => 'Funga';
 
   @override
-  String get chatAuthPasswordTooWeak =>
-      'Nenosiri ni dhaifu mno. Tumia refu zaidi lenye herufi, nambari na alama.';
+  String get accessPasswordFirst => 'Andika nenosiri kwanza.';
 
   @override
   String get biometricNotStrongEnough =>
@@ -824,9 +823,6 @@ class FuzzzyInkLocalizationsSw extends FuzzzyInkLocalizations {
 
   @override
   String get lockChooseFileFirst => 'Chagua faili kwanza.';
-
-  @override
-  String get lockPasswordNotGood => 'Linahitaji kufika Nzuri.';
 
   @override
   String get lockFailed => 'Imeshindwa kukifunga. Jaribu tena.';
@@ -1507,10 +1503,12 @@ class FuzzzyInkLocalizationsSw extends FuzzzyInkLocalizations {
   String get accessStrengthHintEmpty => 'Kidokezo: maneno machache ya nasibu.';
 
   @override
-  String get accessStrengthHintWeak => 'Liongeze urefu.';
+  String get accessStrengthHintWeak =>
+      'Ni rahisi kubahatisha. Maneno machache ya nasibu ni imara zaidi. Bado unaweza kulitumia.';
 
   @override
-  String get accessStrengthHintFair => 'Ongeza maneno machache zaidi.';
+  String get accessStrengthHintFair =>
+      'Linaweza kuwa imara zaidi. Ongeza maneno machache zaidi. Bado unaweza kulitumia.';
 
   @override
   String get accessStrengthHintGood => 'Ni vigumu kubahatisha.';
@@ -2565,7 +2563,7 @@ class FuzzzyInkLocalizationsSw extends FuzzzyInkLocalizations {
 
   @override
   String accessStrengthHintShort(int count) {
-    return 'Tumia angalau herufi $count. Maneno machache ya nasibu yanafaa.';
+    return 'Ni imara zaidi likiwa na herufi $count au zaidi. Maneno machache ya nasibu yanafaa. Bado unaweza kulitumia.';
   }
 
   @override

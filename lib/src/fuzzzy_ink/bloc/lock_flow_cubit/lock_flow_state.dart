@@ -26,7 +26,7 @@ enum LockPhase {
 enum LockFailure {
   writeSomethingFirst,
   chooseFileFirst,
-  passwordNotGood,
+  passwordMissing,
 
   /// The text is over what one locked message can carry.
   textTooLong,

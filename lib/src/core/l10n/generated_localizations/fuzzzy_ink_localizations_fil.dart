@@ -228,8 +228,7 @@ class FuzzzyInkLocalizationsFil extends FuzzzyInkLocalizations {
   String get close => 'Isara';
 
   @override
-  String get chatAuthPasswordTooWeak =>
-      'Masyadong mahina ang password. Gumamit ng mas mahaba na may mga letra, numero at simbolo.';
+  String get accessPasswordFirst => 'Mag-type muna ng password.';
 
   @override
   String get biometricNotStrongEnough =>
@@ -827,9 +826,6 @@ class FuzzzyInkLocalizationsFil extends FuzzzyInkLocalizations {
 
   @override
   String get lockChooseFileFirst => 'Pumili muna ng file.';
-
-  @override
-  String get lockPasswordNotGood => 'Kailangan itong umabot sa Mabuti.';
 
   @override
   String get lockFailed => 'Hindi na-lock. Subukan ulit.';
@@ -1510,10 +1506,12 @@ class FuzzzyInkLocalizationsFil extends FuzzzyInkLocalizations {
   String get accessStrengthHintEmpty => 'Tip: ilang random na salita.';
 
   @override
-  String get accessStrengthHintWeak => 'Habaan pa.';
+  String get accessStrengthHintWeak =>
+      'Madaling hulaan. Mas malakas ang ilang random na salita. Magagamit mo pa rin ito.';
 
   @override
-  String get accessStrengthHintFair => 'Magdagdag ng ilan pang salita.';
+  String get accessStrengthHintFair =>
+      'Puwede pa itong palakasin. Magdagdag ng ilan pang salita. Magagamit mo pa rin ito.';
 
   @override
   String get accessStrengthHintGood => 'Mahirap hulaan.';
@@ -2578,7 +2576,7 @@ class FuzzzyInkLocalizationsFil extends FuzzzyInkLocalizations {
 
   @override
   String accessStrengthHintShort(int count) {
-    return 'Gumamit ng hindi bababa sa $count character. Mainam ang ilang random na salita.';
+    return 'Mas malakas kung $count o higit pang character. Mainam ang ilang random na salita. Magagamit mo pa rin ito.';
   }
 
   @override

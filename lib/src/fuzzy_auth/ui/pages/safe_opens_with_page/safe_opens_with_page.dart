@@ -105,8 +105,7 @@ class _SafeOpensWithPageState extends State<SafeOpensWithPage> {
       showInkToast(
         context,
         message: switch (failure) {
-          VaultFailureType.weakPassword =>
-            localizations.chatAuthPasswordTooWeak,
+          VaultFailureType.emptyPassword => localizations.accessPasswordFirst,
           VaultFailureType.tooManyAttempts => localizations.accessTooManyTries,
           _ => localizations.unknownError,
         },

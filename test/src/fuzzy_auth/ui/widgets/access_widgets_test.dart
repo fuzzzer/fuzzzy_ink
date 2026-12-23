@@ -25,8 +25,20 @@ void main() {
 
     await pumpRedesign(tester, const PasswordMeter(password: 'abc'));
     expect(find.text(l10n.accessStrengthWeak), findsOneWidget);
-    // Short of the length every new password needs: the meter says it.
+    // Short of the suggested length: the meter says it, and that the
+    // password can still be used.
     expect(find.text(l10n.accessStrengthHintShort(12)), findsOneWidget);
+    expect(l10n.accessStrengthHintShort(12), endsWith('You can still use it.'));
+
+    // Long enough but easy to guess: a suggestion, never a refusal.
+    await pumpRedesign(
+      tester,
+      const PasswordMeter(password: 'passwordpassword'),
+    );
+    expect(find.text(l10n.accessStrengthWeak), findsOneWidget);
+    expect(find.text(l10n.accessStrengthHintWeak), findsOneWidget);
+    expect(l10n.accessStrengthHintWeak, endsWith('You can still use it.'));
+    expect(l10n.accessStrengthHintFair, endsWith('You can still use it.'));
 
     await pumpRedesign(
       tester,
@@ -37,6 +49,20 @@ void main() {
       tester.getSemantics(find.byKey(const Key('meter.password'))).label,
       l10n.accessStrengthLabel(l10n.accessStrengthStrong),
     );
+  });
+
+  test(
+      'new password fields are ready with any password typed the same '
+      'twice, weak ones included; never with nothing (owner, 2026-12-23)', () {
+    for (final password in ['a', 'abc', 'password', '123456', 'ნინო']) {
+      expect(
+        NewPasswordFields.isReady(password: password, confirm: password),
+        isTrue,
+        reason: password,
+      );
+    }
+    expect(NewPasswordFields.isReady(password: '', confirm: ''), isFalse);
+    expect(NewPasswordFields.isReady(password: 'abc', confirm: 'abd'), isFalse);
   });
 
   testWidgets('the password field hides, shows, and waits when disabled',

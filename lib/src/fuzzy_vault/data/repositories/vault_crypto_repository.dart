@@ -183,8 +183,8 @@ class VaultCryptoRepository {
     }
   }
 
-  /// Gives a vault the master password opens its own [newPassword] ("good"
-  /// or better): the core draws a new vault key and a new recovery key
+  /// Gives a vault the master password opens its own [newPassword] (anything
+  /// but an empty one): the core draws a new vault key and a new recovery key
   /// (security review 2026-10-26). Nothing is stored here: the caller
   /// re-seals the items ([reseal], through [VaultRepository.rekey]), then
   /// keeps the new wrapping, and offers the recovery key to save.
@@ -194,8 +194,8 @@ class VaultCryptoRepository {
     required VaultMetadata metadata,
   }) async {
     try {
-      if (!passwordStrengthService.isStrongEnough(newPassword)) {
-        return const VaultFailure(VaultFailureType.weakPassword);
+      if (!passwordStrengthService.isAccepted(newPassword)) {
+        return const VaultFailure(VaultFailureType.emptyPassword);
       }
       final wrapRes = await chatAuthRepository.passwordWrap();
       if (wrapRes is CryptoCoreFailure<Uint8List>) {
@@ -311,8 +311,8 @@ class VaultCryptoRepository {
     VaultMetadata metadata,
   ) async {
     try {
-      if (!passwordStrengthService.isStrongEnough(newPassword)) {
-        return const VaultFailure(VaultFailureType.weakPassword);
+      if (!passwordStrengthService.isAccepted(newPassword)) {
+        return const VaultFailure(VaultFailureType.emptyPassword);
       }
 
       final rewrapRes = await cryptoCoreService.vaultRewrap(
@@ -367,8 +367,8 @@ class VaultCryptoRepository {
   }
 
   /// The recovery key opens a vault with its own password: with
-  /// [newPassword] the vault keeps its own password, now that one ("good" or
-  /// better); without it the vault goes back under the master key. The
+  /// [newPassword] the vault keeps its own password, now that one (anything
+  /// but an empty one); without it the vault goes back under the master key. The
   /// answer is the unlocked key and the metadata to save; the recovery copy
   /// stays valid for a new own password and is dropped by the caller after a
   /// switch to the master password ([dropRecoveryCopy]).
@@ -379,8 +379,8 @@ class VaultCryptoRepository {
   }) async {
     try {
       if (newPassword != null &&
-          !passwordStrengthService.isStrongEnough(newPassword)) {
-        return const VaultFailure(VaultFailureType.weakPassword);
+          !passwordStrengthService.isAccepted(newPassword)) {
+        return const VaultFailure(VaultFailureType.emptyPassword);
       }
       final blobsRes = await chatAuthRepository.keyBlobs();
       if (blobsRes is CryptoCoreFailure<MasterKeyBlobs>) {

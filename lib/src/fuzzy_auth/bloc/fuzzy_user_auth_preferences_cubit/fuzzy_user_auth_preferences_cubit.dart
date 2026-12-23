@@ -55,10 +55,10 @@ class FuzzyUserAuthPreferencesCubit
           ),
         );
 
-  /// The bar the vault and the archive export set: "good" or better. Only
-  /// a new or changed password must reach it; an existing one still unlocks.
-  bool isStrongEnough(String password) =>
-      _passwordStrengthService.isStrongEnough(password);
+  /// Any new password is taken except an empty one; its strength is the
+  /// meter's suggestion.
+  bool isAccepted(String password) =>
+      _passwordStrengthService.isAccepted(password);
 
   Future<void> loadRecoveryKeyStatus() async {
     final hasRes = await _chatAuthRepository.hasRecoveryKey();
@@ -119,8 +119,8 @@ class FuzzyUserAuthPreferencesCubit
     required String newPassword,
   }) async {
     const action = AuthPreferencesAction.changePassword;
-    if (!isStrongEnough(newPassword)) {
-      _emitFailed(action, currentContextLocalization.chatAuthPasswordTooWeak);
+    if (!isAccepted(newPassword)) {
+      _emitFailed(action, currentContextLocalization.accessPasswordFirst);
       return;
     }
     if (await _isWaiting(_masterCount)) {

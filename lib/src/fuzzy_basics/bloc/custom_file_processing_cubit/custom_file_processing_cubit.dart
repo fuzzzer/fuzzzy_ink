@@ -49,16 +49,16 @@ class CustomFileProcessingCubit<
     );
   }
 
-  /// Queues [filePaths] under [customKey]. A password that seals files must
-  /// reach the app's bar, as for Basics text ("good" or better, security
-  /// review 2026-10-22): a weaker one queues nothing and returns `false`.
-  /// Opening accepts any password, since the sender chose it.
+  /// Queues [filePaths] under [customKey]. Any password seals files except
+  /// an empty one, as for Basics text (owner decision, 2026-12-23): an
+  /// empty one queues nothing and returns `false`. Opening accepts any
+  /// password, since the sender chose it.
   bool addFilesToProcess({
     required List<String> filePaths,
     required String customKey,
   }) {
     if (processingOption is FileEncryptionOption &&
-        !passwordStrengthService.isStrongEnough(customKey)) {
+        !passwordStrengthService.isAccepted(customKey)) {
       return false;
     }
 

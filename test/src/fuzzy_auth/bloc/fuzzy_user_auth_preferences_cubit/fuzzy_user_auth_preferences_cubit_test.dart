@@ -79,19 +79,35 @@ void main() {
         passwordStrengthService: PasswordStrengthService(),
       );
 
-  test('"good" and "strong" pass; "weak" and "fair" do not', () {
+  test('every password is taken except an empty one (owner, 2026-12-23)', () {
     final cubit = buildCubit();
-    expect(cubit.isStrongEnough(''), isFalse);
-    expect(cubit.isStrongEnough(weak), isFalse);
-    expect(cubit.isStrongEnough(fair), isFalse);
-    expect(cubit.isStrongEnough('password123'), isFalse);
-    expect(cubit.isStrongEnough(good), isTrue);
+    expect(cubit.isAccepted(''), isFalse);
+    expect(cubit.isAccepted(weak), isTrue);
+    expect(cubit.isAccepted(fair), isTrue);
+    expect(cubit.isAccepted('password123'), isTrue);
+    expect(cubit.isAccepted(good), isTrue);
     cubit.close();
   });
 
-  for (final password in [weak, fair]) {
+  for (final password in [weak, fair, 'password123']) {
+    test('changing to "$password" goes to the core like any other', () async {
+      final cubit = buildCubit();
+      await cubit.changePassword(oldPassword: good, newPassword: password);
+      expect(cubit.state.activationStatus, StateStatus.success);
+      verify(
+        () => chatAuthRepository.changePassword(
+          oldPassword: good,
+          newPassword: password,
+        ),
+      ).called(1);
+      await cubit.close();
+    });
+  }
+
+  for (final password in ['']) {
     blocTest<FuzzyUserAuthPreferencesCubit, FuzzyUserAuthPreferencesState>(
-      'changing to "$password" fails before the old one is even checked',
+      'changing to an empty password fails before the old one is even '
+      'checked',
       build: buildCubit,
       act: (cubit) =>
           cubit.changePassword(oldPassword: 'x', newPassword: password),
@@ -101,7 +117,7 @@ void main() {
             .having(
               (s) => s.activationFailure?.message,
               'message',
-              FuzzzyInkLocalizationsEn().chatAuthPasswordTooWeak,
+              FuzzzyInkLocalizationsEn().accessPasswordFirst,
             ),
       ],
       verify: (_) {

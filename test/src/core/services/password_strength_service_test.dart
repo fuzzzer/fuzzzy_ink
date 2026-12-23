@@ -255,6 +255,39 @@ void main() {
     });
 
     test(
+        'every password is accepted except an empty one (owner decision, '
+        '2026-12-23)', () {
+      expect(service.isAccepted(''), isFalse);
+      for (final password in [
+        'a',
+        ' ',
+        '1234',
+        'password',
+        'qwerty',
+        'aaaa',
+        'ნ',
+        r'Kx9#mQ2$vL7pR4',
+      ]) {
+        expect(service.isAccepted(password), isTrue, reason: password);
+      }
+    });
+
+    test(
+        'strength refuses nothing: no file of the app calls the strength '
+        'check as a condition, only the service that defines it', () {
+      final callers = Directory('lib/src')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((file) => file.path.endsWith('.dart'))
+          .where((file) => file.readAsStringSync().contains('isStrongEnough'))
+          .map((file) => file.path.replaceAll(r'\', '/'))
+          .toList();
+      const definedIn = 'lib/src/core/services/password_strength_service/'
+          'password_strength_service.dart';
+      expect(callers, [definedIn]);
+    });
+
+    test(
         'an existing password is never measured: the gate has no caller '
         'on an unlock path', () {
       // Pinned from the source: unlocking calls no strength check.

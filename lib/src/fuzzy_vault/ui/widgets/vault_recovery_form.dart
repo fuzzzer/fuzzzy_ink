@@ -76,7 +76,7 @@ class _VaultRecoveryFormState extends State<VaultRecoveryForm> {
       null => null,
       VaultFailureType.recoveryKeyTypo => localizations.recoveryKeyTypo,
       VaultFailureType.recoveryKeyWrong => localizations.recoveryKeyWrong,
-      VaultFailureType.weakPassword => localizations.chatAuthPasswordTooWeak,
+      VaultFailureType.emptyPassword => localizations.accessPasswordFirst,
       _ => localizations.unknownError,
     };
   }

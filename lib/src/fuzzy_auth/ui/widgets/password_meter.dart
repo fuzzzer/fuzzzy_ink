@@ -5,8 +5,10 @@ import 'package:fuzzzy_ui_kit/fuzzzy_ui_kit.dart';
 /// The redesign's strength meter (DESIGN.md section 4.1): four short bars,
 /// one hint ("Tip: a few random words." … "Very hard to guess.") and the
 /// level (Weak · Fair · Good · Strong). The level comes from the app's one
-/// strength check ([PasswordStrengthService]); a new password must reach
-/// Good. The level is said in words, never by colour alone.
+/// strength check ([PasswordStrengthService]). It is a suggestion: under
+/// Good the hint says how to make the password stronger and that it can
+/// still be used, and nothing is refused (owner decision, 2026-12-23). The
+/// level is said in words, never by colour alone.
 class PasswordMeter extends StatelessWidget {
   const PasswordMeter({super.key, required this.password, this.qaId});
 
@@ -48,8 +50,7 @@ class PasswordMeter extends StatelessWidget {
         ),
     };
 
-    // A short password is told the bar itself: the length every new
-    // password needs.
+    // A short password is told the length that would make it stronger.
     if (level != null && service.isTooShort(password)) {
       hint = localizations.accessStrengthHintShort(
         PasswordStrengthService.minNewPasswordLength,

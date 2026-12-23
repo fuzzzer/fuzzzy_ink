@@ -230,8 +230,7 @@ class FuzzzyInkLocalizationsZu extends FuzzzyInkLocalizations {
   String get close => 'Vala';
 
   @override
-  String get chatAuthPasswordTooWeak =>
-      'Iphasiwedi ibuthakathaka kakhulu. Sebenzisa ende enezinhlamvu, izinombolo nezimpawu.';
+  String get accessPasswordFirst => 'Qala ngokuthayipha iphasiwedi.';
 
   @override
   String get biometricNotStrongEnough =>
@@ -821,9 +820,6 @@ class FuzzzyInkLocalizationsZu extends FuzzzyInkLocalizations {
 
   @override
   String get lockChooseFileFirst => 'Khetha ifayela kuqala.';
-
-  @override
-  String get lockPasswordNotGood => 'Kumele ifike ezingeni elithi Kuhle.';
 
   @override
   String get lockFailed => 'Akukwazekanga ukukukhiya. Zama futhi.';
@@ -1505,10 +1501,12 @@ class FuzzzyInkLocalizationsZu extends FuzzzyInkLocalizations {
   String get accessStrengthHintEmpty => 'Icebiso: amagama ambalwa angahleliwe.';
 
   @override
-  String get accessStrengthHintWeak => 'Yenze ibe nde.';
+  String get accessStrengthHintWeak =>
+      'Kulula ukuyiqagela. Amagama ambalwa angahleliwe aqine kakhulu. Usengayisebenzisa.';
 
   @override
-  String get accessStrengthHintFair => 'Engeza amanye amagama ambalwa.';
+  String get accessStrengthHintFair =>
+      'Ingaqina kakhulu. Engeza amanye amagama ambalwa. Usengayisebenzisa.';
 
   @override
   String get accessStrengthHintGood => 'Kunzima ukuyiqagela.';
@@ -2568,7 +2566,7 @@ class FuzzzyInkLocalizationsZu extends FuzzzyInkLocalizations {
 
   @override
   String accessStrengthHintShort(int count) {
-    return 'Sebenzisa okungenani izinhlamvu ezingu-$count. Amagama ambalwa angahleliwe asebenza kahle.';
+    return 'Iqina kakhulu uma inezinhlamvu ezingu-$count noma ngaphezulu. Amagama ambalwa angahleliwe asebenza kahle. Usengayisebenzisa.';
   }
 
   @override
