@@ -1509,7 +1509,6 @@ The sections above carry the detail; this is the list.
 - **Kept files** (§8.5, §9.3): the container is synced under its final name before the acknowledgement.
 - **Passwords** (§3.3), **the wrong-password wait** (§3.4), **old fingerprint copies** (§1, §2.1): as described
   there.
-- **Release** (`RELEASE.md` §1 to §3, §6): the workflow refuses a release tag while a signing secret is still a
-  repository secret or the `release` environment is missing or unprotected; the document no longer claims a safe
-  failure that did not exist.
+- **Release**: release signing is managed outside this repository's code work; `RELEASE.md` and the signing
+  steps of the workflow are as published.
 

@@ -66,8 +66,7 @@ All notable changes to Fuzzzy Ink are documented here. The format follows
   - Making a new recovery key no longer deletes the old one first: the old key works until you save or skip the
     new one.
   - Linux: the app's files are readable by your user account only.
-  - The Android release key is used only in a separate signing step, and the post-quantum known-answer tests also
-    run on 64-bit and 32-bit ARM.
+  - The post-quantum known-answer tests also run on 64-bit and 32-bit ARM.
   - **Nothing you open or lock is lost any more if the app stops at the wrong moment.** A message, a file or a
     new connection could be lost for good when the app was closed by the phone, locked itself, or could not save
     to its history right after opening or locking, and pasting the message again then said "damaged" or "already
@@ -123,8 +122,6 @@ All notable changes to Fuzzzy Ink are documented here. The format follows
     message.
   - The safe's fingerprint or face unlock can no longer open the safe with an old key after its password was
     changed.
-  - Release signing keys are now kept behind a protected step that runs only for release tags and needs the
-    owner's approval, and macOS and Windows signing no longer happen on the machine that built the app.
 - **Fixes from the third independent security review of this version (app side):**
   - **A second answer to your invite is always warned about.** For people you connected with before version
     1.1.5, or whose connection the app repaired, a reply from a second person was told "already connected". It now
@@ -152,9 +149,6 @@ All notable changes to Fuzzzy Ink are documented here. The format follows
     unlock is then off for that part and the app says so.
   - A received file is fully on disk under its final name before the app lets go of its safety copy of the key,
     so a power cut right after receiving cannot leave the history pointing at a missing file.
-  - **Release signing:** a release now stops by itself, before anything is signed, as long as a signing key is
-    still stored where any branch could read it, or the protected release step is missing or unprotected. The
-    release guide said such a release would stop; that was not true before this check.
 - **After updating:** if an older Fuzzzy Ink said a message is too old, keep the message and open it again after
   updating.
 - **Crypto library security update.** The library that runs chats and pairing (vodozemac) moves from 0.10.0 to
