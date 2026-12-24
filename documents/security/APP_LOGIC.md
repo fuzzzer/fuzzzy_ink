@@ -1516,7 +1516,7 @@ Never: master, store, KEK, history, vault, file keys, Olm state, recovery-lock s
 - **OBS-D23 Erase everything:** no password (by design), `AppDataErased` signalled even on failure,
   `fuzzy_crypto_store.lock` and Android Keystore aliases remain; files unlinked, not overwritten.
 - **OBS-D24 Leftover plaintext:** picked copies from the invite/reply file chooser are never discarded
-  (`person_sheets.dart:274-307`); (a chosen non-Fuzzzy file in Open is discarded with the list since 2026-12-24, 9.6); the archive
+  (`person_sheets.dart:274-307`); an ordinary file chosen in Open goes with its list (9.6); the archive
   working file is unlinked, not overwritten; images in the viewer stay in Flutter's ImageCache.
 - **OBS-D25 Logs:** `FileProcessingCubit` logs whole `FileProcessingData` (person name, paths) at info level;
   `ChatGeneralDataListState.toString` includes names; whether `Logger()` prints in release was not verified.
