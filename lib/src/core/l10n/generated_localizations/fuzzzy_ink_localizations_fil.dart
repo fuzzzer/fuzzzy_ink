@@ -988,7 +988,7 @@ class FuzzzyInkLocalizationsFil extends FuzzzyInkLocalizations {
 
   @override
   String get openErrorDamagedLine =>
-      'Baka putol ito o para sa ibang tao. Hilingin sa kanila na ipadala ito ulit.';
+      'Baka putol ito, masyadong luma, o para sa ibang tao. Hilingin sa kanila na i-lock ito ulit.';
 
   @override
   String get openErrorOldTitle => 'Masyadong luma para buksan';
@@ -2574,7 +2574,7 @@ class FuzzzyInkLocalizationsFil extends FuzzzyInkLocalizations {
 
   @override
   String get fileUnprotected =>
-      'Hindi quantum-protected ang file na ito, kaya hindi ito binuksan. Hilingin na ipadala ito ulit.';
+      'Hindi quantum-protected ang file na ito, kaya hindi ito binuksan. Hilingin sa kanila na i-lock ito ulit.';
 
   @override
   String get gotInviteNotProtected =>

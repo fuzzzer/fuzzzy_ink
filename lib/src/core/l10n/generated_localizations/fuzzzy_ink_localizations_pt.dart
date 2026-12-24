@@ -986,7 +986,7 @@ class FuzzzyInkLocalizationsPt extends FuzzzyInkLocalizations {
 
   @override
   String get openErrorDamagedLine =>
-      'Pode estar incompleto ou ser para outra pessoa. Peça para enviar de novo.';
+      'Pode estar incompleto, antigo demais ou ser para outra pessoa. Peça para trancar de novo.';
 
   @override
   String get openErrorOldTitle => 'Antigo demais para abrir';
@@ -2557,7 +2557,7 @@ class FuzzzyInkLocalizationsPt extends FuzzzyInkLocalizations {
 
   @override
   String get fileUnprotected =>
-      'Este arquivo está sem proteção quântica, então não foi aberto. Peça para enviar de novo.';
+      'Este arquivo está sem proteção quântica, então não foi aberto. Peça para trancar de novo.';
 
   @override
   String get gotInviteNotProtected =>

@@ -986,7 +986,7 @@ class FuzzzyInkLocalizationsSw extends FuzzzyInkLocalizations {
 
   @override
   String get openErrorDamagedLine =>
-      'Huenda kimekatika au ni cha mtu mwingine. Waombe wakitume tena.';
+      'Huenda kimekatika, ni cha zamani mno au ni cha mtu mwingine. Waombe wakifunge tena.';
 
   @override
   String get openErrorOldTitle => 'Ni ya zamani mno kufunguliwa';
@@ -2561,7 +2561,7 @@ class FuzzzyInkLocalizationsSw extends FuzzzyInkLocalizations {
 
   @override
   String get fileUnprotected =>
-      'Faili hii haijalindwa kikwantamu, kwa hivyo haikufunguliwa. Waombe waitume tena.';
+      'Faili hii haijalindwa kikwantamu, kwa hivyo haikufunguliwa. Waombe waifunge tena.';
 
   @override
   String get gotInviteNotProtected =>

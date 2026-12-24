@@ -993,7 +993,7 @@ class FuzzzyInkLocalizationsDe extends FuzzzyInkLocalizations {
 
   @override
   String get openErrorDamagedLine =>
-      'Es könnte abgeschnitten oder für jemand anderen sein. Bitte die Person, es noch mal zu senden.';
+      'Es könnte abgeschnitten, zu alt oder für jemand anderen sein. Bitte die Person, es noch mal zu verschließen.';
 
   @override
   String get openErrorOldTitle => 'Zu alt zum Öffnen';
@@ -2580,7 +2580,7 @@ class FuzzzyInkLocalizationsDe extends FuzzzyInkLocalizations {
 
   @override
   String get fileUnprotected =>
-      'Diese Datei ist nicht quantengeschützt und wurde deshalb nicht geöffnet. Bitte die Person, sie noch mal zu schicken.';
+      'Diese Datei ist nicht quantengeschützt und wurde deshalb nicht geöffnet. Bitte die Person, sie noch mal zu verschließen.';
 
   @override
   String get gotInviteNotProtected =>

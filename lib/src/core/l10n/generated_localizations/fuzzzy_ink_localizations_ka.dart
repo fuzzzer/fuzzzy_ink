@@ -973,7 +973,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String get openErrorDamagedLine =>
-      'შეიძლება, ბოლომდე არ მოსულა ან სხვისთვისაა. სთხოვეთ, ხელახლა გამოგიგზავნოთ.';
+      'შეიძლება, ბოლომდე არ მოსულა, ძალიან ძველია ან სხვისთვისაა. სთხოვეთ, ხელახლა ჩაკეტოს.';
 
   @override
   String get openErrorOldTitle => 'გასახსნელად ძალიან ძველია';
@@ -2544,7 +2544,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String get fileUnprotected =>
-      'ეს ფაილი კვანტურად დაცული არ არის, ამიტომ არ გაიხსნა. სთხოვეთ, ხელახლა გამოგიგზავნოთ.';
+      'ეს ფაილი კვანტურად დაცული არ არის, ამიტომ არ გაიხსნა. სთხოვეთ, ხელახლა ჩაკეტოს.';
 
   @override
   String get gotInviteNotProtected =>

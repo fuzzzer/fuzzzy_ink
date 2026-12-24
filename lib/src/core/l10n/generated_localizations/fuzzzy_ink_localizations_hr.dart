@@ -979,7 +979,7 @@ class FuzzzyInkLocalizationsHr extends FuzzzyInkLocalizations {
 
   @override
   String get openErrorDamagedLine =>
-      'Možda je odrezano ili je za nekog drugog. Zamoli pošiljatelja da to ponovno pošalje.';
+      'Možda je odrezano, prestaro ili za nekog drugog. Zamoli pošiljatelja da to ponovno zaključa.';
 
   @override
   String get openErrorOldTitle => 'Prestaro za otvaranje';
@@ -2551,7 +2551,7 @@ class FuzzzyInkLocalizationsHr extends FuzzzyInkLocalizations {
 
   @override
   String get fileUnprotected =>
-      'Ova datoteka nije kvantno zaštićena, pa nije otvorena. Zamoli da je ponovno pošalju.';
+      'Ova datoteka nije kvantno zaštićena, pa nije otvorena. Zamoli pošiljatelja da je ponovno zaključa.';
 
   @override
   String get gotInviteNotProtected =>

@@ -979,7 +979,7 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
 
   @override
   String get openErrorDamagedLine =>
-      'Mund të jetë i prerë ose për dikë tjetër. Kërkoji ta dërgojë sërish.';
+      'Mund të jetë i prerë, shumë i vjetër ose për dikë tjetër. Kërkoji ta kyçë sërish.';
 
   @override
   String get openErrorOldTitle => 'Shumë i vjetër për t\'u hapur';
@@ -2555,7 +2555,7 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
 
   @override
   String get fileUnprotected =>
-      'Ky skedar nuk është i mbrojtur kuantikisht, prandaj nuk u hap. Kërkoju ta dërgojnë sërish.';
+      'Ky skedar nuk është i mbrojtur kuantikisht, prandaj nuk u hap. Kërkoji ta kyçë sërish.';
 
   @override
   String get gotInviteNotProtected =>

@@ -981,7 +981,7 @@ class FuzzzyInkLocalizationsZu extends FuzzzyInkLocalizations {
 
   @override
   String get openErrorDamagedLine =>
-      'Kungenzeka kunqamukile noma kungokomunye umuntu. Bacele bakuthumele futhi.';
+      'Kungenzeka kunqamukile, kudala kakhulu noma kungokomunye umuntu. Bacele bakukhiye futhi.';
 
   @override
   String get openErrorOldTitle => 'Kumdala kakhulu ukuthi kuvulwe';
@@ -2564,7 +2564,7 @@ class FuzzzyInkLocalizationsZu extends FuzzzyInkLocalizations {
 
   @override
   String get fileUnprotected =>
-      'Leli fayela alivikelwe nge-quantum, ngakho alivulwanga. Bacele balithumele futhi.';
+      'Leli fayela alivikelwe nge-quantum, ngakho alivulwanga. Bacele balikhiye futhi.';
 
   @override
   String get gotInviteNotProtected =>

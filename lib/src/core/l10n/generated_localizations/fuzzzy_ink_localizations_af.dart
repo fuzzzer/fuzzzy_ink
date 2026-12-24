@@ -980,7 +980,7 @@ class FuzzzyInkLocalizationsAf extends FuzzzyInkLocalizations {
 
   @override
   String get openErrorDamagedLine =>
-      'Dit is dalk afgesny of vir iemand anders. Vra hulle om dit weer te stuur.';
+      'Dit is dalk afgesny, te oud of vir iemand anders. Vra hulle om dit weer te sluit.';
 
   @override
   String get openErrorOldTitle => 'Te oud om oop te maak';
@@ -2557,7 +2557,7 @@ class FuzzzyInkLocalizationsAf extends FuzzzyInkLocalizations {
 
   @override
   String get fileUnprotected =>
-      'Hierdie lêer is nie kwantumbeskerm nie, so dit is nie oopgemaak nie. Vra hulle om dit weer te stuur.';
+      'Hierdie lêer is nie kwantumbeskerm nie, so dit is nie oopgemaak nie. Vra hulle om dit weer te sluit.';
 
   @override
   String get gotInviteNotProtected =>

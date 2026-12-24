@@ -970,7 +970,7 @@ class FuzzzyInkLocalizationsAz extends FuzzzyInkLocalizations {
 
   @override
   String get openErrorDamagedLine =>
-      'Yarımçıq ola və ya başqası üçün ola bilər. Onlardan yenidən göndərmələrini xahiş edin.';
+      'Yarımçıq, çox köhnə və ya başqası üçün ola bilər. Onlardan onu yenidən kilidləmələrini xahiş edin.';
 
   @override
   String get openErrorOldTitle => 'Açmaq üçün çox köhnədir';
@@ -2534,7 +2534,7 @@ class FuzzzyInkLocalizationsAz extends FuzzzyInkLocalizations {
 
   @override
   String get fileUnprotected =>
-      'Bu fayl kvant qorumalı deyil, ona görə açılmadı. Onu yenidən göndərmələrini xahiş edin.';
+      'Bu fayl kvant qorumalı deyil, ona görə açılmadı. Onu yenidən kilidləmələrini xahiş edin.';
 
   @override
   String get gotInviteNotProtected =>

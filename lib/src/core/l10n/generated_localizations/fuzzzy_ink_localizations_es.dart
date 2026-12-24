@@ -982,7 +982,7 @@ class FuzzzyInkLocalizationsEs extends FuzzzyInkLocalizations {
 
   @override
   String get openErrorDamagedLine =>
-      'Puede estar cortado o ser para otra persona. Pídele que lo envíe de nuevo.';
+      'Puede estar cortado, ser demasiado antiguo o ser para otra persona. Pídele que lo selle de nuevo.';
 
   @override
   String get openErrorOldTitle => 'Demasiado antiguo para abrirlo';
@@ -2566,7 +2566,7 @@ class FuzzzyInkLocalizationsEs extends FuzzzyInkLocalizations {
 
   @override
   String get fileUnprotected =>
-      'Este archivo no tiene protección cuántica, así que no se abrió. Pide que te lo envíen de nuevo.';
+      'Este archivo no tiene protección cuántica, así que no se abrió. Pídele que lo selle de nuevo.';
 
   @override
   String get gotInviteNotProtected =>

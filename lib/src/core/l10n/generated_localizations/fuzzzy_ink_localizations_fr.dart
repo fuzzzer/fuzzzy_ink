@@ -990,7 +990,7 @@ class FuzzzyInkLocalizationsFr extends FuzzzyInkLocalizations {
 
   @override
   String get openErrorDamagedLine =>
-      'Il est peut-être incomplet ou pour quelqu’un d’autre. Demande-lui de le renvoyer.';
+      'Il est peut-être incomplet, trop ancien ou pour quelqu’un d’autre. Demande à la personne de le verrouiller à nouveau.';
 
   @override
   String get openErrorOldTitle => 'Trop ancien pour être ouvert';
@@ -2579,7 +2579,7 @@ class FuzzzyInkLocalizationsFr extends FuzzzyInkLocalizations {
 
   @override
   String get fileUnprotected =>
-      'Ce fichier est sans protection quantique, il n’a donc pas été ouvert. Demande à la personne de le renvoyer.';
+      'Ce fichier est sans protection quantique, il n’a donc pas été ouvert. Demande à la personne de le verrouiller à nouveau.';
 
   @override
   String get gotInviteNotProtected =>
