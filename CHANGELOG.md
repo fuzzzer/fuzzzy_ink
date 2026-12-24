@@ -17,6 +17,12 @@ All notable changes to Fuzzzy Ink are documented here. The format follows
 - **Lock and Open**, a page per person with their history, and the redesign with Fuzzzy Cast.
 - **Open `.fuzz` files from other apps** (Android, iPhone, Mac): the file goes to Open, which asks before it opens
   a message or a person's file, or connects a reply.
+- **Many files at once.** Choose or drop several files to lock or open them in one go, for a person or with a
+  password: you see which file of how many, Pause and Cancel work, one that fails does not stop the rest, and all
+  the locked files go out in one share.
+- **Drop files on a person's page** (Mac, Windows, Linux): the app looks at what each file is and offers Lock or
+  Open. Nothing starts until you press the button. A locked file from someone else says who it is from and goes into
+  their history. In Lock, a file that is locked already is offered to Open, and in Open an ordinary file to Lock.
 - **"Needs a newer Fuzzzy Ink"**: something made by a newer version of the app says so instead of "damaged".
 - **Computer keys:** ⌘ (Mac) or Ctrl + L opens Lock, + O opens Open, + comma opens Settings, + Shift + L locks the
   app.

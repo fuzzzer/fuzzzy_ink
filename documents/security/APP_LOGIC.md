@@ -930,6 +930,10 @@ was fail-open, OBS-D6).
 ### 8.2 Open (Open screen) — `FI/bloc/open_flow_cubit/open_flow_cubit.dart`
 
 ```
+every rule that says what something is lives in FI/data/repositories/recognition_repository (peek + this phone's
+  people; spends nothing); Open, Lock and the page for several files (9.6) all ask it, so there is one set of rules
+openFiles(paths): one path that Fuzzzy Ink locked -> as open(OpenChosenFile) below; several, or one that is
+  ordinary, a folder, gone or unreadable -> the list of 9.6, nothing opened
 open(request): busy -> ignore; drop previous plain/arrived copies; emit reading            :52-68
 pasted text: full link -> its blob; CCS.peekPasted(text, connected chat ids) (6.5); route:   :136-265
   Message with chat -> pasted/chosen: _openMessage now ; arrived/link: confirm screen ("Open the message from X?")
@@ -1098,12 +1102,19 @@ Dart FileProcessingCubit<FileEncryptionOption>                              FI/b
   CCS.encryptFileForChat: prepareFileSend (core lock) then runFileJob (no core lock)       CCS:373-386
   cancel/error after prepare: the ratchet step is spent (OBS-D2); complete -> row {file, path, isSent, keptKey null}
   written by GlobalBlocListeners -> ChatFileInjectorCubit
+the queue: one for sending, one for receiving, serial. Every entry has its own id (never matched by path);
+  pauseFiles / resumeFiles / cancelFiles(ids) touch only the ids a flow was given for what it added
+  cancelFiles: waiting entries leave (their picked copies deleted, nothing was spent); the running one is
+    cancelled, also while it is still being prepared: then it ends before prepareFileSend / before the key
+    message is spent (stoppedBeforeStart: nothing spent, written or kept)
+  a flow that closes unfollows its entries: they run to the end, never paused, and a failure is said app-wide
 ```
 
 ### 9.3 Chat mode receive
 
 ```
-Dart:  _isInputStable (two sizes 500 ms apart must match, else stillArriving)                     :37,215-220
+Dart:  _isInputStable (two sizes at least 500 ms apart must match, else stillArriving; the first is taken when
+       the file is queued, so one that waited its turn is not held again unless it changed)       :37,215-220
        kept = unique <chat folder>/<cleaned outside name>; COPY input there first
 PendingWorkRepository.receiveFile -> CCS.decryptFileForChat(chatId, kept, handoff folder, keptTag = stored path)
   1 Rust prepare_file_receive_kept(chatId, kept, tag)                       R/api/files.rs
@@ -1158,6 +1169,34 @@ Chunk size written 1 MiB, accepted 64 KiB..16 MiB; header ≤ 65 568 bytes; file
 cleaned to ≤ 120; **no file-size limit** in Rust or Dart (chunk index must fit u32); peeked text file ≤ 1 485 482 bytes (the longest message as pasted text);
 pasted pairing file ≤ 64 KiB (Dart); vault file items unbounded and held in memory.
 
+### 9.6 Many files at once (`FI/bloc/files_flow_cubit`, `FI/bloc/lock_flow_cubit`, `FI/ui/pages/files_page`)
+
+```
+dropped on a person's page -> /files (private route, dropped at lock); a covered page takes no drop
+recogniseIncoming(path) for each, nothing spent:
+  content://, folder, missing, unreadable -> said, not used ; same file twice (links resolved) -> once, said
+  peek -> as 8.2 ; NotFuzzzy -> ordinary, whatever its name ; peek failed -> name decides: ".fuzz" is never
+  offered for locking, anything else is ordinary
+the list: ordinary -> "Lock for {name}" (from Home: who is it for) ; locked files, messages, password items ->
+  "Open" ; the rest with its reason. Nothing is locked or opened before the button.
+  a locked file belongs to the chat the core named, never to the page it was dropped on; the row says who
+Lock (also Lock's own screen, person or password): names in order (UserFileNames.compare), one after another,
+  one failure does not stop the rest; something locked already is set apart: Open, or Lock anyway
+Open: chat files through the receive queue (9.3 unchanged: spent once, kept container never thrown away), then
+  messages through PendingWorkRepository.openText (8.2), then one password for the password items, asked again for
+  those it does not fit; their plain copies live in handoff/ while the page is open
+invites and replies are never opened with the others: one button each, looked at again on the tap, pushed to the
+  screens of 6.x ; a reply always as "arrived" -> "Connect with {name}?" ; second reply -> the warning page.
+  Two different replies to one waiting invite in the same list that both pass checkAcceptance -> warning, and
+  neither can be used until one is removed. While files are ready to lock or open they wait (they leave the page).
+picked copies go when used, failed, cancelled, removed from the list, or when the flow closes; ownership moves with
+  the file (Lock -> list -> queue)
+ORDER: a chat keeps at most 40 skipped keys (PROTOCOL §8.1) and accepts at most 63 behind the newest (§8.2). A
+  batch of more than 40 opened from its end loses its first files. Both ends therefore work in the order of the
+  names; messages open after files; Lock says so after more than 40 files for one person. Opening a big batch in
+  parts, newest part first, still loses the oldest.
+```
+
 ---
 
 ## 10. Password-sealed text, Basics, archive export
@@ -1201,7 +1240,8 @@ Archive export (`FI/data/repositories/chat_archive_repository/chat_archive_repos
 message (`Fuzz/` text + link) / password text (no link) / locked file (path only). Link =
 `https://ink.fuzzzycore.com/<invite|accept|message>#<base64url payload>` (payload in the fragment; message links carry
 no chat id); QR only when ≤ 1200 chars. Sheet: link → share; QR page; as file (`XFile.fromData`, Android stages in
-`cache/share_plus`, swept at launch); copy → `CopyGuard.copyQuietly`.
+`cache/share_plus`, swept at launch); copy → `CopyGuard.copyQuietly`. Several locked files go out in one share
+(Android: one `ACTION_SEND_MULTIPLE`, copies in `handoff/` only, wiped when the app is back in front).
 
 CopyGuard (`L/core/utils/copy_guard.dart`):
 
@@ -1306,6 +1346,8 @@ Never: master, store, KEK, history, vault, file keys, Olm state, recovery-lock s
 - `PendingWorkRepository` runs every spending core call and every replay in turn on one Dart queue, and a
   spend's receipt is claimed in the same turn; the save that follows runs outside the queue. So a replay never
   sees a result before its flow claimed it and never writes a record a flow is still writing (8.5).
+- The two file queues (send, receive) run one file at a time, app-wide. Several flows can have entries in one
+  queue; each follows, holds and stops its own by id (9.2).
 
 ---
 
@@ -1474,7 +1516,7 @@ Never: master, store, KEK, history, vault, file keys, Olm state, recovery-lock s
 - **OBS-D23 Erase everything:** no password (by design), `AppDataErased` signalled even on failure,
   `fuzzy_crypto_store.lock` and Android Keystore aliases remain; files unlinked, not overwritten.
 - **OBS-D24 Leftover plaintext:** picked copies from the invite/reply file chooser are never discarded
-  (`person_sheets.dart:274-307`); a chosen non-Fuzzzy file in Open keeps its picker copy until lock/launch; the archive
+  (`person_sheets.dart:274-307`); (a chosen non-Fuzzzy file in Open is discarded with the list since 2026-12-24, 9.6); the archive
   working file is unlinked, not overwritten; images in the viewer stay in Flutter's ImageCache.
 - **OBS-D25 Logs:** `FileProcessingCubit` logs whole `FileProcessingData` (person name, paths) at info level;
   `ChatGeneralDataListState.toString` includes names; whether `Logger()` prints in release was not verified.
