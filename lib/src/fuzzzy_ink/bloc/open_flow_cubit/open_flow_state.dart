@@ -45,6 +45,10 @@ enum OpenPhase {
   working,
   password,
 
+  /// Several files, or one that is not for Open: listed by what each is
+  /// (`FilesPage`), nothing opened yet.
+  files,
+
   /// A message that came by link, recognised and waiting for the person's
   /// Open: "Open the message from {name}?".
   confirmMessage,
@@ -92,6 +96,9 @@ enum OpenProblem {
   /// without the length limit locked a genuinely long text. Nothing is
   /// read from it and nothing is spent.
   tooLong,
+
+  /// Cancelled before its turn among several files: nothing was spent.
+  stopped,
   failed,
 }
 
@@ -169,6 +176,7 @@ class OpenFlowState {
     this.isBusy = false,
     this.pendingMessage,
     this.pendingFilePath,
+    this.filePaths = const [],
   });
 
   final OpenPhase phase;
@@ -198,6 +206,9 @@ class OpenFlowState {
   /// Or the person's file it waits to open.
   final String? pendingFilePath;
 
+  /// What [OpenPhase.files] lists.
+  final List<String> filePaths;
+
   OpenFlowState copyWith({
     double? progress,
     bool? isPasswordWrong,
@@ -220,6 +231,7 @@ class OpenFlowState {
       isBusy: isBusy ?? this.isBusy,
       pendingMessage: pendingMessage,
       pendingFilePath: pendingFilePath,
+      filePaths: filePaths,
     );
   }
 

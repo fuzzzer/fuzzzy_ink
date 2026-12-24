@@ -27,6 +27,10 @@ enum FileProcessingFailureType {
   /// Locked without quantum protection in a chat that accepts only
   /// protected files now: refused, nothing spent.
   unprotected,
+
+  /// Cancelled while it was still being prepared: nothing was spent,
+  /// written or kept.
+  stoppedBeforeStart,
   unknown;
 
   String toUiMessage(
@@ -50,6 +54,7 @@ enum FileProcessingFailureType {
         localizations.fileKeptInHistory,
       FileProcessingFailureType.newerApp => localizations.openErrorNewerTitle,
       FileProcessingFailureType.unprotected => localizations.fileUnprotected,
+      FileProcessingFailureType.stoppedBeforeStart => localizations.fileStopped,
       FileProcessingFailureType.unknown =>
         customUnknownMessage ?? localizations.unknownError,
     };

@@ -7,6 +7,7 @@ export 'chat_general_data_list_cubit/chat_general_data_list_cubit.dart';
 export 'connected_chat_cubit/connected_chat_cubit.dart';
 export 'file_benchmark_cubit/file_benchmark_cubit.dart';
 export 'file_processing_cubit/file_processing_cubit.dart';
+export 'files_flow_cubit/files_flow_cubit.dart';
 export 'handshake_cubit/handshake_cubit.dart';
 export 'invitation_acceptance_cubit/invitation_acceptance_cubit.dart';
 export 'invitation_reader_cubit/invitation_reader_cubit.dart';

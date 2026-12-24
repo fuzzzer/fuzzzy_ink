@@ -115,65 +115,6 @@ class OpenedFileView extends StatelessWidget {
   /// "3.1 MB" on the file card, when known.
   final String? fileSize;
 
-  /// A plain copy to use now, and whether this view must wipe it after.
-  Future<(String, bool)?> _plainCopy(BuildContext context) async {
-    final file = state.openedFile!;
-    final plain = file.plainPath;
-    if (plain != null) return (plain, false);
-    final copy = await unfuzzChatFile(context, file.keptRow!);
-    return copy == null ? null : (copy, true);
-  }
-
-  Future<void> _open(BuildContext context) async {
-    final files = context.read<ChatFileCubit>();
-    final name = state.openedFile!.name;
-    final copy = await _plainCopy(context);
-    if (copy == null || !context.mounted) return;
-    final (path, isOwnCopy) = copy;
-    await PlainFileViewerPage.show(
-      context,
-      fileName: name,
-      filePath: path,
-      onSave: (viewerContext) => _saveCopy(viewerContext, path, name),
-      onClosed: isOwnCopy ? () => files.wipe(path) : null,
-    );
-  }
-
-  Future<bool> _save(BuildContext context) async {
-    final files = context.read<ChatFileCubit>();
-    final copy = await _plainCopy(context);
-    if (copy == null || !context.mounted) return false;
-    final (path, isOwnCopy) = copy;
-    final saved = await _saveCopy(context, path, state.openedFile!.name);
-    if (isOwnCopy) await files.wipe(path);
-    return saved;
-  }
-
-  static Future<bool> _saveCopy(
-    BuildContext context,
-    String path,
-    String name,
-  ) async {
-    try {
-      return await DeviceFileInteractor.saveFile(
-        path,
-        fileName: name,
-        store: sl.get<UserFileStore>(),
-        dialogTitle: context.fuzzzyInkLocalizations.saveFile,
-        context: context,
-      );
-    } catch (error) {
-      logger.w('OPEN: could not save: $error');
-      if (context.mounted) {
-        FuzzzyToast.show(
-          context,
-          message: context.fuzzzyInkLocalizations.couldNotSaveFile,
-        );
-      }
-      return false;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final localizations = context.fuzzzyInkLocalizations;
@@ -182,7 +123,7 @@ class OpenedFileView extends StatelessWidget {
     final space = context.fuzzzySpace;
     final chat = state.chat;
     final file = state.openedFile!;
-    final canShow = PlainFileKind.of(file.name) != PlainFileKind.none;
+    final canShow = OpenedFileActions.canShow(file);
 
     return FlowScaffold(
       qaId: 'opened.file',
@@ -232,7 +173,7 @@ class OpenedFileView extends StatelessWidget {
                       icon: const Icon(Icons.visibility_outlined),
                       size: FuzzzyButtonSize.l,
                       qaId: 'opened.file.open',
-                      onPressed: () => _open(context),
+                      onPressed: () => OpenedFileActions.open(context, file),
                     ),
                   ),
                   SizedBox(width: space.m),
@@ -248,7 +189,7 @@ class OpenedFileView extends StatelessWidget {
                     size: FuzzzyButtonSize.l,
                     hold: InkMotionTiming.handedOverHold,
                     qaId: 'opened.file.save',
-                    onPressed: () => _save(context),
+                    onPressed: () => OpenedFileActions.save(context, file),
                   ),
                 ),
               ],
@@ -268,4 +209,73 @@ class OpenedFileView extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Open and Save of an opened file, wherever it is listed. Every plain copy
+/// made here is wiped right after use.
+abstract final class OpenedFileActions {
+  /// A plain copy to use now, and whether this view must wipe it after.
+  static Future<(String, bool)?> _plainCopy(
+    BuildContext context,
+    OpenedFile file,
+  ) async {
+    final plain = file.plainPath;
+    if (plain != null) return (plain, false);
+    final copy = await unfuzzChatFile(context, file.keptRow!);
+    return copy == null ? null : (copy, true);
+  }
+
+  /// Shows it inside the app (pictures and text only, [canShow]).
+  static Future<void> open(BuildContext context, OpenedFile file) async {
+    final files = context.read<ChatFileCubit>();
+    final copy = await _plainCopy(context, file);
+    if (copy == null || !context.mounted) return;
+    final (path, isOwnCopy) = copy;
+    await PlainFileViewerPage.show(
+      context,
+      fileName: file.name,
+      filePath: path,
+      onSave: (viewerContext) => _saveCopy(viewerContext, path, file.name),
+      onClosed: isOwnCopy ? () => files.wipe(path) : null,
+    );
+  }
+
+  /// Gives a normal copy to the system's save dialog; true once saved.
+  static Future<bool> save(BuildContext context, OpenedFile file) async {
+    final files = context.read<ChatFileCubit>();
+    final copy = await _plainCopy(context, file);
+    if (copy == null || !context.mounted) return false;
+    final (path, isOwnCopy) = copy;
+    final saved = await _saveCopy(context, path, file.name);
+    if (isOwnCopy) await files.wipe(path);
+    return saved;
+  }
+
+  static Future<bool> _saveCopy(
+    BuildContext context,
+    String path,
+    String name,
+  ) async {
+    try {
+      return await DeviceFileInteractor.saveFile(
+        path,
+        fileName: name,
+        store: sl.get<UserFileStore>(),
+        dialogTitle: context.fuzzzyInkLocalizations.saveFile,
+        context: context,
+      );
+    } catch (error) {
+      logger.w('OPEN: could not save: $error');
+      if (context.mounted) {
+        FuzzzyToast.show(
+          context,
+          message: context.fuzzzyInkLocalizations.couldNotSaveFile,
+        );
+      }
+      return false;
+    }
+  }
+
+  static bool canShow(OpenedFile file) =>
+      PlainFileKind.of(file.name) != PlainFileKind.none;
 }

@@ -168,6 +168,14 @@ class DependencyInjection {
       ),
     );
 
+    sl.safeRegisterSingleton<RecognitionRepository>(
+      RecognitionRepository(
+        cryptoCoreService: sl.get<CryptoCoreService>(),
+        chatRepository: sl.get<ChatGeneralDataListRepository>(),
+        messageDataRepository: sl.get<MessageDataRepository>(),
+        userFileStore: sl.get<UserFileStore>(),
+      ),
+    );
     sl.safeRegisterSingleton<PendingWorkRepository>(
       PendingWorkRepository(
         cryptoCoreService: sl.get<CryptoCoreService>(),

@@ -1,12 +1,13 @@
-import 'package:file_picker/file_picker.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fuzzzy_ink/src/src.dart';
 import 'package:fuzzzy_ui_kit/fuzzzy_ui_kit.dart';
+import 'package:go_router/go_router.dart';
 
 /// Lock → "What?" (step 2 of 2, private): Message | File, the message box
-/// (paste allowed, copy and cut refused) or the file (pick, or drop on a
-/// computer), and for a password lock the password with its strength, which
+/// (paste allowed, copy and cut refused) or the files (pick, or drop on a
+/// computer; something locked already is set apart for Open), and for a password lock the password with its strength, which
 /// must reach Good. One main button: Lock.
 class LockWhatView extends StatefulWidget {
   const LockWhatView({super.key, required this.chat, required this.onClose});
@@ -31,17 +32,17 @@ class _LockWhatViewState extends State<LockWhatView> {
     super.dispose();
   }
 
-  Future<void> _pick() async {
+  /// [replaces]: "Change" puts the new choice in place of the one file.
+  Future<void> _pick({bool replaces = false}) async {
     if (_isPicking) return;
     setState(() => _isPicking = true);
     try {
       // The system picker: no storage permission; on a phone it hands back
       // a copy in the app's cache, deleted once locked.
-      final result = await FilePicker.platform.pickFiles();
-      final picked = result?.files.firstOrNull?.path;
-      if (picked != null && mounted) {
-        await context.read<LockFlowCubit>().chooseFile(picked);
-      }
+      final picked = await pickFilePaths();
+      if (picked.isEmpty || !mounted) return;
+      final cubit = context.read<LockFlowCubit>();
+      await (replaces ? cubit.chooseFiles(picked) : cubit.addFiles(picked));
     } catch (error) {
       logger.w('LOCK: could not pick a file: $error');
       if (mounted) {
@@ -53,6 +54,19 @@ class _LockWhatViewState extends State<LockWhatView> {
     } finally {
       if (mounted) setState(() => _isPicking = false);
     }
+  }
+
+  /// What is locked already goes to the list of files, where it opens; this
+  /// screen waits underneath with everything else on it.
+  void _openLocked(LockFlowCubit cubit) {
+    context.push(
+      AppRouter.files,
+      extra: FilesPagePayload(
+        filePaths: cubit.handOverAlreadyLocked(),
+        person: widget.chat,
+        returnsToPerson: true,
+      ),
+    );
   }
 
   void _lock() {
@@ -76,11 +90,9 @@ class _LockWhatViewState extends State<LockWhatView> {
         final cubit = context.read<LockFlowCubit>();
         final isFile = state.kind == LockKind.file;
 
-        // A file dropped anywhere on the screen (a computer) is the file.
+        // Files dropped anywhere on the screen (a computer) join the list.
         return FileDropArea(
-          onDropped: (paths) {
-            if (paths.isNotEmpty) cubit.chooseFile(paths.first);
-          },
+          onDropped: cubit.addFiles,
           child: FlowScaffold(
             qaId: 'lock.what',
             title: title,
@@ -89,7 +101,7 @@ class _LockWhatViewState extends State<LockWhatView> {
               label: localizations.lockAction,
               icon: const Icon(Icons.lock_outline),
               size: FuzzzyButtonSize.l,
-              loading: state.isBusy,
+              loading: state.isBusy || state.isReading,
               qaId: 'lock.do',
               onPressed: _lock,
             ),
@@ -123,10 +135,11 @@ class _LockWhatViewState extends State<LockWhatView> {
                   ),
                   SizedBox(height: space.m),
                   if (isFile)
-                    _FileChoice(
-                      file: state.file,
-                      isPicking: _isPicking,
-                      onPick: _pick,
+                    _FilesChoice(
+                      state: state,
+                      onPick: _isPicking ? null : _pick,
+                      onChange: _isPicking ? null : () => _pick(replaces: true),
+                      onOpenLocked: () => _openLocked(cubit),
                     )
                   else
                     _MessageBox(controller: _message),
@@ -139,6 +152,7 @@ class _LockWhatViewState extends State<LockWhatView> {
                       LockFailure.stopped =>
                         localizations.lockStoppedNothingKept,
                       LockFailure.textTooLong => localizations.lockTextTooLong,
+                      LockFailure.missing => localizations.fileMissing,
                       LockFailure.failed => localizations.lockFailed,
                       LockFailure.passwordNotGood || null => null,
                     },
@@ -227,45 +241,144 @@ class _MessageBox extends StatelessWidget {
   }
 }
 
-class _FileChoice extends StatelessWidget {
-  const _FileChoice({
-    required this.file,
-    required this.isPicking,
+/// Nothing chosen: the big button. One file: its card with Change. Several:
+/// a list, each with its cross. Under them what was chosen by mistake: files
+/// that are locked already, folders, files that are gone.
+class _FilesChoice extends StatelessWidget {
+  const _FilesChoice({
+    required this.state,
     required this.onPick,
+    required this.onChange,
+    required this.onOpenLocked,
   });
 
-  final LockFileChoice? file;
-  final bool isPicking;
-  final VoidCallback onPick;
+  final LockFlowState state;
+  final VoidCallback? onPick;
+  final VoidCallback? onChange;
+  final VoidCallback onOpenLocked;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.fuzzzyInkLocalizations;
+    final space = context.fuzzzySpace;
+    final cubit = context.read<LockFlowCubit>();
+    final files = state.files;
+    final alreadyLocked = state.alreadyLocked;
+
+    final parts = [
+      if (files.isEmpty)
+        _ChooseFiles(onPick: onPick)
+      else if (files.length == 1)
+        FileCard(
+          name: files.single.name,
+          size: formatFileSize(files.single.size),
+          qaId: 'lock.file',
+          trailing: FuzzzyButton(
+            label: l.lockChangeFile,
+            variant: FuzzzyButtonVariant.ghost,
+            size: FuzzzyButtonSize.s,
+            qaId: 'lock.file.change',
+            onPressed: onChange,
+          ),
+        )
+      else
+        FileListGroup(
+          qaId: 'lock.files',
+          title: l.filesToLock(files.length),
+          rows: [
+            for (final file in files)
+              FileListRow(
+                qaId: file.name,
+                name: IncomingFile.baseNameOf(file.filePath),
+                mark: FileRowMark.plain,
+                detail: formatFileSize(file.size),
+                trailing: [
+                  RemoveFileButton(
+                    qaId: file.name,
+                    name: IncomingFile.baseNameOf(file.filePath),
+                    onPressed: () => cubit.removeFile(file.filePath),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      if (files.isNotEmpty) AddFilesButton(qaId: 'lock.add', onPressed: onPick),
+      if (alreadyLocked.isNotEmpty)
+        FileListGroup(
+          qaId: 'lock.alreadyLocked',
+          title: l.lockAlreadyLocked(alreadyLocked.length),
+          rows: [
+            for (final file in alreadyLocked)
+              FileListRow(
+                qaId: file.name,
+                name: file.name,
+                mark: FileRowMark.locked,
+                detail: incomingFileWords(l, file),
+                trailing: [
+                  RemoveFileButton(
+                    qaId: file.name,
+                    name: file.name,
+                    onPressed: () => cubit.removeFile(file.filePath),
+                  ),
+                ],
+              ),
+          ],
+          footer: Wrap(
+            spacing: space.s,
+            children: [
+              IntrinsicWidth(
+                child: FuzzzyButton(
+                  label: l.open,
+                  icon: const Icon(CupertinoIcons.lock_open),
+                  variant: FuzzzyButtonVariant.secondary,
+                  qaId: 'lock.alreadyLocked.open',
+                  onPressed: onOpenLocked,
+                ),
+              ),
+              IntrinsicWidth(
+                child: FuzzzyButton(
+                  label: l.lockAnyway,
+                  variant: FuzzzyButtonVariant.ghost,
+                  qaId: 'lock.alreadyLocked.lock',
+                  onPressed: cubit.lockAnyway,
+                ),
+              ),
+            ],
+          ),
+        ),
+      if (state.unusable.isNotEmpty) UnusableFiles(files: state.unusable),
+      if (state.repeatedCount > 0) RepeatedFiles(count: state.repeatedCount),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (index, part) in parts.indexed) ...[
+          if (index > 0) SizedBox(height: space.m),
+          part,
+        ],
+      ],
+    );
+  }
+}
+
+class _ChooseFiles extends StatelessWidget {
+  const _ChooseFiles({required this.onPick});
+
+  final VoidCallback? onPick;
 
   @override
   Widget build(BuildContext context) {
     final localizations = context.fuzzzyInkLocalizations;
     final colors = context.fuzzzyColors;
     final type = context.fuzzzyTextStyles;
-    final file = this.file;
-
-    if (file != null) {
-      return FileCard(
-        name: file.name,
-        size: formatFileSize(file.size),
-        qaId: 'lock.file',
-        trailing: FuzzzyButton(
-          label: localizations.lockChangeFile,
-          variant: FuzzzyButtonVariant.ghost,
-          size: FuzzzyButtonSize.s,
-          qaId: 'lock.file.change',
-          onPressed: isPicking ? null : onPick,
-        ),
-      );
-    }
 
     return Semantics(
       identifier: 'lock.file.choose',
       button: true,
       child: FuzzzyTappable(
         key: const Key('lock.file.choose'),
-        onTap: isPicking ? null : onPick,
+        onTap: onPick,
         builder: (context, active) => Container(
           padding: EdgeInsets.symmetric(vertical: context.fuzzzySpace.xl),
           decoration: BoxDecoration(
@@ -283,10 +396,12 @@ class _FileChoice extends StatelessWidget {
               SizedBox(height: context.fuzzzySpace.s),
               Text(
                 localizations.lockChooseFile,
+                textAlign: TextAlign.center,
                 style: type.titleS.copyWith(color: colors.ink),
               ),
               Text(
                 localizations.lockDropHint,
+                textAlign: TextAlign.center,
                 style: type.bodyS.copyWith(color: colors.inkMute),
               ),
             ],

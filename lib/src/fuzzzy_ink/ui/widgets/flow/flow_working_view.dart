@@ -14,6 +14,7 @@ class FlowWorkingView extends StatelessWidget {
     required this.fileName,
     required this.progress,
     required this.onCancel,
+    this.step,
     this.isPaused = false,
     this.onPause,
     this.onResume,
@@ -26,9 +27,13 @@ class FlowWorkingView extends StatelessWidget {
 
   /// 0..1 from the file job.
   final double progress;
+
+  /// "File 2 of 5"; null for a single file.
+  final String? step;
   final bool isPaused;
 
-  /// Null hides Pause (opening a person's file runs to the end or stops).
+  /// Null hides Pause (opening one file of a person runs to the end or
+  /// stops).
   final VoidCallback? onPause;
   final VoidCallback? onResume;
   final VoidCallback onCancel;
@@ -58,6 +63,15 @@ class FlowWorkingView extends StatelessWidget {
               castMoment: FuzzzyCastMoment.working,
               glyph: HeroGlyph(icon: icon, qaId: '$qaId.glyph'),
             ),
+            if (step case final step?) ...[
+              Text(
+                step,
+                key: Key('$qaId.step'),
+                textAlign: TextAlign.center,
+                style: type.bodyS.copyWith(color: colors.inkMute),
+              ),
+              SizedBox(height: space.xs),
+            ],
             Text(
               UserFileNames.forDisplay(fileName),
               textAlign: TextAlign.center,

@@ -71,6 +71,14 @@ void main() {
     when(() => messages.chatIdOfOpenedMessage(any()))
         .thenAnswer((_) async => null);
     when(() => queue.state).thenReturn(const FileProcessingState());
+    when(
+      () => queue.addFilesToProcess(
+        chatId: any(named: 'chatId'),
+        chatName: any(named: 'chatName'),
+        filePaths: any(named: 'filePaths'),
+      ),
+    ).thenReturn([1]);
+    when(() => queue.cancelFiles(any())).thenReturn({});
     when(() => chats.getAllChats()).thenAnswer((_) async => [_nino, _mom]);
     when(() => chats.getChatById(_ninoId)).thenAnswer((_) async => _nino);
     when(() => chats.getChatById(_momId)).thenAnswer((_) async => _mom);
@@ -98,6 +106,12 @@ void main() {
           cryptoCoreService: crypto,
           messageDataRepository: messages,
           chatRepository: chats,
+          userFileStore: store,
+        ),
+        recognition: RecognitionRepository(
+          cryptoCoreService: crypto,
+          chatRepository: chats,
+          messageDataRepository: messages,
           userFileStore: store,
         ),
       );
@@ -822,6 +836,7 @@ void main() {
     tearDown(() => queueStates.close());
 
     FileProcessingData data() => FileProcessingData(
+          id: 1,
           chatId: _ninoId,
           chatName: 'Nino',
           inputFilePath: file,
@@ -987,7 +1002,7 @@ void main() {
       final cubit = build();
       await cubit.open(OpenChosenFile(file));
       cubit.cancel();
-      verify(() => queue.cancelFile()).called(1);
+      verify(() => queue.cancelFiles([1])).called(1);
       await cubit.close();
     });
   });
@@ -1021,6 +1036,69 @@ void main() {
     expect(cubit.state.openedText, 'from a file');
     verify(() => store.discardPickedCopy(file)).called(1);
     await cubit.close();
+  });
+
+  group('chosen or dropped on Open', () {
+    late String file;
+
+    setUp(() {
+      file = path.join(dir.path, 'x.fuzz');
+      File(file).writeAsStringSync('x');
+    });
+
+    void isA(CryptoCorePeek peek) {
+      when(
+        () => crypto.peekFile(inputPath: file, chatIds: any(named: 'chatIds')),
+      ).thenAnswer((_) async => CryptoCoreSuccess(peek));
+    }
+
+    test('one locked file opens at once, as ever', () async {
+      isA(
+        const CryptoCorePeek(
+          kind: CryptoCorePeekKind.chatFile,
+          chatId: _ninoId,
+        ),
+      );
+      final cubit = build();
+      await cubit.openFiles([file]);
+      expect(cubit.state.phase, OpenPhase.working);
+      await cubit.close();
+    });
+
+    test(
+        'an ordinary file, or one that is gone, goes to the list, where it '
+        'can be locked or is explained', () async {
+      isA(const CryptoCorePeek(kind: CryptoCorePeekKind.notFuzzzy));
+      final cubit = build();
+      for (final filePath in [file, path.join(dir.path, 'gone')]) {
+        await cubit.openFiles([filePath]);
+        expect(cubit.state.phase, OpenPhase.files);
+        expect(cubit.state.filePaths, [filePath]);
+      }
+      await cubit.close();
+    });
+
+    test('several go to the list and none is opened', () async {
+      isA(
+        const CryptoCorePeek(
+          kind: CryptoCorePeekKind.chatFile,
+          chatId: _ninoId,
+        ),
+      );
+      final cubit = build();
+      await cubit.openFiles([file, '/other']);
+      expect(cubit.state.phase, OpenPhase.files);
+      verifyNever(
+        () => queue.addFilesToProcess(
+          chatId: any(named: 'chatId'),
+          chatName: any(named: 'chatName'),
+          filePaths: any(named: 'filePaths'),
+        ),
+      );
+      await cubit.openFiles(const []);
+      expect(cubit.state.phase, OpenPhase.files);
+      await cubit.close();
+    });
   });
 
   group('a file another app handed over (security review 2026-10-26)', () {
@@ -1133,7 +1211,7 @@ void main() {
           chatName: any(named: 'chatName'),
           filePaths: any(named: 'filePaths'),
         ),
-      ).thenReturn(null);
+      ).thenReturn([1]);
       final cubit = build();
       await cubit.open(OpenArrivedFile(file));
       expect(cubit.state.phase, OpenPhase.confirmMessage);
@@ -1199,7 +1277,7 @@ void main() {
           chatName: any(named: 'chatName'),
           filePaths: any(named: 'filePaths'),
         ),
-      ).thenReturn(null);
+      ).thenReturn([1]);
       final cubit = build();
       await cubit.open(OpenArrivedFile(file));
       await cubit.confirmOpen();

@@ -74,7 +74,7 @@ class FileCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  _middleEllipsis(name),
+                  middleEllipsis(name),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: type.titleS.copyWith(color: colors.ink),
@@ -94,7 +94,7 @@ class FileCard extends StatelessWidget {
   }
 
   /// "a-very-long-holiday-photo-name.jpg.fuzz" keeps its ending.
-  static String _middleEllipsis(String name) {
+  static String middleEllipsis(String name) {
     const keep = 14;
     if (name.characters.length <= keep * 2 + 1) return name;
     final chars = name.characters;

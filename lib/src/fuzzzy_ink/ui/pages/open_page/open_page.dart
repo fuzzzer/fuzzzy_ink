@@ -34,6 +34,7 @@ class OpenPage extends StatelessWidget {
               receiveQueue:
                   context.read<FileProcessingCubit<FileDecryptionOption>>(),
               pendingWork: sl.get<PendingWorkRepository>(),
+              recognition: sl.get<RecognitionRepository>(),
             );
             if (request != null) cubit.open(request);
             return cubit;
@@ -48,15 +49,20 @@ class OpenPage extends StatelessWidget {
           ),
         ),
       ],
-      child: OpenFlowView(returnsToPerson: payload.returnsToPerson),
+      child: OpenFlowView(
+        person: payload.person,
+        returnsToPerson: payload.returnsToPerson,
+      ),
     );
   }
 }
 
 /// The flow's screens, one per phase.
 class OpenFlowView extends StatelessWidget {
-  const OpenFlowView({super.key, this.returnsToPerson = false});
+  const OpenFlowView({super.key, this.person, this.returnsToPerson = false});
 
+  /// Whose page Open was opened from.
+  final ChatGeneralData? person;
   final bool returnsToPerson;
 
   void _followRoute(BuildContext context, OpenRoute route) {
@@ -145,6 +151,14 @@ class OpenFlowView extends StatelessWidget {
           switch (state.phase) {
             case OpenPhase.choose:
               return OpenChooseView(onClose: context.goBack);
+            case OpenPhase.files:
+              return FilesPage(
+                payload: FilesPagePayload(
+                  filePaths: state.filePaths,
+                  person: person,
+                  returnsToPerson: returnsToPerson,
+                ),
+              );
             case OpenPhase.reading:
               return const OpenReadingView();
             case OpenPhase.working:

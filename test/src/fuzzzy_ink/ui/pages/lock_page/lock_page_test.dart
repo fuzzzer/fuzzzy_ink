@@ -9,6 +9,7 @@ import 'package:fuzzzy_ink/src/src.dart';
 import 'package:fuzzzy_ui_kit/fuzzzy_ui_kit.dart';
 import 'package:mocktail/mocktail.dart';
 
+import '../../../../../helpers/drops.dart';
 import '../../../../../helpers/redesign_harness.dart';
 
 class _MockLock extends MockCubit<LockFlowState> implements LockFlowCubit {}
@@ -54,7 +55,8 @@ void main() {
         password: any(named: 'password'),
       ),
     ).thenAnswer((_) async {});
-    when(() => cubit.chooseFile(any())).thenAnswer((_) async {});
+    when(() => cubit.chooseFiles(any())).thenAnswer((_) async {});
+    when(() => cubit.addFiles(any())).thenAnswer((_) async {});
   });
 
   tearDown(() {
@@ -84,6 +86,158 @@ void main() {
     );
     await tester.pump();
   }
+
+  group('several files', () {
+    const files = [
+      LockFileChoice(filePath: '/x/a.jpg', size: 2048),
+      LockFileChoice(filePath: '/x/b.pdf', size: 4096),
+    ];
+
+    testWidgets('a list, each with its cross; a drop adds to it',
+        (tester) async {
+      when(() => cubit.removeFile(any())).thenAnswer((_) async {});
+      show(const LockFlowState(kind: LockKind.file, files: files));
+      await pumpFlow(tester, chat: _nino);
+      expect(find.text('2 files to lock'), findsOneWidget);
+      expect(find.text('Add files'), findsOneWidget);
+      expect(find.text('Change'), findsNothing);
+      await tester.tap(find.byKey(const Key('remove.a.jpg')));
+      verify(() => cubit.removeFile('/x/a.jpg')).called(1);
+      await drop(tester, ['/y/c.jpg', '/y/d.jpg']);
+      verify(() => cubit.addFiles(['/y/c.jpg', '/y/d.jpg'])).called(1);
+    });
+
+    testWidgets(
+        'something locked already: Open is offered, and locking it '
+        'anyway', (tester) async {
+      show(
+        LockFlowState(
+          kind: LockKind.file,
+          alreadyLocked: [
+            IncomingFile(
+              filePath: '/x/lease.pdf.fuzz',
+              key: '/x/lease.pdf.fuzz',
+              size: 2048,
+              recognition: RecognisedChatFile(
+                chat: _nino,
+                filePath: '/x/lease.pdf.fuzz',
+              ),
+            ),
+          ],
+        ),
+      );
+      await pumpFlow(tester, chat: _nino);
+      expect(find.text('This file is locked already'), findsOneWidget);
+      expect(find.text('From Nino · 2.0 KB'), findsOneWidget);
+      expect(
+        find.byKey(const Key('btn.lock.alreadyLocked.open')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('btn.lock.alreadyLocked.lock')));
+      verify(() => cubit.lockAnyway()).called(1);
+    });
+
+    testWidgets('locking says which file of how many', (tester) async {
+      show(
+        const LockFlowState(
+          phase: LockPhase.working,
+          kind: LockKind.file,
+          files: files,
+          position: 2,
+          progress: 0.4,
+        ),
+      );
+      await pumpFlow(tester, chat: _nino);
+      expect(find.text('File 2 of 2'), findsOneWidget);
+      expect(find.text('b.pdf'), findsOneWidget);
+    });
+
+    testWidgets(
+        'the result: one Share for all, each with Save, and what was '
+        'not locked with its reason', (tester) async {
+      show(
+        LockFlowState(
+          phase: LockPhase.locked,
+          kind: LockKind.file,
+          files: files,
+          results: [
+            LockFileResult(
+              files.first,
+              item: const LockedItem(
+                lockedFilePath: '/sealed/a.jpg.fuzz',
+                fileName: 'a.jpg',
+                fileSize: 2048,
+              ),
+            ),
+            LockFileResult(files.last, failure: LockFailure.missing),
+          ],
+        ),
+      );
+      await pumpFlow(tester, chat: _nino);
+      expect(find.text('1 file locked for Nino'), findsOneWidget);
+      expect(find.text('Not locked'), findsOneWidget);
+      expect(
+        find.text("It isn't there any more. It may have been moved or "
+            'deleted.'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('iconbtn.save.a.jpg.fuzz')), findsOneWidget);
+      expect(find.byKey(const Key('notice.locked.together')), findsNothing);
+      await tester.tap(find.byKey(const Key('btn.locked.share')));
+      await tester.pumpAndSettle();
+      expect(find.text('Share locked file'), findsOneWidget);
+    });
+
+    testWidgets('nothing locked: no Share, Done is the main button',
+        (tester) async {
+      show(
+        LockFlowState(
+          phase: LockPhase.locked,
+          kind: LockKind.file,
+          files: files,
+          results: [
+            for (final file in files)
+              LockFileResult(file, failure: LockFailure.failed),
+          ],
+        ),
+      );
+      await pumpFlow(tester);
+      expect(find.text('Nothing was locked'), findsOneWidget);
+      expect(find.byKey(const Key('btn.locked.share')), findsNothing);
+    });
+
+    testWidgets('more than 40 for one person: ask them to open them together',
+        (tester) async {
+      LockFlowState many(int count) {
+        final choices = [
+          for (var i = 0; i < count; i++)
+            LockFileChoice(filePath: '/x/$i.pdf', size: 1),
+        ];
+        return LockFlowState(
+          phase: LockPhase.locked,
+          files: choices,
+          results: [
+            for (final file in choices)
+              LockFileResult(
+                file,
+                item: LockedItem(
+                  lockedFilePath: '${file.filePath}.fuzz',
+                  fileName: file.name,
+                ),
+              ),
+          ],
+        );
+      }
+
+      show(many(40));
+      await pumpFlow(tester, chat: _nino);
+      expect(find.byKey(const Key('notice.locked.together')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      show(many(41));
+      await pumpFlow(tester, chat: _nino);
+      expect(find.byKey(const Key('notice.locked.together')), findsOneWidget);
+    });
+  });
 
   group('What', () {
     for (final skin in redesignSkins) {
@@ -137,15 +291,17 @@ void main() {
     testWidgets('File: choose, or drop it on a computer', (tester) async {
       show(const LockFlowState(kind: LockKind.file));
       await pumpFlow(tester, chat: _nino);
-      expect(find.text('Choose a file'), findsOneWidget);
-      expect(find.text('Or drop it here on a computer'), findsOneWidget);
+      expect(find.text('Choose files'), findsOneWidget);
+      expect(find.text('Or drop them here on a computer'), findsOneWidget);
     });
 
     testWidgets('File: the chosen file with Change', (tester) async {
       show(
         const LockFlowState(
           kind: LockKind.file,
-          file: LockFileChoice(filePath: '/x/beach-photo.jpg', size: 2400000),
+          files: [
+            LockFileChoice(filePath: '/x/beach-photo.jpg', size: 2400000),
+          ],
           failure: LockFailure.chooseFileFirst,
         ),
       );
@@ -218,7 +374,7 @@ void main() {
         const LockFlowState(
           phase: LockPhase.working,
           kind: LockKind.file,
-          file: LockFileChoice(filePath: '/x/beach-photo.jpg', size: 10),
+          files: [LockFileChoice(filePath: '/x/beach-photo.jpg', size: 10)],
           progress: 0.42,
         ),
       );
@@ -238,7 +394,7 @@ void main() {
       show(
         const LockFlowState(
           phase: LockPhase.working,
-          file: LockFileChoice(filePath: '/x/a.jpg', size: 10),
+          files: [LockFileChoice(filePath: '/x/a.jpg', size: 10)],
           isPaused: true,
         ),
       );
@@ -252,7 +408,7 @@ void main() {
       show(
         const LockFlowState(
           phase: LockPhase.working,
-          file: LockFileChoice(filePath: '/x/a.jpg', size: 10),
+          files: [LockFileChoice(filePath: '/x/a.jpg', size: 10)],
         ),
       );
       await pumpFlow(tester, chat: _nino, castOn: true);

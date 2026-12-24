@@ -83,7 +83,11 @@ class ChatFileInjectorCubit extends Cubit<ChatFileInjectorState> {
     emit(
       state.copyWith(
         status: StateStatus.success,
-        failedToAddProcessedFiles: failedToAddProcessedFiles,
+        // An open screen shows how the files it follows ended.
+        failedToAddProcessedFiles: [
+          for (final file in failedToAddProcessedFiles)
+            if (!file.isFollowed) file,
+        ],
       ),
     );
   }

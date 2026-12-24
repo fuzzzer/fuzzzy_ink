@@ -515,17 +515,17 @@ void main() {
     test('pause / resume / cancel reach the active handler', () async {
       final fake = _FakeHandler([FileProcessingProgress(progress: 0.1)]);
       stubEncrypt(CryptoCoreSuccess(fake.handler));
-      final cubit = buildEncrypt()
-        ..addFilesToProcess(
-          chatId: _chatId,
-          chatName: _chatName,
-          filePaths: [input.path],
-        );
+      final cubit = buildEncrypt();
+      final ids = cubit.addFilesToProcess(
+        chatId: _chatId,
+        chatName: _chatName,
+        filePaths: [input.path],
+      );
       await Future<void>.delayed(settle);
       cubit
-        ..pauseFile()
-        ..resumeFile()
-        ..cancelFile();
+        ..pauseFiles(ids)
+        ..resumeFiles(ids)
+        ..cancelFiles(ids);
       expect((fake.pauses, fake.resumes, fake.cancels), (1, 1, 1));
       await cubit.close();
     });

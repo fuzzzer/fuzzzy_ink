@@ -32,6 +32,19 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
   StreamSubscription<FileProcessingProgress>? _progressSubscription;
   FileProcessingHandler? _activeFileProcessingHandler;
 
+  int _lastId = 0;
+
+  /// The sizes received files had when they were queued: a file that waited
+  /// its turn has its first size sample already ([_isInputStable]).
+  final Map<int, ({Future<int?> length, Stopwatch since})> _queuedLengths = {};
+
+  /// Entries to hold: a paused one that is not running yet starts paused.
+  final Set<int> _pausedIds = {};
+
+  /// The running entry somebody cancelled, also while it is still being
+  /// prepared and has no handler to tell.
+  int? _cancelledId;
+
   static const progressPostingThrottleDuration = Duration(milliseconds: 100);
   Timer? _throttleTimer;
   double? _pendingProgress;
@@ -58,22 +71,40 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
     );
   }
 
-  void addFilesToProcess({
+  /// Queues [filePaths] behind what is already there and answers the new
+  /// entries' ids, in the same order. [isFollowed]: the caller shows how each
+  /// one ended ([FileProcessingData.isFollowed]).
+  List<int> addFilesToProcess({
     required String chatId,
     required String chatName,
     required List<String> filePaths,
+    bool isFollowed = false,
   }) {
     final now = DateTime.now();
 
-    final newFilesToBeProcessed = filePaths.map(
-      (path) => FileProcessingData(
-        chatId: chatId,
-        chatName: chatName,
-        inputFilePath: path,
-        encryptionStartTime: now,
-        status: FileProcessingStatus.pending,
-      ),
-    );
+    final newFilesToBeProcessed = [
+      for (final path in filePaths)
+        FileProcessingData(
+          id: ++_lastId,
+          chatId: chatId,
+          chatName: chatName,
+          inputFilePath: path,
+          encryptionStartTime: now,
+          status: FileProcessingStatus.pending,
+          isFollowed: isFollowed,
+        ),
+    ];
+
+    if (processingOption is FileDecryptionOption) {
+      for (final file in newFilesToBeProcessed) {
+        _queuedLengths[file.id] = (
+          length: File(file.inputFilePath)
+              .length()
+              .then<int?>((length) => length, onError: (_) => null),
+          since: Stopwatch()..start(),
+        );
+      }
+    }
 
     final updatedQueue = [
       ...state.toBeProcessedFiles,
@@ -85,6 +116,7 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
     if (state.currentProcessingFile == null) {
       _startNextFileProcessing();
     }
+    return [for (final file in newFilesToBeProcessed) file.id];
   }
 
   void _startNextFileProcessing() {
@@ -149,6 +181,7 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
           inputFilePath: fileData.inputFilePath,
           fuzzedFileIdentificator: fuzzedFileIdentificator,
         );
+        if (_isCancelled(fileData)) return _stopBeforeStart(fileData);
 
         final res = await cryptoCoreService.encryptFileForChat(
           chatId: fileData.chatId,
@@ -166,7 +199,7 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
         if (pendingWork == null) {
           throw StateError('The receive queue needs a PendingWorkRepository');
         }
-        if (!await _isInputStable(fileData.inputFilePath)) {
+        if (!await _isInputStable(fileData)) {
           await _failFile(
             fileData: fileData,
             type: FileProcessingFailureType.stillArriving,
@@ -183,6 +216,11 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
           ),
         );
         await File(fileData.inputFilePath).copy(keptContainerPath);
+        // The last moment before the key is spent.
+        if (_isCancelled(fileData)) {
+          await _deleteKeptContainer(keptContainerPath);
+          return _stopBeforeStart(fileData);
+        }
 
         final res = await pendingWork.receiveFile(
           chatId: fileData.chatId,
@@ -216,12 +254,14 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
       }
 
       _activeFileProcessingHandler = handler;
+      if (_pausedIds.contains(fileData.id)) handler.pause();
 
       _progressSubscription = handler.progressStream.listen(
         (event) => _onProgress(event: event, fileData: fileData, job: job),
       );
 
       logger.i('FILE PROCESSING: _progressSubscription set up correctly');
+      if (_isCancelled(fileData)) handler.cancel();
     } catch (error) {
       logger.i('FILE PROCESSING: file processing failed: $error');
 
@@ -237,6 +277,23 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
         type: FileProcessingFailureType.unknown,
       );
     }
+  }
+
+  bool _isCancelled(FileProcessingData fileData) => _cancelledId == fileData.id;
+
+  /// Cancelled while it was being prepared: no key was spent and nothing was
+  /// written, so there is nothing to keep.
+  Future<void> _stopBeforeStart(FileProcessingData fileData) async {
+    await userFileStore.discardPickedCopy(fileData.inputFilePath);
+    _markFileAsFinished(
+      fileData: fileData,
+      status: FileProcessingStatus.canceled,
+      outputFilePath: null,
+      failure: FileProcessingFailure(
+        type: FileProcessingFailureType.stoppedBeforeStart,
+      ),
+    );
+    _goToNextFileProcessing();
   }
 
   /// A received container whose key is spent but which did not finish
@@ -276,8 +333,15 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
     _goToNextFileProcessing();
   }
 
-  Future<bool> _isInputStable(String inputFilePath) async {
-    final inputFile = File(inputFilePath);
+  Future<bool> _isInputStable(FileProcessingData fileData) async {
+    final inputFile = File(fileData.inputFilePath);
+    final queued = _queuedLengths[fileData.id];
+    // Its first sample is old enough only when it was taken well before.
+    if (queued != null &&
+        queued.since.elapsed > inputStabilityProbeDuration * 2 &&
+        await inputFile.length() == await queued.length) {
+      return true;
+    }
     final lengthBefore = await inputFile.length();
     await Future<void>.delayed(inputStabilityProbeDuration);
     return await inputFile.length() == lengthBefore;
@@ -495,7 +559,13 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
     double? progress,
     FileProcessingFailure? failure,
   }) {
+    _pausedIds.remove(fileData.id);
+    _queuedLengths.remove(fileData.id);
     final updatedFile = fileData.copyWith(
+      // Its screen may have closed since it started.
+      isFollowed: state.toBeProcessedFiles
+          .firstWhereOrNull((file) => file.id == fileData.id)
+          ?.isFollowed,
       status: status,
       outputFilePath: outputFilePath,
       keptFileKey: keptFileKey,
@@ -508,8 +578,7 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
     final updatedState =
         _removeFromQueueAndAddToProcessed(fileProcessingData: updatedFile);
 
-    final isActive =
-        updatedFile.inputFilePath == state.currentProcessingFile?.inputFilePath;
+    final isActive = updatedFile.id == state.currentProcessingFile?.id;
 
     emit(
       updatedState.copyWith(
@@ -523,7 +592,7 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
     required FileProcessingData fileProcessingData,
   }) {
     final newToBeProcessed = state.toBeProcessedFiles
-        .where((e) => e.inputFilePath != fileProcessingData.inputFilePath)
+        .where((e) => e.id != fileProcessingData.id)
         .toList();
     final newProcessed = [...state.processedFiles, fileProcessingData];
 
@@ -542,6 +611,7 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
     _progressSubscription?.cancel();
     _progressSubscription = null;
     _activeFileProcessingHandler = null;
+    _cancelledId = null;
   }
 
   void _updateFileStatus({
@@ -550,7 +620,7 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
     required double newProgress,
   }) {
     final updatedToBeProcessedFiles = state.toBeProcessedFiles.map((item) {
-      if (item.inputFilePath == fileData.inputFilePath) {
+      if (item.id == fileData.id) {
         return item.copyWith(
           status: newStatus,
           progress: newProgress,
@@ -559,8 +629,7 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
       return item;
     }).toList();
 
-    final isActive =
-        fileData.inputFilePath == state.currentProcessingFile?.inputFilePath;
+    final isActive = fileData.id == state.currentProcessingFile?.id;
 
     emit(
       state.copyWith(
@@ -570,11 +639,72 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
     );
   }
 
-  void pauseFile() => _activeFileProcessingHandler?.pause();
+  /// Holds the entries [ids] (what [addFilesToProcess] answered): the running
+  /// one pauses, one that is still waiting starts paused. Entries of anyone
+  /// else are never touched, here and below.
+  void pauseFiles(Iterable<int> ids) {
+    _pausedIds.addAll(ids);
+    if (_pausedIds.contains(state.currentProcessingFile?.id)) {
+      _activeFileProcessingHandler?.pause();
+    }
+  }
 
-  void resumeFile() => _activeFileProcessingHandler?.resume();
+  void resumeFiles(Iterable<int> ids) {
+    _pausedIds.removeAll(ids);
+    if (ids.contains(state.currentProcessingFile?.id)) {
+      _activeFileProcessingHandler?.resume();
+    }
+  }
 
-  void cancelFile() => _activeFileProcessingHandler?.cancel();
+  /// Stops the entries [ids]: the running one ends as
+  /// [FileProcessingStatus.canceled] (or completes, when it was faster), and
+  /// the ones still waiting leave the queue without a trace, their picked
+  /// copies deleted. Answers the ids that left; nothing was spent for them.
+  Set<int> cancelFiles(Iterable<int> ids) {
+    final cancelled = ids.toSet();
+    final runningId = state.currentProcessingFile?.id;
+    final leaving = [
+      for (final file in state.toBeProcessedFiles)
+        if (file.id != runningId && cancelled.contains(file.id)) file,
+    ];
+    leaving.map((file) => file.id).forEach(_queuedLengths.remove);
+    if (leaving.isNotEmpty) {
+      final left = [
+        for (final file in state.toBeProcessedFiles)
+          if (!leaving.contains(file)) file,
+      ];
+      emit(state.copyWith(toBeProcessedFiles: left));
+      for (final file in leaving) {
+        // Another entry may still need the same file.
+        if (left.any((other) => other.inputFilePath == file.inputFilePath)) {
+          continue;
+        }
+        unawaited(userFileStore.discardPickedCopy(file.inputFilePath));
+      }
+    }
+    if (runningId != null && cancelled.contains(runningId)) {
+      _cancelledId = runningId;
+      _activeFileProcessingHandler?.cancel();
+    }
+    _pausedIds.removeAll(cancelled);
+    return {for (final file in leaving) file.id};
+  }
+
+  /// The screen that followed [ids] closed: they go on in the queue (never
+  /// held), and the app itself says when one of them fails.
+  void unfollowFiles(Iterable<int> ids) {
+    resumeFiles(ids);
+    final left = ids.toSet();
+    FileProcessingData unfollow(FileProcessingData file) =>
+        left.contains(file.id) ? file.copyWith(isFollowed: false) : file;
+    final current = state.currentProcessingFile;
+    emit(
+      state.copyWith(
+        currentProcessingFile: current == null ? null : unfollow(current),
+        toBeProcessedFiles: state.toBeProcessedFiles.map(unfollow).toList(),
+      ),
+    );
+  }
 
   @override
   Future<void> close() {

@@ -22,9 +22,14 @@ part 'lock_flow_state.dart';
 ///   must reach "good"; the file lands in the sealed Basics folder. Nothing
 ///   goes into anyone's history.
 ///
+/// Several files are locked one after another, in the order of their names;
+/// one that fails does not stop the rest, and Cancel stops the running file
+/// and this flow's waiting ones only. Something chosen here that Fuzzzy Ink
+/// locked itself is set apart for Open.
+///
 /// The original file stays where it was; on a phone the picker's copy is
-/// deleted once used, when the lock fails or is stopped, when another file is
-/// chosen, and when the flow closes (security review 2026-10-26).
+/// deleted once used, when the lock fails or is stopped, when it leaves the
+/// list, and when the flow closes (security review 2026-10-26).
 class LockFlowCubit extends Cubit<LockFlowState> {
   LockFlowCubit({
     required this.target,
@@ -34,7 +39,14 @@ class LockFlowCubit extends Cubit<LockFlowState> {
     required this.passwordStrengthService,
     required this.chatFileQueue,
     required this.pendingWork,
-  }) : super(const LockFlowState());
+    required this.recognition,
+    this.ownsFiles = true,
+  }) : super(
+          // Files are on their way ([start]).
+          ownsFiles
+              ? const LockFlowState()
+              : const LockFlowState(kind: LockKind.file, isReading: true),
+        );
 
   final LockTarget target;
   final CryptoCoreService cryptoCoreService;
@@ -48,9 +60,27 @@ class LockFlowCubit extends Cubit<LockFlowState> {
   /// The app's file queue for sending to people (provided app-wide).
   final FileProcessingCubit<FileEncryptionOption> chatFileQueue;
 
+  /// Tells an ordinary file from one that is locked already.
+  final RecognitionRepository recognition;
+
+  /// False when another screen gave the files and still lists them: the ones
+  /// this flow did not use are left to it.
+  final bool ownsFiles;
+
+  /// Files given to this flow and not used, dropped or handed on yet: a
+  /// phone's picker copies among them go when the flow closes.
+  final Set<String> _held = {};
+  Future<void> _intake = Future<void>.value();
+
+  /// This flow's entries in [chatFileQueue] that have not ended yet.
+  final Map<int, LockFileChoice> _queued = {};
+
+  /// How this run's files ended so far.
+  final Map<LockFileChoice, LockFileResult> _ended = {};
+  bool _isStopping = false;
+
   StreamSubscription<FileProcessingState>? _queueSubscription;
   StreamSubscription<NewMessageAdded>? _rowSubscription;
-  StreamSubscription<FileProcessingProgress>? _passwordFileSubscription;
   FileProcessingHandler? _passwordFileHandler;
 
   void chooseKind(LockKind kind) {
@@ -58,27 +88,131 @@ class LockFlowCubit extends Cubit<LockFlowState> {
     emit(state.copyWith(kind: kind, clearFailure: true));
   }
 
-  /// A picked or dropped file. Only its name and size are read here.
-  Future<void> chooseFile(String filePath) async {
-    if (state.phase != LockPhase.what) return;
-    final previous = state.file?.filePath;
-    if (previous != null && previous != filePath) {
-      await userFileStore.discardPickedCopy(previous);
+  /// Picked files that take the place of the ones chosen before.
+  Future<void> chooseFiles(List<String> filePaths) =>
+      _take(filePaths, replaces: true);
+
+  /// Picked or dropped files that join the ones chosen before.
+  Future<void> addFiles(List<String> filePaths) => _take(filePaths);
+
+  /// The files another screen gave this flow. For a person they are locked at
+  /// once; a password has to be typed first.
+  Future<void> start(List<String> filePaths) async {
+    await addFiles(filePaths);
+    // Recognised there already: whatever it was, it is to be locked.
+    if (!isClosed && !target.isPassword) await lock();
+  }
+
+  Future<void> _take(List<String> filePaths, {bool replaces = false}) async {
+    if (state.phase != LockPhase.what || state.isBusy || filePaths.isEmpty) {
+      return;
     }
-    var size = 0;
-    try {
-      size = await File(filePath).length();
-    } on FileSystemException {
-      size = 0;
-    }
-    if (isClosed) return;
+    _held.addAll(filePaths);
+    return _intake = _intake.then((_) => _recognise(filePaths, replaces));
+  }
+
+  /// Nothing is locked or spent here: names and sizes are read, and the core
+  /// is asked which files are locked already.
+  Future<void> _recognise(List<String> filePaths, bool replaces) async {
+    if (isClosed || state.phase != LockPhase.what) return;
     emit(
       state.copyWith(
         kind: LockKind.file,
-        file: LockFileChoice(filePath: filePath, size: size),
+        isReading: true,
+        unusable: const [],
+        repeatedCount: 0,
         clearFailure: true,
       ),
     );
+    if (replaces) {
+      for (final filePath in [
+        for (final file in state.files) file.filePath,
+        for (final file in state.alreadyLocked) file.filePath,
+      ]) {
+        if (!filePaths.contains(filePath)) await _discard(filePath);
+      }
+      if (isClosed) return;
+      emit(state.copyWith(files: const [], alreadyLocked: const []));
+    }
+    final (files: taken, :repeated) = await recognition.recogniseFiles(
+      filePaths,
+      known: {
+        for (final file in state.files) await recognition.keyOf(file.filePath),
+        for (final file in state.alreadyLocked) file.key,
+      },
+    );
+    if (isClosed) return;
+    emit(
+      state.copyWith(
+        isReading: false,
+        files: _byName([
+          ...state.files,
+          for (final file in taken)
+            if (file.isOrdinary) _choiceOf(file),
+        ]),
+        alreadyLocked: [
+          ...state.alreadyLocked,
+          for (final file in taken)
+            if (file.recognition != null) file,
+        ],
+        unusable: [
+          for (final file in taken)
+            if (file.setback != null) file,
+        ],
+        repeatedCount: repeated.length,
+      ),
+    );
+  }
+
+  static LockFileChoice _choiceOf(IncomingFile file) =>
+      LockFileChoice(filePath: file.filePath, size: file.size);
+
+  static List<LockFileChoice> _byName(List<LockFileChoice> files) =>
+      files..sort((a, b) => UserFileNames.compare(a.name, b.name));
+
+  /// Takes one file off the list; the person's own file stays where it is.
+  Future<void> removeFile(String filePath) async {
+    if (state.phase != LockPhase.what || state.isBusy) return;
+    emit(
+      state.copyWith(
+        files: [
+          for (final file in state.files)
+            if (file.filePath != filePath) file,
+        ],
+        alreadyLocked: [
+          for (final file in state.alreadyLocked)
+            if (file.filePath != filePath) file,
+        ],
+        clearFailure: true,
+      ),
+    );
+    await _discard(filePath);
+  }
+
+  /// The locked files go on to Open, which looks after them from here.
+  List<String> handOverAlreadyLocked() {
+    final filePaths = [for (final file in state.alreadyLocked) file.filePath];
+    _held.removeAll(filePaths);
+    emit(state.copyWith(alreadyLocked: const []));
+    return filePaths;
+  }
+
+  /// The person wants them locked once more, like any other file.
+  void lockAnyway() {
+    emit(
+      state.copyWith(
+        files: _byName([
+          ...state.files,
+          for (final file in state.alreadyLocked) _choiceOf(file),
+        ]),
+        alreadyLocked: const [],
+      ),
+    );
+  }
+
+  Future<void> _discard(String filePath) async {
+    _held.remove(filePath);
+    await userFileStore.discardPickedCopy(filePath);
   }
 
   /// The longest text one locked message carries: 1 MiB of UTF-8, the
@@ -88,14 +222,16 @@ class LockFlowCubit extends Cubit<LockFlowState> {
   /// Locks what was written or chosen. [password] is used only when the
   /// target is [LockTarget.password].
   Future<void> lock({String text = '', String password = ''}) async {
-    if (state.phase != LockPhase.what || state.isBusy) return;
+    if (state.phase != LockPhase.what || state.isBusy || state.isReading) {
+      return;
+    }
 
     final isFile = state.kind == LockKind.file;
-    final file = state.file;
+    final files = state.files;
     if (!isFile && text.trim().isEmpty) {
       return _fail(LockFailure.writeSomethingFirst);
     }
-    if (isFile && file == null) return _fail(LockFailure.chooseFileFirst);
+    if (isFile && files.isEmpty) return _fail(LockFailure.chooseFileFirst);
     // Said in its own words before anything is spent; the core refuses the
     // same text as an unsupported format (security analysis round 2,
     // 2026-12-22: a kept result must always fit the history).
@@ -110,10 +246,10 @@ class LockFlowCubit extends Cubit<LockFlowState> {
     emit(state.copyWith(isBusy: true, clearFailure: true));
     final chat = target.chat;
     if (chat == null) {
-      if (isFile) return _lockFileWithPassword(file!, password);
+      if (isFile) return unawaited(_lockFilesWithPassword(files, password));
       return _lockTextWithPassword(text, password);
     }
-    if (isFile) return _lockFileFor(chat, file!);
+    if (isFile) return _lockFilesFor(chat, files);
     return _lockTextFor(chat, text);
   }
 
@@ -158,152 +294,241 @@ class LockFlowCubit extends Cubit<LockFlowState> {
     );
   }
 
-  /// Joins the app's file queue and follows this one file through it: its
-  /// progress while it runs, then its finished entry (done, stopped or
-  /// failed). The history row the queue writes is caught for the glow.
-  void _lockFileFor(ChatGeneralData chat, LockFileChoice file) {
-    emit(state.copyWith(phase: LockPhase.working, progress: 0));
+  void _startRun() {
+    _ended.clear();
+    _isStopping = false;
+    emit(state.copyWith(phase: LockPhase.working, progress: 0, position: 1));
+  }
 
-    String? storedPath;
+  /// The files join the app's queue, which locks them one after another, and
+  /// this cubit follows its own entries: the running one's progress, then how
+  /// each ended. The history rows the queue's listener writes are caught for
+  /// the glow.
+  void _lockFilesFor(ChatGeneralData chat, List<LockFileChoice> files) {
+    _startRun();
+
     _rowSubscription = messageDataRepository.newMessageUpdates.listen((added) {
       final row = added.message;
       if (row.chatId != chat.chatId || !row.isSent) return;
       if (row.type != MessageType.file) return;
-      if (storedPath == null || row.encryptedMessage != storedPath) return;
-      final item = state.item;
-      if (item != null && !isClosed) {
-        emit(state.copyWith(item: item.withHistoryRow(row.id)));
-      }
+      _catchRow(userFileStore.resolve(row.encryptedMessage), row.id);
     });
 
     _queueSubscription = chatFileQueue.stream.listen((queue) {
-      if (isClosed) return;
-      final current = queue.currentProcessingFile;
-      if (current?.inputFilePath == file.filePath && state.phase.isWorking) {
-        emit(state.copyWith(progress: queue.progress));
+      if (isClosed || !state.phase.isWorking) return;
+      for (final done in queue.processedFiles) {
+        final file = _queued.remove(done.id);
+        if (file == null) continue;
+        // The queue has discarded a picker's copy itself.
+        _held.remove(file.filePath);
+        final storedPath = done.outputFilePath;
+        final isLocked =
+            done.status == FileProcessingStatus.completed && storedPath != null;
+        _end(
+          file,
+          lockedFilePath: isLocked ? userFileStore.resolve(storedPath) : null,
+          wasStopped: done.status == FileProcessingStatus.canceled,
+        );
       }
-      final finished = queue.processedFiles
-          .where((done) => done.inputFilePath == file.filePath)
-          .firstOrNull;
-      if (finished == null) return;
-
-      unawaited(_queueSubscription?.cancel());
-      switch (finished.status) {
-        case FileProcessingStatus.completed:
-          storedPath = finished.outputFilePath;
-          emit(
-            state.copyWith(
-              phase: LockPhase.locked,
-              isBusy: false,
-              isPaused: false,
-              progress: 1,
-              item: LockedItem(
-                lockedFilePath: userFileStore.resolve(finished.outputFilePath!),
-                fileName: file.name,
-                fileSize: file.size,
-              ),
-            ),
-          );
-        case FileProcessingStatus.canceled:
-          unawaited(_droppedFile(file, LockFailure.stopped));
-        case FileProcessingStatus.failed:
-        case FileProcessingStatus.pending:
-        case FileProcessingStatus.inProgress:
-          unawaited(_droppedFile(file, LockFailure.failed));
-      }
+      if (_queued.isEmpty) return _finishRun();
+      final current = _queued[queue.currentProcessingFile?.id];
+      if (current == null) return;
+      emit(
+        state.copyWith(
+          progress: queue.progress,
+          position: files.indexOf(current) + 1,
+        ),
+      );
     });
 
-    chatFileQueue.addFilesToProcess(
+    final ids = chatFileQueue.addFilesToProcess(
       chatId: chat.chatId,
       chatName: chat.chatName,
-      filePaths: [file.filePath],
+      filePaths: [for (final file in files) file.filePath],
+      isFollowed: files.length > 1,
+    );
+    for (var i = 0; i < ids.length; i++) {
+      _queued[ids[i]] = files[i];
+    }
+  }
+
+  /// The history row of a file locked here, whether it came before or after
+  /// the file was reported.
+  void _catchRow(String lockedFilePath, int rowId) {
+    LockedItem withRow(LockedItem item) => item.lockedFilePath == lockedFilePath
+        ? item.withHistoryRow(rowId)
+        : item;
+    LockFileResult resultWithRow(LockFileResult result) => LockFileResult(
+          result.file,
+          item: result.item == null ? null : withRow(result.item!),
+          failure: result.failure,
+        );
+    _ended.updateAll((_, result) => resultWithRow(result));
+    if (isClosed || state.phase != LockPhase.locked) return;
+    final item = state.item;
+    emit(
+      state.copyWith(
+        item: item == null ? null : withRow(item),
+        results: state.results.map(resultWithRow).toList(),
+      ),
     );
   }
 
-  Future<void> _lockFileWithPassword(
+  Future<void> _lockFilesWithPassword(
+    List<LockFileChoice> files,
+    String password,
+  ) async {
+    _startRun();
+    for (final file in files) {
+      if (isClosed) return;
+      if (_isStopping) {
+        _end(file, wasStopped: true);
+        continue;
+      }
+      emit(state.copyWith(position: files.indexOf(file) + 1, progress: 0));
+      final outcome = await _lockFileWithPassword(file, password);
+      if (isClosed) return;
+      if (outcome.lockedFilePath != null) await _discard(file.filePath);
+      _end(
+        file,
+        lockedFilePath: outcome.lockedFilePath,
+        wasStopped: outcome.wasStopped,
+      );
+    }
+    if (!isClosed) _finishRun();
+  }
+
+  Future<({String? lockedFilePath, bool wasStopped})> _lockFileWithPassword(
     LockFileChoice file,
     String password,
   ) async {
-    emit(state.copyWith(phase: LockPhase.working, progress: 0));
-    final folder = await userFileStore.basicsFolder();
-    final outputPath = await UserFileNames.uniqueOutputPath(
-      path.join(
-        folder,
-        '${UserFileNames.cleanPickedFileName(file.name)}.$fuzzedFileIdentificator',
-      ),
-    );
+    const failed = (lockedFilePath: null, wasStopped: false);
+    const stopped = (lockedFilePath: null, wasStopped: true);
+    final String outputPath;
+    try {
+      outputPath = await UserFileNames.uniqueOutputPath(
+        path.join(
+          await userFileStore.basicsFolder(),
+          '${UserFileNames.cleanPickedFileName(file.name)}.$fuzzedFileIdentificator',
+        ),
+      );
+    } on FileSystemException catch (error) {
+      logger.w('LOCK: no place for a locked file: ${error.osError}');
+      return failed;
+    }
     final res = await cryptoCoreService.encryptFileWithPassword(
       password: password,
       inputPath: file.filePath,
       outputPath: outputPath,
     );
-    if (isClosed) return;
-    if (res is CryptoCoreFailure<FileProcessingHandler>) {
-      return _droppedFile(file, LockFailure.failed);
-    }
+    if (res is CryptoCoreFailure<FileProcessingHandler>) return failed;
     final handler = (res as CryptoCoreSuccess<FileProcessingHandler>).data;
     _passwordFileHandler = handler;
-    _passwordFileSubscription = handler.progressStream.listen((event) async {
-      if (isClosed) return;
-      if (event.isCancelled) {
-        _passwordFileHandler = null;
-        return _droppedFile(file, LockFailure.stopped);
+    // Pressed while this file was still being prepared.
+    if (state.isPaused) handler.pause();
+    if (_isStopping || isClosed) handler.cancel();
+    try {
+      await for (final event in handler.progressStream) {
+        if (event.isCancelled) return stopped;
+        // A failure ends with isComplete set too: it must win.
+        if (event.errorMessage != null) return failed;
+        if (event.isComplete) {
+          return (lockedFilePath: outputPath, wasStopped: false);
+        }
+        if (!isClosed) emit(state.copyWith(progress: event.progress));
       }
-      // A failure ends with isComplete set too: it must win.
-      if (event.errorMessage != null) {
-        _passwordFileHandler = null;
-        return _droppedFile(file, LockFailure.failed);
-      }
-      if (event.isComplete) {
-        _passwordFileHandler = null;
-        await userFileStore.discardPickedCopy(file.filePath);
-        if (isClosed) return;
-        emit(
-          state.copyWith(
-            phase: LockPhase.locked,
-            isBusy: false,
-            isPaused: false,
-            progress: 1,
-            item: LockedItem(
-              lockedFilePath: outputPath,
+    } finally {
+      _passwordFileHandler = null;
+    }
+    return failed;
+  }
+
+  void _end(
+    LockFileChoice file, {
+    String? lockedFilePath,
+    bool wasStopped = false,
+  }) {
+    _ended[file] = LockFileResult(
+      file,
+      item: lockedFilePath == null
+          ? null
+          : LockedItem(
+              lockedFilePath: lockedFilePath,
               fileName: file.name,
               fileSize: file.size,
             ),
-          ),
-        );
-        return;
-      }
-      emit(state.copyWith(progress: event.progress));
-    });
+      failure: lockedFilePath != null
+          ? null
+          : wasStopped
+              ? LockFailure.stopped
+              : _isMissing(file)
+                  ? LockFailure.missing
+                  : LockFailure.failed,
+    );
+  }
+
+  /// A computer's own file that is gone. A picker's copy proves nothing: it
+  /// is deleted after every try.
+  bool _isMissing(LockFileChoice file) =>
+      !userFileStore.isPickedCopy(file.filePath) &&
+      !File(file.filePath).existsSync();
+
+  /// One file ends as it always did: locked, or back at "What" with a line.
+  /// Several end in a list of how each went, unless they were all stopped.
+  void _finishRun() {
+    unawaited(_queueSubscription?.cancel());
+    final files = state.files;
+    final results = [for (final file in files) _ended[file]!];
+    final wasAllStopped =
+        results.every((result) => result.failure == LockFailure.stopped);
+    final only = results.length == 1 ? results.single : null;
+    if (wasAllStopped || only?.failure != null) {
+      unawaited(_droppedFiles(files, only?.failure ?? LockFailure.stopped));
+      return;
+    }
+    for (final result in results) {
+      if (result.failure != null) unawaited(_discard(result.file.filePath));
+    }
+    emit(
+      state.copyWith(
+        phase: LockPhase.locked,
+        isBusy: false,
+        isPaused: false,
+        progress: 1,
+        item: only?.item,
+        results: only == null ? results : const [],
+      ),
+    );
   }
 
   void pause() {
     if (!state.phase.isWorking || state.isPaused) return;
-    _pauseTarget();
     emit(state.copyWith(isPaused: true));
+    _passwordFileHandler?.pause();
+    chatFileQueue.pauseFiles(_queued.keys);
   }
 
   void resume() {
     if (!state.phase.isWorking || !state.isPaused) return;
-    final handler = _passwordFileHandler;
-    if (handler != null) {
-      handler.resume();
-    } else {
-      chatFileQueue.resumeFile();
-    }
     emit(state.copyWith(isPaused: false));
+    _passwordFileHandler?.resume();
+    chatFileQueue.resumeFiles(_queued.keys);
   }
 
-  /// Stops the running file; the core removes its partial output, so
-  /// nothing is kept ("Stopped. Nothing was kept.").
+  /// Stops the running file, whose partial output the core removes, and the
+  /// ones of this flow still waiting. What is locked already stays locked.
   void cancel() {
     if (!state.phase.isWorking) return;
-    final handler = _passwordFileHandler;
-    if (handler != null) {
-      handler.cancel();
-    } else {
-      chatFileQueue.cancelFile();
+    _isStopping = true;
+    _passwordFileHandler?.cancel();
+    if (_queued.isEmpty) return;
+    for (final id in chatFileQueue.cancelFiles(_queued.keys)) {
+      final file = _queued.remove(id);
+      if (file == null) continue;
+      _held.remove(file.filePath);
+      _end(file, wasStopped: true);
     }
+    if (_queued.isEmpty) _finishRun();
   }
 
   /// After a share the system reported as finished: Share steps back to
@@ -315,34 +540,27 @@ class LockFlowCubit extends Cubit<LockFlowState> {
     emit(state.copyWith(isShared: true, sharedByCopy: copied));
   }
 
-  void _pauseTarget() {
-    final handler = _passwordFileHandler;
-    if (handler != null) {
-      handler.pause();
-    } else {
-      chatFileQueue.pauseFile();
+  /// Nothing was locked: the picker's plain copies go at once, and on a phone
+  /// the person picks the files again; a computer's own files stay chosen.
+  Future<void> _droppedFiles(
+    List<LockFileChoice> files,
+    LockFailure failure,
+  ) async {
+    for (final file in files) {
+      await _discard(file.filePath);
     }
-  }
-
-  void _backToWhat(LockFailure failure, {bool dropFile = false}) {
     if (isClosed) return;
     emit(
       LockFlowState(
         kind: state.kind,
-        file: dropFile ? null : state.file,
+        files: [
+          for (final file in files)
+            if (!userFileStore.isPickedCopy(file.filePath)) file,
+        ],
+        alreadyLocked: state.alreadyLocked,
         failure: failure,
-        item: state.item,
-        isShared: state.isShared,
       ),
     );
-  }
-
-  /// A file lock that failed or was stopped: the picker's plain copy goes at
-  /// once (the file queue deletes its own), and on a phone the person picks
-  /// the file again; a computer's own file stays chosen.
-  Future<void> _droppedFile(LockFileChoice file, LockFailure failure) async {
-    await userFileStore.discardPickedCopy(file.filePath);
-    _backToWhat(failure, dropFile: userFileStore.isPickedCopy(file.filePath));
   }
 
   void _fail(LockFailure failure) {
@@ -354,15 +572,21 @@ class LockFlowCubit extends Cubit<LockFlowState> {
   Future<void> close() async {
     await _queueSubscription?.cancel();
     await _rowSubscription?.cancel();
-    await _passwordFileSubscription?.cancel();
-    // A picked copy nothing will use any more: never handed over, or its
-    // password lock is stopped here. One the file queue is working on is the
-    // queue's to delete.
-    final picked = state.file?.filePath;
-    final queueOwnsIt = state.phase.isWorking && _passwordFileHandler == null;
-    if (picked != null && state.phase != LockPhase.locked && !queueOwnsIt) {
-      _passwordFileHandler?.cancel();
-      await userFileStore.discardPickedCopy(picked);
+    _isStopping = true;
+    _passwordFileHandler?.cancel();
+    if (_queued.isNotEmpty) {
+      // The queue finishes them and deletes their copies.
+      chatFileQueue.unfollowFiles(_queued.keys);
+      for (final file in _queued.values) {
+        _held.remove(file.filePath);
+      }
+    }
+    // Picked copies nothing will use any more: never locked, or their
+    // password lock is stopped here.
+    if (ownsFiles) {
+      for (final filePath in _held.toList()) {
+        await _discard(filePath);
+      }
     }
     return super.close();
   }

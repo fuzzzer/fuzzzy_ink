@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fuzzzy_ink/src/src.dart';
@@ -10,9 +12,23 @@ export 'widgets/widgets.dart';
 /// What (private while typing) → Locking (files) → Locked → Share. "Who's it
 /// for?" is the step before, on Home; from a person's page it is skipped.
 class LockPage extends StatelessWidget {
-  const LockPage({super.key, required this.payload});
+  const LockPage({
+    super.key,
+    required this.payload,
+    this.filePaths = const [],
+    this.onFinished,
+  });
 
   final LockPagePayload payload;
+
+  /// Files chosen on another screen (`FilesPage`), which shows this flow in
+  /// its place and still looks after the ones that are not used. For a person
+  /// they are locked at once: the button there was the choice.
+  final List<String> filePaths;
+
+  /// Called instead of leaving, with the files that were locked and the
+  /// newest history row.
+  final void Function(Set<String> lockedPaths, int? historyRowId)? onFinished;
 
   @override
   Widget build(BuildContext context) {
@@ -22,19 +38,31 @@ class LockPage extends StatelessWidget {
       return _PersonLoader(chatId: chatId, payload: payload);
     }
     return BlocProvider(
-      create: (context) => LockFlowCubit(
-        target: chat == null
-            ? const LockTarget.password()
-            : LockTarget.person(chat),
-        cryptoCoreService: sl.get<CryptoCoreService>(),
-        messageDataRepository: sl.get<MessageDataRepository>(),
-        userFileStore: sl.get<UserFileStore>(),
-        passwordStrengthService: sl.get<PasswordStrengthService>(),
-        chatFileQueue:
-            context.read<FileProcessingCubit<FileEncryptionOption>>(),
-        pendingWork: sl.get<PendingWorkRepository>(),
+      create: (context) {
+        final cubit = LockFlowCubit(
+          target: chat == null
+              ? const LockTarget.password()
+              : LockTarget.person(chat),
+          cryptoCoreService: sl.get<CryptoCoreService>(),
+          messageDataRepository: sl.get<MessageDataRepository>(),
+          userFileStore: sl.get<UserFileStore>(),
+          passwordStrengthService: sl.get<PasswordStrengthService>(),
+          chatFileQueue:
+              context.read<FileProcessingCubit<FileEncryptionOption>>(),
+          pendingWork: sl.get<PendingWorkRepository>(),
+          recognition: sl.get<RecognitionRepository>(),
+          ownsFiles: filePaths.isEmpty,
+        );
+        if (filePaths.isNotEmpty) {
+          unawaited(cubit.start(filePaths));
+        }
+        return cubit;
+      },
+      child: LockFlowView(
+        chat: chat,
+        returnsToPerson: payload.returnsToPerson,
+        onFinished: onFinished,
       ),
-      child: LockFlowView(chat: chat, returnsToPerson: payload.returnsToPerson),
     );
   }
 }
@@ -45,12 +73,28 @@ class LockFlowView extends StatelessWidget {
     super.key,
     required this.chat,
     this.returnsToPerson = false,
+    this.onFinished,
   });
 
   final ChatGeneralData? chat;
   final bool returnsToPerson;
 
+  /// [LockPage.onFinished].
+  final void Function(Set<String> lockedPaths, int? historyRowId)? onFinished;
+
+  bool get _startsAtOnce => onFinished != null && chat != null;
+
+  void _close(BuildContext context) {
+    final onFinished = this.onFinished;
+    if (onFinished != null) return onFinished(const {}, null);
+    context.goBack();
+  }
+
   void _done(BuildContext context, LockFlowState state) {
+    final onFinished = this.onFinished;
+    if (onFinished != null) {
+      return onFinished(state.lockedPaths, state.historyRowId);
+    }
     final chat = this.chat;
     if (chat == null) {
       context.goBack();
@@ -60,7 +104,7 @@ class LockFlowView extends StatelessWidget {
       context,
       chat: chat,
       returnsToPerson: returnsToPerson,
-      historyRowId: state.item?.historyRowId,
+      historyRowId: state.historyRowId,
       // A locked message whose row could not be written now is kept by the
       // core and added at the next unlock.
       toast: state.item?.lockedText != null && state.item?.historyRowId == null
@@ -76,7 +120,7 @@ class LockFlowView extends StatelessWidget {
       listener: (context, state) {
         // "Lock done": one medium buzz, with or without Fuzzzy Cast; the
         // keeper of the tab the person goes back to does its happy move.
-        if (state.phase == LockPhase.locked) {
+        if (state.phase == LockPhase.locked && state.lockedItems.isNotEmpty) {
           InkHaptics.medium();
           CastKeeperCues.cue(CastKeeperCue.locked);
         }
@@ -85,10 +129,18 @@ class LockFlowView extends StatelessWidget {
         final cubit = context.read<LockFlowCubit>();
         final localizations = context.fuzzzyInkLocalizations;
         switch (state.phase) {
+          case LockPhase.what when state.isReading && _startsAtOnce:
+            return const OpenReadingView();
           case LockPhase.what:
             // Private while typing: no screenshots, no copy, no Fuzzz.
-            return SensitiveScreen(
-              child: LockWhatView(chat: chat, onClose: context.goBack),
+            return PopScope(
+              canPop: onFinished == null,
+              onPopInvokedWithResult: (didPop, _) {
+                if (!didPop) _close(context);
+              },
+              child: SensitiveScreen(
+                child: LockWhatView(chat: chat, onClose: () => _close(context)),
+              ),
             );
           case LockPhase.working:
             return PopScope(
@@ -97,7 +149,13 @@ class LockFlowView extends StatelessWidget {
                 qaId: 'lock.working',
                 title: localizations.workingLocking,
                 icon: Icons.lock_outline,
-                fileName: state.file?.name ?? '',
+                fileName: state.currentFile?.name ?? '',
+                step: state.isBatch
+                    ? localizations.workingFileOf(
+                        state.position,
+                        state.files.length,
+                      )
+                    : null,
                 progress: state.progress,
                 isPaused: state.isPaused,
                 onPause: cubit.pause,
@@ -111,12 +169,19 @@ class LockFlowView extends StatelessWidget {
               onPopInvokedWithResult: (didPop, _) {
                 if (!didPop) _done(context, state);
               },
-              child: LockedView(
-                chat: chat,
-                state: state,
-                onShared: cubit.markShared,
-                onDone: () => _done(context, cubit.state),
-              ),
+              child: state.results.isEmpty
+                  ? LockedView(
+                      chat: chat,
+                      state: state,
+                      onShared: cubit.markShared,
+                      onDone: () => _done(context, cubit.state),
+                    )
+                  : LockedFilesView(
+                      chat: chat,
+                      state: state,
+                      onShared: cubit.markShared,
+                      onDone: () => _done(context, cubit.state),
+                    ),
             );
         }
       },
