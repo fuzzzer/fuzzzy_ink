@@ -15,6 +15,26 @@ void main() {
   const zwsp = '\u{200B}'; // ZERO WIDTH SPACE
   const chatId = '6f1e9b2c-3d4a-4f5b-8c6d-7e8f9a0b1c2d';
 
+  test('compare: by name, numbers as numbers, letter case and .fuzz left out',
+      () {
+    final names = [
+      'scan 10.pdf.fuzz',
+      'Scan 2.pdf',
+      'scan 1.pdf.fuzz',
+      'a.txt',
+      'scan.pdf',
+      'scan 99999999999999999999999.pdf',
+    ]..sort(UserFileNames.compare);
+    expect(names, [
+      'a.txt',
+      'scan 1.pdf.fuzz',
+      'Scan 2.pdf',
+      'scan 10.pdf.fuzz',
+      'scan 99999999999999999999999.pdf',
+      'scan.pdf',
+    ]);
+  });
+
   group('UserFileNames.cleanPickedFileName', () {
     test("drops a provider's 'null-' prefix", () {
       expect(

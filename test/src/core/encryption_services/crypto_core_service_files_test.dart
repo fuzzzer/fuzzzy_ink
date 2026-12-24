@@ -320,6 +320,64 @@ void main() {
     });
 
     test(
+        'a big batch opens whole in the order it was locked, which is what '
+        'UserFileNames.compare gives both ends; opened from its end, the '
+        'first files are lost', () async {
+      const count = 60;
+      final names = [for (var i = 1; i <= count; i++) 'scan $i.pdf'];
+      Future<List<String>> lockAll(String folder) async {
+        final sealed = <String>[];
+        for (final name in names) {
+          final plain = File(a.pathOf(path.join(folder, name)))
+            ..createSync(recursive: true)
+            ..writeAsStringSync(name);
+          final handler = _dataOf(
+            await a.service.encryptFileForChat(
+              chatId: _chatId,
+              inputPath: plain.path,
+              outputPath: '${plain.path}.fuzz',
+            ),
+          );
+          final events = await handler.progressStream.toList();
+          expect(events.last.isComplete, isTrue);
+          sealed.add('${plain.path}.fuzz');
+        }
+        return sealed;
+      }
+
+      final inbox = Directory(b.pathOf('Alice'))..createSync();
+      Future<bool> opens(String sealed) async {
+        final res = await b.service.decryptFileForChat(
+          chatId: _chatId,
+          inputPath: sealed,
+          outputDirectoryPath: inbox.path,
+          keptTag: path.basename(sealed),
+        );
+        if (res is CryptoCoreFailure<CryptoCoreReceivedFile>) return false;
+        final received =
+            (res as CryptoCoreSuccess<CryptoCoreReceivedFile>).data;
+        await received.handler!.progressStream.toList();
+        await b.service.acknowledge(chatId: _chatId, receipt: received.receipt);
+        return true;
+      }
+
+      // Dropped in any order: the app sorts them by name.
+      final shuffled = (await lockAll('one'))..shuffle();
+      shuffled.sort(
+        (x, y) => UserFileNames.compare(path.basename(x), path.basename(y)),
+      );
+      for (final sealed in shuffled) {
+        expect(await opens(sealed), isTrue, reason: sealed);
+      }
+
+      final second = await lockAll('two');
+      expect(await opens(second.last), isTrue);
+      expect(await opens(second.first), isFalse);
+      // The newest 40 before it still open.
+      expect(await opens(second[count - 41]), isTrue);
+    });
+
+    test(
         'the kept container opens again from its kept key, any number of '
         'times, and not under another chat or after the chat is deleted',
         () async {

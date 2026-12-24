@@ -37,6 +37,42 @@ abstract final class UserFileNames {
         : fileName;
   }
 
+  /// [fileName] without its `.fuzz`.
+  static String withoutFuzz(String fileName) {
+    const suffix = '.fuzz';
+    return fileName.endsWith(suffix) && fileName.length > suffix.length
+        ? fileName.substring(0, fileName.length - suffix.length)
+        : fileName;
+  }
+
+  /// The order several files are listed, locked and opened in: by name, with
+  /// numbers as numbers (`scan 2` before `scan 10`) and `.fuzz` left out.
+  ///
+  /// Both ends use it on purpose. A chat keeps the keys of at most 40 skipped
+  /// messages (`PROTOCOL.md` §8.1), so a person who opened the last of 100
+  /// files first could never open the first ones; a batch opened in the order
+  /// it was locked skips nothing.
+  static int compare(String a, String b) {
+    final partsA = _nameParts(a);
+    final partsB = _nameParts(b);
+    for (var i = 0; i < partsA.length && i < partsB.length; i++) {
+      final numberA = BigInt.tryParse(partsA[i]);
+      final numberB = BigInt.tryParse(partsB[i]);
+      final order = numberA != null && numberB != null
+          ? numberA.compareTo(numberB)
+          : partsA[i].compareTo(partsB[i]);
+      if (order != 0) return order;
+    }
+    final byLength = partsA.length.compareTo(partsB.length);
+    return byLength != 0 ? byLength : a.compareTo(b);
+  }
+
+  static List<String> _nameParts(String name) => [
+        for (final part
+            in RegExp(r'\d+|\D+').allMatches(withoutFuzz(name).toLowerCase()))
+          part.group(0)!,
+      ];
+
   // -------------------------------------------------------------------------
   // Storing
   // -------------------------------------------------------------------------
