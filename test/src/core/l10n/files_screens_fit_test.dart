@@ -22,7 +22,7 @@ ListedFile _file(
   FileSetback? setback,
   FileOutcome? outcome,
   bool wasStopped = false,
-  bool isHeldBack = false,
+  String? heldBackBy,
   bool isRivalReply = false,
 }) =>
     ListedFile(
@@ -35,7 +35,7 @@ ListedFile _file(
       ),
       outcome: outcome,
       wasStopped: wasStopped,
-      isHeldBack: isHeldBack,
+      heldBackBy: heldBackBy,
       isRivalReply: isRivalReply,
     );
 
@@ -65,7 +65,7 @@ void main() {
         name,
         recognition: RecognisedChatFile(chat: tamar, filePath: '/x/$name'),
         outcome: outcome,
-        isHeldBack: heldBack,
+        heldBackBy: heldBack ? '/x/lease.pdf.fuzz' : null,
       );
   final passwordFile = _file(
     'plan.fuzz',
