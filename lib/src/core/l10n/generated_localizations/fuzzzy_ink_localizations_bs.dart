@@ -2756,12 +2756,12 @@ class FuzzzyInkLocalizationsBs extends FuzzzyInkLocalizations {
   }
 
   @override
-  String lockAlreadyLocked(int count) {
+  String lockForOpen(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'These $count files are locked already',
-      one: 'This file is locked already',
+      other: 'These $count files are for Open, not for Lock',
+      one: 'This file is for Open, not for Lock',
     );
     return '$_temp0';
   }
@@ -2796,7 +2796,7 @@ class FuzzzyInkLocalizationsBs extends FuzzzyInkLocalizations {
 
   @override
   String lockedOpenTogether(String name) {
-    return 'Ask $name to open them all together. If newer ones are opened first, the oldest may not open any more.';
+    return 'Ask $name to open them all together, or the oldest first. Whoever opens the newest first can\'t open the oldest any more.';
   }
 
   @override
@@ -2836,5 +2836,58 @@ class FuzzzyInkLocalizationsBs extends FuzzzyInkLocalizations {
       one: 'That opened the others. 1 file needs another password.',
     );
     return '$_temp0';
+  }
+
+  @override
+  String fileHeldBack(String name) {
+    return 'Not opened yet. An older one from $name has to open first.';
+  }
+
+  @override
+  String get openOlderTitle => 'Something older is missing';
+
+  @override
+  String openOlderMissing(String name) {
+    return 'Older things from $name aren\'t here. If they sent you more, open that first: after these, it may not open any more.';
+  }
+
+  @override
+  String get openAnyway => 'Open anyway';
+
+  @override
+  String filesSameName(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'Some files had the same name, so $count of them did not arrive. Pick those again, one at a time.',
+      one:
+          'Two files had the same name, so only one arrived. Pick the other one again.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String filesUnfinishedAtLock(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'The app locked before $count files were done. Choose them again.',
+      one: 'The app locked before 1 file was done. Choose it again.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get lockedNowSendThem => 'Now send them.';
+
+  @override
+  String lockOnlyNameOnceEach(String name) {
+    return 'Only $name can open them, each one once.';
+  }
+
+  @override
+  String shareLineFilesForName(String name) {
+    return 'Only $name can open them.';
   }
 }

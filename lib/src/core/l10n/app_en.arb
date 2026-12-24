@@ -3243,9 +3243,9 @@
       }
     }
   },
-  "lockAlreadyLocked": "{count, plural, one{This file is locked already} other{These {count} files are locked already}}",
-  "@lockAlreadyLocked": {
-    "description": "Several files at once. Heading over .fuzz files that were chosen on the Lock screen. Below it: Open, and Lock anyway.",
+  "lockForOpen": "{count, plural, one{This file is for Open, not for Lock} other{These {count} files are for Open, not for Lock}}",
+  "@lockForOpen": {
+    "description": "Several files at once. Heading on the Lock screen over chosen files that Fuzzzy Ink made: locked files, invites, acceptances, also damaged ones. The line under each says what it is. Below: Open, and Lock anyway.",
     "placeholders": {
       "count": {
         "type": "int"
@@ -3281,9 +3281,9 @@
   "@lockedFilesNone": {
     "description": "Several files at once. Title when not one of several files could be locked."
   },
-  "lockedOpenTogether": "Ask {name} to open them all together. If newer ones are opened first, the oldest may not open any more.",
+  "lockedOpenTogether": "Ask {name} to open them all together, or the oldest first. Whoever opens the newest first can't open the oldest any more.",
   "@lockedOpenTogether": {
-    "description": "Several files at once. Shown after more than 40 files were locked for a person at once: a chat can skip at most 40.",
+    "description": "Several files at once. Shown after more than 40 files were locked for a person at once: a chat keeps the keys of at most 40 skipped ones.",
     "placeholders": {
       "name": {
         "type": "String"
@@ -3322,6 +3322,72 @@
     "placeholders": {
       "count": {
         "type": "int"
+      }
+    }
+  },
+  "fileHeldBack": "Not opened yet. An older one from {name} has to open first.",
+  "@fileHeldBack": {
+    "description": "Several files at once. A locked file left alone because an older one from the same person could not be opened for a reason that passes. It stays ready.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "openOlderTitle": "Something older is missing",
+  "@openOlderTitle": {
+    "description": "Several files at once. Title of the question before opening files would make older ones, which are not here, impossible to open."
+  },
+  "openOlderMissing": "Older things from {name} aren't here. If they sent you more, open that first: after these, it may not open any more.",
+  "@openOlderMissing": {
+    "description": "Several files at once. Warning, never softened: the person can still go on. Also shown when one newer message or file is opened.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "openAnyway": "Open anyway",
+  "@openAnyway": {
+    "description": "Several files at once. Goes on although older things will be lost."
+  },
+  "filesSameName": "{count, plural, one{Two files had the same name, so only one arrived. Pick the other one again.} other{Some files had the same name, so {count} of them did not arrive. Pick those again, one at a time.}}",
+  "@filesSameName": {
+    "description": "Several files at once. The iPhone's file picker keeps only one of several files with the same name.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filesUnfinishedAtLock": "{count, plural, one{The app locked before 1 file was done. Choose it again.} other{The app locked before {count} files were done. Choose them again.}}",
+  "@filesUnfinishedAtLock": {
+    "description": "Several files at once. Said once after the unlock. No names: the list is gone, and nothing was used up.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "lockedNowSendThem": "Now send them.",
+  "@lockedNowSendThem": {
+    "description": "Several files at once. As \"Now send it.\", for more than one locked file."
+  },
+  "lockOnlyNameOnceEach": "Only {name} can open them, each one once.",
+  "@lockOnlyNameOnceEach": {
+    "description": "Several files at once. As \"Only {name} can open it, once.\", for more than one file.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "shareLineFilesForName": "Only {name} can open them.",
+  "@shareLineFilesForName": {
+    "description": "Several files at once. As \"Only {name} can open it.\", for more than one locked file.",
+    "placeholders": {
+      "name": {
+        "type": "String"
       }
     }
   }

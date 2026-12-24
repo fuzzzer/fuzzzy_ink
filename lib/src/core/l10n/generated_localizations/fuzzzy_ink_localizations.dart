@@ -4706,11 +4706,11 @@ abstract class FuzzzyInkLocalizations {
   /// **'File {position} of {total}'**
   String workingFileOf(int position, int total);
 
-  /// Several files at once. Heading over .fuzz files that were chosen on the Lock screen. Below it: Open, and Lock anyway.
+  /// Several files at once. Heading on the Lock screen over chosen files that Fuzzzy Ink made: locked files, invites, acceptances, also damaged ones. The line under each says what it is. Below: Open, and Lock anyway.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, one{This file is locked already} other{These {count} files are locked already}}'**
-  String lockAlreadyLocked(int count);
+  /// **'{count, plural, one{This file is for Open, not for Lock} other{These {count} files are for Open, not for Lock}}'**
+  String lockForOpen(int count);
 
   /// Several files at once. Quiet button: locks files that are locked already once more.
   ///
@@ -4736,10 +4736,10 @@ abstract class FuzzzyInkLocalizations {
   /// **'Nothing was locked'**
   String get lockedFilesNone;
 
-  /// Several files at once. Shown after more than 40 files were locked for a person at once: a chat can skip at most 40.
+  /// Several files at once. Shown after more than 40 files were locked for a person at once: a chat keeps the keys of at most 40 skipped ones.
   ///
   /// In en, this message translates to:
-  /// **'Ask {name} to open them all together. If newer ones are opened first, the oldest may not open any more.'**
+  /// **'Ask {name} to open them all together, or the oldest first. Whoever opens the newest first can\'t open the oldest any more.'**
   String lockedOpenTogether(String name);
 
   /// Several files at once. Title of the share sheet for several locked files.
@@ -4771,6 +4771,60 @@ abstract class FuzzzyInkLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, one{That opened the others. 1 file needs another password.} other{That opened some. {count} files need another password.}}'**
   String openPasswordOthers(int count);
+
+  /// Several files at once. A locked file left alone because an older one from the same person could not be opened for a reason that passes. It stays ready.
+  ///
+  /// In en, this message translates to:
+  /// **'Not opened yet. An older one from {name} has to open first.'**
+  String fileHeldBack(String name);
+
+  /// Several files at once. Title of the question before opening files would make older ones, which are not here, impossible to open.
+  ///
+  /// In en, this message translates to:
+  /// **'Something older is missing'**
+  String get openOlderTitle;
+
+  /// Several files at once. Warning, never softened: the person can still go on. Also shown when one newer message or file is opened.
+  ///
+  /// In en, this message translates to:
+  /// **'Older things from {name} aren\'t here. If they sent you more, open that first: after these, it may not open any more.'**
+  String openOlderMissing(String name);
+
+  /// Several files at once. Goes on although older things will be lost.
+  ///
+  /// In en, this message translates to:
+  /// **'Open anyway'**
+  String get openAnyway;
+
+  /// Several files at once. The iPhone's file picker keeps only one of several files with the same name.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{Two files had the same name, so only one arrived. Pick the other one again.} other{Some files had the same name, so {count} of them did not arrive. Pick those again, one at a time.}}'**
+  String filesSameName(int count);
+
+  /// Several files at once. Said once after the unlock. No names: the list is gone, and nothing was used up.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{The app locked before 1 file was done. Choose it again.} other{The app locked before {count} files were done. Choose them again.}}'**
+  String filesUnfinishedAtLock(int count);
+
+  /// Several files at once. As "Now send it.", for more than one locked file.
+  ///
+  /// In en, this message translates to:
+  /// **'Now send them.'**
+  String get lockedNowSendThem;
+
+  /// Several files at once. As "Only {name} can open it, once.", for more than one file.
+  ///
+  /// In en, this message translates to:
+  /// **'Only {name} can open them, each one once.'**
+  String lockOnlyNameOnceEach(String name);
+
+  /// Several files at once. As "Only {name} can open it.", for more than one locked file.
+  ///
+  /// In en, this message translates to:
+  /// **'Only {name} can open them.'**
+  String shareLineFilesForName(String name);
 }
 
 class _FuzzzyInkLocalizationsDelegate
