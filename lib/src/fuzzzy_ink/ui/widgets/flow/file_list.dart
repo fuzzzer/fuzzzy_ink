@@ -39,6 +39,7 @@ class FileListRow extends StatelessWidget {
     required this.qaId,
     required this.name,
     required this.mark,
+    this.isFileName = true,
     this.detail,
     this.trailing = const [],
   });
@@ -46,6 +47,10 @@ class FileListRow extends StatelessWidget {
   final String qaId;
   final String name;
   final FileRowMark mark;
+
+  /// A long file name is shortened in the middle, so its ending stays. A
+  /// sentence ([name] is "A message from Nino") shows in full instead.
+  final bool isFileName;
   final String? detail;
   final List<Widget> trailing;
 
@@ -77,9 +82,9 @@ class FileListRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  FileCard.middleEllipsis(name),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                  isFileName ? FileCard.middleEllipsis(name) : name,
+                  maxLines: isFileName ? 2 : null,
+                  overflow: isFileName ? TextOverflow.ellipsis : null,
                   style: type.titleS.copyWith(color: colors.ink),
                 ),
                 if (detail != null)

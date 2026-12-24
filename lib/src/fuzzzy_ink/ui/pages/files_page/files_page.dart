@@ -746,6 +746,7 @@ class FilesListView extends StatelessWidget {
               name: chat == null
                   ? file.file.name
                   : l.fileMessageFrom(chat.chatName),
+              isFileName: chat == null,
               mark: FileRowMark.opened,
               detail: _whereItIs(l, chat),
               trailing: [

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fuzzzy_ink/src/src.dart';
@@ -499,6 +500,44 @@ void main() {
       );
       expect(
         find.text('That opened the others. 1 file needs another password.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets(
+        'an opened message says who it is from in full; a long file name '
+        'keeps its shortening', (tester) async {
+      final long =
+          nino.copyWith(chatName: 'Alexandria-Theodora von Hohenstein');
+      const fileName = 'a-very-long-holiday-photo-name.jpg.fuzz';
+      await pump(
+        tester,
+        FilesFlowState(
+          files: [
+            _file(
+              'note.fuzz',
+              outcome: MessageWasOpened('see you at 6', chat: long),
+            ),
+            _file(
+              fileName,
+              outcome: FileDidNotOpen(OpenProblem.tooOld, chat: long),
+            ),
+          ],
+        ),
+        person: long,
+      );
+      final heading = find.text(
+        'A message from Alexandria-Theodora von Hohenstein',
+        skipOffstage: false,
+      );
+      expect(heading, findsOneWidget);
+      expect(
+        tester.renderObject<RenderParagraph>(heading).didExceedMaxLines,
+        isFalse,
+      );
+      expect(find.text(fileName, skipOffstage: false), findsNothing);
+      expect(
+        find.text('a-very-long-ho…-name.jpg.fuzz', skipOffstage: false),
         findsOneWidget,
       );
     });
