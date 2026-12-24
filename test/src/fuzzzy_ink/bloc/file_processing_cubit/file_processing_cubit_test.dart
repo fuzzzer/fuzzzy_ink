@@ -436,7 +436,7 @@ void main() {
     );
 
     blocTest<FileProcessingCubit<FileEncryptionOption>, FileProcessingState>(
-      'a prepare failure (locked store) is failed/unknown, nothing streams',
+      'a prepare failure (locked store) is failed/appLocked, nothing streams',
       setUp: () => stubEncrypt(
         const CryptoCoreFailure(CryptoCoreFailureType.storeLocked),
       ),
@@ -451,7 +451,7 @@ void main() {
         cubit.state,
         processedAs(
           FileProcessingStatus.failed,
-          failure: FileProcessingFailureType.unknown,
+          failure: FileProcessingFailureType.appLocked,
         ),
       ),
     );

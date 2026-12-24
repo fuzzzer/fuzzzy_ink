@@ -31,7 +31,18 @@ enum FileProcessingFailureType {
   /// Cancelled while it was still being prepared: nothing was spent,
   /// written or kept.
   stoppedBeforeStart,
+
+  /// The app locked before its turn: nothing was spent, written or kept.
+  /// Counted in [UnfinishedFiles], never named in a message.
+  appLocked,
   unknown;
+
+  /// It did not open for a reason that passes, and its key is not spent: the
+  /// same file can be tried again.
+  bool get canTryAgain => switch (this) {
+        stillArriving || stoppedBeforeStart || appLocked || unknown => true,
+        _ => false,
+      };
 
   String toUiMessage(
     FuzzzyInkLocalizations localizations, {
@@ -55,6 +66,7 @@ enum FileProcessingFailureType {
       FileProcessingFailureType.newerApp => localizations.openErrorNewerTitle,
       FileProcessingFailureType.unprotected => localizations.fileUnprotected,
       FileProcessingFailureType.stoppedBeforeStart => localizations.fileStopped,
+      FileProcessingFailureType.appLocked ||
       FileProcessingFailureType.unknown =>
         customUnknownMessage ?? localizations.unknownError,
     };

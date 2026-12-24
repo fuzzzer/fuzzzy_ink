@@ -36,7 +36,7 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
 
   /// The sizes received files had when they were queued: a file that waited
   /// its turn has its first size sample already ([_isInputStable]).
-  final Map<int, ({Future<int?> length, Stopwatch since})> _queuedLengths = {};
+  final Map<int, FileSizeSample> _queuedLengths = {};
 
   /// Entries to hold: a paused one that is not running yet starts paused.
   final Set<int> _pausedIds = {};
@@ -73,12 +73,14 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
 
   /// Queues [filePaths] behind what is already there and answers the new
   /// entries' ids, in the same order. [isFollowed]: the caller shows how each
-  /// one ended ([FileProcessingData.isFollowed]).
+  /// one ended ([FileProcessingData.isFollowed]). [sizeSample]: the size a
+  /// single file had when the caller first looked, if that was a while ago.
   List<int> addFilesToProcess({
     required String chatId,
     required String chatName,
     required List<String> filePaths,
     bool isFollowed = false,
+    FileSizeSample? sizeSample,
   }) {
     final now = DateTime.now();
 
@@ -97,12 +99,8 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
 
     if (processingOption is FileDecryptionOption) {
       for (final file in newFilesToBeProcessed) {
-        _queuedLengths[file.id] = (
-          length: File(file.inputFilePath)
-              .length()
-              .then<int?>((length) => length, onError: (_) => null),
-          since: Stopwatch()..start(),
-        );
+        _queuedLengths[file.id] =
+            sizeSample ?? FileSizeSample.of(file.inputFilePath);
       }
     }
 
@@ -281,10 +279,26 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
 
   bool _isCancelled(FileProcessingData fileData) => _cancelledId == fileData.id;
 
+  /// A received file that did not open but can be tried again is left to the
+  /// screen that follows it. Every other picked copy goes now.
+  Future<void> _discardInput(
+    FileProcessingData fileData,
+    FileProcessingFailureType type,
+  ) async {
+    final isFollowed = state.toBeProcessedFiles
+        .any((file) => file.id == fileData.id && file.isFollowed);
+    if (processingOption is FileDecryptionOption &&
+        isFollowed &&
+        type.canTryAgain) {
+      return;
+    }
+    await userFileStore.discardPickedCopy(fileData.inputFilePath);
+  }
+
   /// Cancelled while it was being prepared: no key was spent and nothing was
   /// written, so there is nothing to keep.
   Future<void> _stopBeforeStart(FileProcessingData fileData) async {
-    await userFileStore.discardPickedCopy(fileData.inputFilePath);
+    await _discardInput(fileData, FileProcessingFailureType.stoppedBeforeStart);
     _markFileAsFinished(
       fileData: fileData,
       status: FileProcessingStatus.canceled,
@@ -489,7 +503,8 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
     required FileProcessingFailureType type,
     double? progress,
   }) async {
-    await userFileStore.discardPickedCopy(fileData.inputFilePath);
+    if (type == FileProcessingFailureType.appLocked) UnfinishedFiles.add(1);
+    await _discardInput(fileData, type);
     _markFileAsFinished(
       fileData: fileData,
       status: FileProcessingStatus.failed,
@@ -511,6 +526,7 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
       CryptoCoreFailureType.corrupt ||
       CryptoCoreFailureType.unsupportedFormat =>
         FileProcessingFailureType.corrupt,
+      CryptoCoreFailureType.storeLocked => FileProcessingFailureType.appLocked,
       _ => FileProcessingFailureType.unknown,
     };
   }
@@ -656,16 +672,35 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
     }
   }
 
+  /// The app locked: whatever still waits leaves the queue without a message,
+  /// as it could not start any more. The running file goes on; its key is out
+  /// of the store already. Answers how many left; nothing was spent for them.
+  int dropWaitingAtLock() => _takeOff(
+        {for (final file in state.toBeProcessedFiles) file.id},
+        isLocking: true,
+      ).length;
+
   /// Stops the entries [ids]: the running one ends as
   /// [FileProcessingStatus.canceled] (or completes, when it was faster), and
   /// the ones still waiting leave the queue without a trace, their picked
   /// copies deleted. Answers the ids that left; nothing was spent for them.
   Set<int> cancelFiles(Iterable<int> ids) {
     final cancelled = ids.toSet();
+    final leaving = _takeOff(cancelled);
+    final runningId = state.currentProcessingFile?.id;
+    if (runningId != null && cancelled.contains(runningId)) {
+      _cancelledId = runningId;
+      _activeFileProcessingHandler?.cancel();
+    }
+    return leaving;
+  }
+
+  /// Takes the waiting ones of [ids] off the queue; the running one stays.
+  Set<int> _takeOff(Set<int> ids, {bool isLocking = false}) {
     final runningId = state.currentProcessingFile?.id;
     final leaving = [
       for (final file in state.toBeProcessedFiles)
-        if (file.id != runningId && cancelled.contains(file.id)) file,
+        if (file.id != runningId && ids.contains(file.id)) file,
     ];
     leaving.map((file) => file.id).forEach(_queuedLengths.remove);
     if (leaving.isNotEmpty) {
@@ -679,14 +714,16 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
         if (left.any((other) => other.inputFilePath == file.inputFilePath)) {
           continue;
         }
+        // Its key is not spent: the screen that follows it still has it.
+        if (!isLocking &&
+            file.isFollowed &&
+            processingOption is FileDecryptionOption) {
+          continue;
+        }
         unawaited(userFileStore.discardPickedCopy(file.inputFilePath));
       }
     }
-    if (runningId != null && cancelled.contains(runningId)) {
-      _cancelledId = runningId;
-      _activeFileProcessingHandler?.cancel();
-    }
-    _pausedIds.removeAll(cancelled);
+    _pausedIds.removeAll(ids);
     return {for (final file in leaving) file.id};
   }
 

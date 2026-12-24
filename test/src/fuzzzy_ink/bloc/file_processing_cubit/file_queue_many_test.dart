@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -216,5 +217,90 @@ void main() {
       h.receiveQueue.state.processedFiles.map((file) => file.status),
       everyElement(FileProcessingStatus.completed),
     );
+  });
+
+  group('cancelled at the last moment (review finding 8)', () {
+    test('a send still being prepared never reaches the core: no key is spent',
+        () async {
+      final ids = send([h.own('a.txt')]);
+      expect(h.sendQueue.state.currentProcessingFile, isNotNull);
+      h.sendQueue.cancelFiles(ids);
+      await until(() => h.sendQueue.state.processedFiles.isNotEmpty);
+      expect(ended(ids.single).status, FileProcessingStatus.canceled);
+      expect(
+        ended(ids.single).failure!.type,
+        FileProcessingFailureType.stoppedBeforeStart,
+      );
+      verifyNever(
+        () => h.crypto.encryptFileForChat(
+          chatId: any(named: 'chatId'),
+          inputPath: any(named: 'inputPath'),
+          outputPath: any(named: 'outputPath'),
+        ),
+      );
+    });
+
+    test(
+        'a cancel that comes while the core prepares the file reaches its job '
+        'as soon as there is one', () async {
+      final job = HandJob();
+      final preparing = Completer<void>();
+      var asked = false;
+      when(
+        () => h.crypto.encryptFileForChat(
+          chatId: any(named: 'chatId'),
+          inputPath: any(named: 'inputPath'),
+          outputPath: any(named: 'outputPath'),
+        ),
+      ).thenAnswer((_) async {
+        asked = true;
+        await preparing.future;
+        return CryptoCoreSuccess(job.handler);
+      });
+      final ids = send([h.own('a.txt')]);
+      await until(() => asked);
+      h.sendQueue.cancelFiles(ids);
+      preparing.complete();
+      await until(() => h.sendQueue.state.processedFiles.isNotEmpty);
+      expect(job.calls, ['cancel']);
+      expect(ended(ids.single).status, FileProcessingStatus.canceled);
+    });
+  });
+
+  group('when the app locks (review finding 2)', () {
+    tearDown(UnfinishedFiles.forget);
+
+    test('waiting files leave the queues, unspent; the running one ends',
+        () async {
+      final running = h.jobs['a.txt'] = HandJob();
+      send([h.own('a.txt'), h.own('b.txt'), h.own('c.txt')]);
+      await until(() => h.started.length == 1);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(h.sendQueue.dropWaitingAtLock(), 2);
+      expect(h.receiveQueue.dropWaitingAtLock(), 0);
+      expect(running.calls, isEmpty);
+      running.complete();
+      await until(() => h.sendQueue.state.processedFiles.isNotEmpty);
+      expect(h.started, ['a.txt']);
+      expect(h.sendQueue.state.toBeProcessedFiles, isEmpty);
+    });
+
+    test(
+        'a file that finds the store closed is counted, once, and never '
+        'handed to the app-wide message', () async {
+      h.refusals['a.txt'] = CryptoCoreFailureType.storeLocked;
+      final [id] = send([h.own('a.txt')]);
+      await until(() => h.sendQueue.state.processedFiles.isNotEmpty);
+      expect(ended(id).failure!.type, FileProcessingFailureType.appLocked);
+      final injector = ChatFileInjectorCubit(messageDataRepository: h.messages);
+      await injector.injectProcessedFile(
+        processedFiles: h.sendQueue.state.processedFiles,
+        filesAreEncrypted: true,
+      );
+      expect(injector.state.failedToAddProcessedFiles, isEmpty);
+      expect(UnfinishedFiles.takeAtUnlock(), 1);
+      expect(UnfinishedFiles.takeAtUnlock(), 0);
+      await injector.close();
+    });
   });
 }
