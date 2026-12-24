@@ -783,6 +783,24 @@ void main() {
     expect(names(cubit.state.opened), ['b.fuzz']);
   });
 
+  test('it also goes when that older one has disappeared (last look, H)',
+      () async {
+    h
+      ..isFrom(nino, 'a.fuzz')
+      ..isFrom(nino, 'b.fuzz');
+    h.refusals['a.fuzz'] = CryptoCoreFailureType.io;
+    final a = h.own('a.fuzz');
+    await cubit.addFiles([a, h.own('b.fuzz')]);
+    await cubit.openAll();
+    expect(listed('b.fuzz').isHeldBack, isTrue);
+    File(a).deleteSync();
+    await cubit.openAll();
+    expect(listed('a.fuzz').file.setback, FileSetback.missing);
+    expect(listed('b.fuzz').isHeldBack, isFalse);
+    await cubit.openAll();
+    expect(names(cubit.state.opened), ['b.fuzz']);
+  });
+
   test(
       'closing at a lock leaves the running file to the queue, never held; the '
       'ones whose turn had not come are not started, only counted', () async {

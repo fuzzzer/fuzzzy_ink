@@ -1224,7 +1224,9 @@ what opening would put out of reach (RecognitionRepository.losesOlder), looked a
     was. Measured: 20 of 40 opened, one answer, then 50 new files opened first -> 6 of the old ones are lost
   - between two ratchet keys without quantum protection nothing says which is older, so distance over 63 across
     them is not seen
-  They have to be locked again; sending the same file again does not help, and the app's texts say so
+  They have to be locked again: the same .fuzz sent again stays "already opened" or "too old". Not to be mixed up with
+  a copy that proved damaged while opening (cannotOpenAskResend, "Ask them to send it again."): there the core keeps
+  the key for an intact copy of the same file, at most 4 per chat, for 7 days or 64 further items (PROTOCOL §10.3a)
   it can warn when nothing would be lost: the sender got answers inside an epoch (each gives the core fresh room),
      or the missing item was locked and never sent
 the sender is told after more than 40 files for one person (LockedFilesView): the other end may be an older app, or
@@ -1235,8 +1237,10 @@ the app locks meanwhile: waiting entries leave both queues, items without a turn
   itself (UnfinishedFiles.onAppLocked), not when its page is gone, and counts everything Open was pressed for that
   has no outcome, each once: also what was held back, a message that comes back unopened, and files still waiting
   for their password. A file kept in the history is done
-an item held back names the one it waits for; it is free again when that one is removed or done
-Back while Lock is still reading files from the list returns to the list; copies lent to Lock go when the list
+an item held back names the one it waits for; it is free again when that one is removed, done, or
+  found to be unusable (gone, unreadable)
+Back while Lock is still reading files from the list stops Lock at once (LockFlowCubit.leave), so nothing is locked
+  or spent, and returns to the list; copies lent to Lock go when the list
   closes, unless the send queue holds them
 a phone's picked copies are moved into a folder each (UserFileStore.adoptPickedCopy, inside the folders wiped at lock
   and launch): the iPhone's picker replaces a file of the same name. Two of one name in a single pick are lost

@@ -280,6 +280,25 @@ void main() {
     await expectAllOpen(70);
   });
 
+  test('a copy that proved damaged: the same file, sent again, opens',
+      () async {
+    final [file] = await lockFiles('photo', 1);
+    final whole = File(file).readAsBytesSync();
+    File(file).writeAsBytesSync([...whole]..last ^= 1, flush: true);
+    await list.addFiles([file]);
+    await list.openAll();
+    final outcome = list.state.notOpened.single.outcome! as FileDidNotOpen;
+    expect(outcome.problem, OpenProblem.askResend);
+    expect(history, isEmpty);
+
+    final again = File(path.join(dir.path, 'again.fuzz'))
+      ..writeAsBytesSync(whole, flush: true);
+    await list.addFiles([again.path]);
+    await list.openAll();
+    expect(list.state.opened, hasLength(1));
+    expect(history, hasLength(1));
+  });
+
   test("somebody else's things go on when one person's are held back",
       () async {
     // Mom is another chat on the same two cores.
