@@ -274,6 +274,7 @@ class ManyFilesHarness {
         cryptoCoreService: crypto,
         userFileStore: store,
         receiveQueue: receiveQueue,
+        sendQueue: sendQueue,
         pendingWork: pendingWork,
       );
 

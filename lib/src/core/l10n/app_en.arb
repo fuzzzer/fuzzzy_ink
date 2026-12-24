@@ -982,7 +982,7 @@
   "@openErrorDamagedTitle": {
     "description": "Fuzzzy Ink redesign, Lock and Open flows (DESIGN.md copy table)."
   },
-  "openErrorDamagedLine": "It may be cut off or for someone else. Ask them to send it again.",
+  "openErrorDamagedLine": "It may be cut off, too old, or for someone else. Ask them to lock it again.",
   "@openErrorDamagedLine": {
     "description": "Fuzzzy Ink redesign, Lock and Open flows (DESIGN.md copy table)."
   },
@@ -2971,7 +2971,7 @@
       }
     }
   },
-  "fileUnprotected": "This file isn't quantum-protected, so it wasn't opened. Ask them to send it again.",
+  "fileUnprotected": "This file isn't quantum-protected, so it wasn't opened. Ask them to lock it again.",
   "@fileUnprotected": {
     "description": "Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals."
   },

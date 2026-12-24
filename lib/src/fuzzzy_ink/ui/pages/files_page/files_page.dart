@@ -32,6 +32,8 @@ class FilesPage extends StatelessWidget {
               userFileStore: sl.get<UserFileStore>(),
               receiveQueue:
                   context.read<FileProcessingCubit<FileDecryptionOption>>(),
+              sendQueue:
+                  context.read<FileProcessingCubit<FileEncryptionOption>>(),
               pendingWork: sl.get<PendingWorkRepository>(),
             );
             unawaited(cubit.addFiles(payload.filePaths));

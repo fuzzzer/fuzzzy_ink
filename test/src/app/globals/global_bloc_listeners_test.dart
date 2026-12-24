@@ -34,8 +34,10 @@ const _chatId = '6f1e9b2c-3d4a-4f5b-8c6d-7e8f9a0b1c2d';
 FileProcessingData _received(
   String name, {
   FileProcessingFailureType? failure,
+  String? keptFileKey,
 }) =>
     FileProcessingData(
+      keptFileKey: keptFileKey,
       chatId: _chatId,
       chatName: 'Bob',
       inputFilePath: '/received/$name',
@@ -316,6 +318,25 @@ void main() {
       await become(tester, locked);
       await become(tester, open);
       expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('a file kept in the history while locked counts as done',
+        (tester) async {
+      await pump(tester);
+      await become(tester, locked);
+      await injector.injectProcessedFile(
+        processedFiles: [
+          _received('a.pdf', failure: FileProcessingFailureType.corrupt),
+          _received(
+            'b.pdf',
+            failure: FileProcessingFailureType.keptInHistory,
+            keptFileKey: 'a2V5',
+          ),
+        ],
+        filesAreEncrypted: false,
+      );
+      await tester.pump();
+      expect(UnfinishedFiles.takeAtUnlock(), 1);
     });
 
     testWidgets('a message that names a file goes when the app locks',

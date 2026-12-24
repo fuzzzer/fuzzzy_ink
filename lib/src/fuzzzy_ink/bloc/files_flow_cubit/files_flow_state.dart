@@ -58,7 +58,7 @@ class ListedFile {
     this.outcome,
     this.wasStopped = false,
     this.tryAgain,
-    this.isHeldBack = false,
+    this.heldBackBy,
     this.isRivalReply = false,
   });
 
@@ -71,9 +71,12 @@ class ListedFile {
   /// Why it did not open this time; that passes, and its key is not spent.
   final OpenProblem? tryAgain;
 
-  /// Left alone, its key unspent, because an older one from the same person
-  /// could not be opened yet ([tryAgain]) and might be lost behind it.
-  final bool isHeldBack;
+  /// The [key] of an older one from the same person that could not be opened
+  /// yet ([tryAgain]). This one was left alone, its key unspent, because
+  /// opening it might have put the older one out of reach.
+  final String? heldBackBy;
+
+  bool get isHeldBack => heldBackBy != null;
 
   /// Another, different reply to the same invite is on the list
   /// ([RecognitionRepository.rivalReplies]).
@@ -97,16 +100,14 @@ class ListedFile {
         _ => null,
       };
 
-  /// The order one person's things are opened in: as they were locked. The
-  /// ones without a place come from before the chat was protected, so they
-  /// are older; among themselves they only have their names.
-  static int compareLocked(ListedFile a, ListedFile b) {
-    final (orderA, orderB) = (a.order, b.order);
-    if (orderA != null && orderB != null) return orderA.compareTo(orderB);
-    if (orderA != null) return 1;
-    if (orderB != null) return -1;
-    return UserFileNames.compare(a.file.name, b.file.name);
-  }
+  /// One person's things in the order they are opened: as they were locked,
+  /// and by name where nothing says it.
+  static List<ListedFile> inLockOrder(Iterable<ListedFile> files) =>
+      CryptoCoreLockOrder.sorted(
+        files,
+        orderOf: (file) => file.order,
+        otherwise: (a, b) => UserFileNames.compare(a.file.name, b.file.name),
+      );
 
   bool get canLock => outcome == null && file.isOrdinary;
 
@@ -143,7 +144,7 @@ class ListedFile {
       outcome: outcome ?? this.outcome,
       wasStopped: wasStopped,
       tryAgain: tryAgain,
-      isHeldBack: isHeldBack,
+      heldBackBy: heldBackBy,
       isRivalReply: isRivalReply ?? this.isRivalReply,
     );
   }

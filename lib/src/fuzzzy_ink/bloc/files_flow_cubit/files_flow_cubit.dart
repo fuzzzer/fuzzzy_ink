@@ -37,6 +37,7 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
     required this.cryptoCoreService,
     required this.userFileStore,
     required this.receiveQueue,
+    required this.sendQueue,
     required this.pendingWork,
   }) : super(const FilesFlowState());
 
@@ -47,6 +48,10 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
 
   /// The app's file queue for receiving from people (provided app-wide).
   final FileProcessingCubit<FileDecryptionOption> receiveQueue;
+
+  /// The queue the Lock flow puts files for a person into: what is in it
+  /// still needs its copy when this page closes.
+  final FileProcessingCubit<FileEncryptionOption> sendQueue;
 
   /// Files given to this flow and not used or dropped yet.
   final Set<String> _held = {};
@@ -68,6 +73,14 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
 
   /// Items of the run whose turn has not come.
   int _waitingCount = 0;
+
+  /// What the person pressed Open for, by key; empty once it is all settled.
+  Set<String> _wanted = const {};
+  void Function()? _stopWatchingLock;
+  bool _isAppLocked = false;
+
+  /// A message is being opened: at a lock nobody knows yet how it ends.
+  bool _isMessageOpening = false;
 
   // -------------------------------------------------------------------------
   // The list
@@ -120,11 +133,21 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
       state.copyWith(
         files: [
           for (final file in state.files)
-            file.copyWith(isRivalReply: rivals.contains(file.recognition)),
+            _withoutGoneBlocker(file)
+                .copyWith(isRivalReply: rivals.contains(file.recognition)),
         ],
         missingOlderFrom: missing,
       ),
     );
+  }
+
+  /// The older one it waited for has left the list or is done with.
+  ListedFile _withoutGoneBlocker(ListedFile file) {
+    if (!file.isHeldBack) return file;
+    final isStillThere = state.files.any(
+      (other) => other.key == file.heldBackBy && other.outcome == null,
+    );
+    return isStillThere ? file : ListedFile(file.file);
   }
 
   Future<List<RecognisedReply>> _rivalReplies() => recognition.rivalReplies([
@@ -245,10 +268,9 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
       if (sender == null) continue;
       byPerson.putIfAbsent(sender.chatId, () => []).add(listed);
     }
-    for (final items in byPerson.values) {
-      items.sort(ListedFile.compareLocked);
-    }
-    return byPerson;
+    return byPerson.map(
+      (chatId, items) => MapEntry(chatId, ListedFile.inLockOrder(items)),
+    );
   }
 
   Future<List<ChatGeneralData>> _missingOlder(
@@ -282,6 +304,9 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
       }
     }
     final byPerson = _lockedByPerson();
+    _wanted = {for (final listed in state.toOpen) listed.key};
+    _stopWatchingLock?.call();
+    _stopWatchingLock = UnfinishedFiles.onAppLocked(_stopAtLock);
     _startRun(byPerson.values.fold(0, (sum, items) => sum + items.length));
     // A file that waits its turn is measured now, so it is not held up then.
     final samples = {
@@ -291,19 +316,19 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
             listed.key: FileSizeSample.of(listed.file.filePath),
     };
     for (final items in byPerson.values) {
-      var isBlocked = false;
+      String? blocker;
       for (final listed in items) {
         await _pauseGate?.future;
         if (isClosed) return;
         _waitingCount--;
-        if (_isStopping || isBlocked) {
-          final wasStopped = _isStopping;
+        if (_isStopping || blocker != null) {
+          final heldBackBy = _isStopping ? null : blocker;
           _update(
             listed.key,
             (file) => ListedFile(
               file.file,
-              wasStopped: wasStopped,
-              isHeldBack: !wasStopped,
+              wasStopped: heldBackBy == null,
+              heldBackBy: heldBackBy,
             ),
           );
           continue;
@@ -323,7 +348,7 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
           _ => true,
         };
         if (isClosed) return;
-        if (!isDone) isBlocked = !_isStopping;
+        if (!isDone && !_isStopping) blocker = listed.key;
       }
     }
     emit(
@@ -333,7 +358,35 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
             : FilesPhase.password,
       ),
     );
+    if (state.phase == FilesPhase.list) _settle();
     await _judgeList();
+  }
+
+  /// The person has seen how everything they asked for ended.
+  void _settle() {
+    _wanted = const {};
+    _stopWatchingLock?.call();
+    _stopWatchingLock = null;
+  }
+
+  /// The app locks: nothing more is started, and what was asked for and is
+  /// not done is counted here, before the page is gone. A file in the queue
+  /// is counted by the queue, and a message on its way when it comes back.
+  void _stopAtLock() => _stopBecauseLocked(
+        countedElsewhere:
+            (_queuedId == null ? 0 : 1) + (_isMessageOpening ? 1 : 0),
+      );
+
+  void _stopBecauseLocked({required int countedElsewhere}) {
+    if (_isAppLocked) return;
+    _isAppLocked = true;
+    final notDone = state.files
+        .where((file) => file.outcome == null && _wanted.contains(file.key))
+        .length;
+    UnfinishedFiles.add(notDone - countedElsewhere);
+    _isStopping = true;
+    _passwordFileHandler?.cancel();
+    _openPauseGate();
   }
 
   /// "Not now": nothing was opened.
@@ -397,6 +450,13 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
       );
       return false;
     }
+    if (failure == FileProcessingFailureType.appLocked) {
+      // Faster than the word that the app locks: the store is closed
+      // already. The queue has counted this one.
+      _stopBecauseLocked(countedElsewhere: 1);
+    } else if (_isAppLocked && failure != null && done.keptFileKey == null) {
+      UnfinishedFiles.add(1);
+    }
     if (done.keptFileKey == null && (failure?.canTryAgain ?? false)) {
       await _keepReady(listed, OpenFlowCubit.problemOfFile(done));
       return false;
@@ -438,14 +498,21 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
     RecognisedMessage message,
   ) async {
     final chat = message.chat;
+    _isMessageOpening = true;
     final opened = await pendingWork.openText(
       chatId: chat.chatId,
       blob: message.text,
     );
+    _isMessageOpening = false;
     final failure = opened.failure;
     final problem = failure == null
         ? null
         : OpenFlowCubit.problemOfMessage(failure, message.text);
+    if (_isAppLocked) {
+      if (problem != null) UnfinishedFiles.add(1);
+    } else if (failure == CryptoCoreFailureType.storeLocked) {
+      _stopBecauseLocked(countedElsewhere: 0);
+    }
     if (problem == OpenProblem.failed) {
       if (!isClosed) {
         _update(
@@ -513,6 +580,7 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
         didPasswordFitSome: hasLeft && opened > 0,
       ),
     );
+    if (state.phase == FilesPhase.list) _settle();
   }
 
   /// Null when [password] does not fit.
@@ -602,6 +670,7 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
   void backToList() {
     if (state.phase != FilesPhase.password) return;
     emit(state.copyWith(phase: FilesPhase.list));
+    _settle();
   }
 
   void pause() {
@@ -641,16 +710,9 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
     _openPauseGate();
   }
 
-  /// Closes while something runs only when the app locks: what had no turn is
-  /// counted, and nothing was spent for it.
   @override
   Future<void> close() async {
-    if (state.phase.isOpening && !_isStopping) {
-      final isPasswordFileRunning = _passwordFileHandler != null;
-      UnfinishedFiles.addAtLock(
-        _waitingCount + (isPasswordFileRunning ? 1 : 0),
-      );
-    }
+    _settle();
     _isStopping = true;
     _passwordFileHandler?.cancel();
     if (_queuedId case final id?) {
@@ -666,7 +728,12 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
     for (final copy in _plainCopies.toList()) {
       await userFileStore.wipe(copy);
     }
-    for (final filePath in _held.toList()) {
+    // Lent to a Lock flow that closes with this page: only what is in the
+    // queue still needs its copy.
+    final needed = {
+      for (final file in sendQueue.state.toBeProcessedFiles) file.inputFilePath,
+    };
+    for (final filePath in {..._held, ..._lent.difference(needed)}) {
       await _discard(filePath);
     }
     return closed;

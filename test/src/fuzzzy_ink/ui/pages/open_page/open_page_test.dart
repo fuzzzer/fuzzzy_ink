@@ -445,7 +445,8 @@ void main() {
         OpenProblem.damaged,
         null,
         "Can't open this",
-        'It may be cut off or for someone else. Ask them to send it again.',
+        'It may be cut off, too old, or for someone else. Ask them to lock '
+            'it again.',
         'Back',
       ),
       (

@@ -1189,7 +1189,12 @@ Open: one person after another; one person's files and messages together, in the
   big-endian; messages and files share the count, n restarts at 0 in every epoch, epochs only grow).
   AN ORDERING HINT ONLY: read without a key, never used to say who something is from, whether it is valid, or to
   refuse it; the core has placed the item in the chat before (peek) and checks everything again
-  items without that header (0x03, 0x04) come first, by name
+  items without quantum protection (0x03, 0x04 with a chat key) show the Olm message (PROTOCOL §6.5, §6.6), whose
+  own header names a ratchet key and a chain index; an Olm pre-key message holds such a message inside. The same
+  kind of hint: the order inside one ratchet key is known. Between two ratchet keys nothing says which is older
+  (they go one after the other, by name), and all of them come before the protected ones, because a chat never goes
+  back. Index 0 of the first run of whoever accepted the invite is the acceptance, never a missing item
+  anything whose header says nothing comes first, by name
   file -> receive queue, one entry at a time (9.3 unchanged: spent once, kept container never thrown away);
   message -> PendingWorkRepository.openText (8.2)
   an item that fails for a passing reason (still arriving, unreadable, disk, store locked: key not spent) stays
@@ -1210,16 +1215,29 @@ what opening would put out of reach (RecognitionRepository.losesOlder), looked a
   (measured on the real core: 40 skipped open, 41 lose the oldest; 63 behind opens, 64 does not)
   -> if an item that is neither received nor listed would open now and would not afterwards: the list says so,
      and Open asks ("Open anyway" / "Not now"); the same question before a single file, a paste, a link (8.2)
-  what the numbers cannot show, so there is no warning: items missing at the end of an older epoch, a whole
-     missing epoch, and chats without quantum protection. Epochs change only when both write, so a long run of one
-     person, where this limit bites, stays inside one epoch
+  WHAT IS LOST WITHOUT A QUESTION, because the numbers cannot show it:
+  - the core keeps only the last five receiving chains (PROTOCOL §8.1), and every answer lets the other side start
+    a new one. Items left unopened while both keep writing are lost after about five turns, however few they are,
+    also when they are still on the list after Cancel or held back. Measured on the real core: 40 files, 5 opened,
+    then 5 turns of writing -> the other 35 are lost; 3 and 4 turns lose nothing
+  - what is missing at the end of an older epoch or ratchet key, or a whole missing one: nothing says how long it
+    was. Measured: 20 of 40 opened, one answer, then 50 new files opened first -> 6 of the old ones are lost
+  - between two ratchet keys without quantum protection nothing says which is older, so distance over 63 across
+    them is not seen
+  They have to be locked again; sending the same file again does not help, and the app's texts say so
   it can warn when nothing would be lost: the sender got answers inside an epoch (each gives the core fresh room),
      or the missing item was locked and never sent
 the sender is told after more than 40 files for one person (LockedFilesView): the other end may be an older app, or
   open them one by one
 the app locks meanwhile: waiting entries leave both queues, items without a turn are not started, messages that name
   files go and none is shown while locked; after the unlock the number of files not done is said once
-  (UnfinishedFiles). The running file ends; its key was out of the store already
+  (UnfinishedFiles). The running file ends; its key was out of the store already. The list's run ends at the lock
+  itself (UnfinishedFiles.onAppLocked), not when its page is gone, and counts everything Open was pressed for that
+  has no outcome, each once: also what was held back, a message that comes back unopened, and files still waiting
+  for their password. A file kept in the history is done
+an item held back names the one it waits for; it is free again when that one is removed or done
+Back while Lock is still reading files from the list returns to the list; copies lent to Lock go when the list
+  closes, unless the send queue holds them
 a phone's picked copies are moved into a folder each (UserFileStore.adoptPickedCopy, inside the folders wiped at lock
   and launch): the iPhone's picker replaces a file of the same name. Two of one name in a single pick are lost
   before the app sees them, and that is said
