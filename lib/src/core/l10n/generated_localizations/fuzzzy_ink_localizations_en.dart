@@ -967,7 +967,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
 
   @override
   String get openErrorDamagedLine =>
-      'It may be cut off or for someone else. Ask them to send it again.';
+      'It may be cut off, too old, or for someone else. Ask them to lock it again.';
 
   @override
   String get openErrorOldTitle => 'Too old to open';
@@ -2526,7 +2526,7 @@ class FuzzzyInkLocalizationsEn extends FuzzzyInkLocalizations {
 
   @override
   String get fileUnprotected =>
-      'This file isn\'t quantum-protected, so it wasn\'t opened. Ask them to send it again.';
+      'This file isn\'t quantum-protected, so it wasn\'t opened. Ask them to lock it again.';
 
   @override
   String get gotInviteNotProtected =>

@@ -1829,7 +1829,7 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign, Lock and Open flows (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'It may be cut off or for someone else. Ask them to send it again.'**
+  /// **'It may be cut off, too old, or for someone else. Ask them to lock it again.'**
   String get openErrorDamagedLine;
 
   /// Fuzzzy Ink redesign, Lock and Open flows (DESIGN.md copy table).
@@ -4433,7 +4433,7 @@ abstract class FuzzzyInkLocalizations {
   /// Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.
   ///
   /// In en, this message translates to:
-  /// **'This file isn\'t quantum-protected, so it wasn\'t opened. Ask them to send it again.'**
+  /// **'This file isn\'t quantum-protected, so it wasn\'t opened. Ask them to lock it again.'**
   String get fileUnprotected;
 
   /// Post-quantum layer (PQ_LAYER.md): chat protection status, safety check versions, refusals.
