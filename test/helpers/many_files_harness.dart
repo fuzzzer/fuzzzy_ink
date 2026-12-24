@@ -107,6 +107,9 @@ class ManyFilesHarness {
     when(() => messages.getReceivedFilePathsForChat(any()))
         .thenAnswer((_) async => const []);
     when(
+      () => messages.newestReceived(any(), limit: any(named: 'limit')),
+    ).thenAnswer((_) async => const []);
+    when(
       () => messages.addMessage(
         any(),
         notifyListeners: any(named: 'notifyListeners'),

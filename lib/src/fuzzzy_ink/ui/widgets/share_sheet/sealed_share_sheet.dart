@@ -185,7 +185,9 @@ class _ShareSheetBodyState extends State<_ShareSheetBody> {
       // A file without a person is a password file.
       SealedShareKind.file => name == null
           ? localizations.shareLinePassword
-          : localizations.shareLineForName(name),
+          : content.filePaths.length > 1
+              ? localizations.shareLineFilesForName(name)
+              : localizations.shareLineForName(name),
     };
 
     void pick(_Pick value) => Navigator.of(context).pop(value);

@@ -43,7 +43,7 @@ class _OpenChooseViewState extends State<OpenChooseView> {
     if (_isPicking) return;
     setState(() => _isPicking = true);
     try {
-      final picked = await pickFilePaths();
+      final picked = await pickFilePaths(context);
       if (mounted) await context.read<OpenFlowCubit>().openFiles(picked);
     } catch (error) {
       logger.w('OPEN: could not pick a file: $error');

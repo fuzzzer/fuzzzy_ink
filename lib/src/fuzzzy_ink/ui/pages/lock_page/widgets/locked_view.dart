@@ -218,10 +218,11 @@ class LockedFilesView extends StatelessWidget {
   final void Function({bool copied}) onShared;
   final VoidCallback onDone;
 
-  /// A chat keeps the keys of at most this many skipped messages: of more
-  /// files than that, the first ones are lost to someone who opens the last
-  /// ones first (`PROTOCOL.md` §8.1).
-  static const openTogetherAbove = 40;
+  /// Of more files than this, someone who opens the last one first loses the
+  /// first one for good. This version of the app opens a list in the order it
+  /// was locked and asks before it skips too much; an older version, and
+  /// someone who opens them one by one, depend on these words.
+  static const openTogetherAbove = CryptoCoreLockOrder.maxSkipped;
 
   Future<void> _share(BuildContext context) async {
     final result = await showSealedShareSheet(
@@ -285,7 +286,9 @@ class LockedFilesView extends StatelessWidget {
                   ? null
                   : state.isShared
                       ? l.lockedSentToShareMenu
-                      : l.lockedNowSendIt,
+                      : count == 1
+                          ? l.lockedNowSendIt
+                          : l.lockedNowSendThem,
             ),
             SizedBox(height: space.l),
             if (count > 0) ...[

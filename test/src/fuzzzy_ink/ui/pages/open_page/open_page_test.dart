@@ -323,6 +323,29 @@ void main() {
     });
   });
 
+  testWidgets(
+      'one that would leave something older behind says so before '
+      'Open', (tester) async {
+    show(
+      OpenFlowState(
+        phase: OpenPhase.confirmMessage,
+        chat: _nino,
+        pendingFilePath: '/x/a.fuzz',
+        isOlderMissing: true,
+      ),
+    );
+    await pumpOpen(tester);
+    expect(find.byKey(const Key('notice.open.olderMissing')), findsOneWidget);
+    expect(find.byKey(const Key('btn.open.confirm.open')), findsOneWidget);
+
+    show(
+      OpenFlowState(phase: OpenPhase.confirmMessage, chat: _nino),
+    );
+    await tester.pumpWidget(const SizedBox());
+    await pumpOpen(tester);
+    expect(find.byKey(const Key('notice.open.olderMissing')), findsNothing);
+  });
+
   group('opened message', () {
     for (final skin in redesignSkins) {
       testWidgets('private, not selectable, No copy with Why? ($skin)',

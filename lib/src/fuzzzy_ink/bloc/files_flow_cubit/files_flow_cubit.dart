@@ -19,7 +19,12 @@ part 'files_flow_state.dart';
 ///   ([openAll]): chat files through the app's one receive queue, which keeps
 ///   the container and its sealed key; messages through
 ///   [PendingWorkRepository]; both land in the history of the person the core
-///   named, whoever's page this was. One that fails does not stop the rest.
+///   named, whoever's page this was.
+/// - One person's things open in the order they were locked, because the core
+///   keeps only so many keys of skipped ones ([CryptoCoreLockOrder]). One that
+///   cannot be opened yet holds back that person's later ones; anything else
+///   that fails stops nobody. If something older is missing altogether and
+///   would be lost, the person is asked before anything is spent.
 /// - Files with a password are asked for one password at a time.
 /// - Invites and replies are never opened from here: [pairingRoute] looks at
 ///   one again and hands it to the screens that ask before they connect.
@@ -48,13 +53,21 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
   final Set<String> _plainCopies = {};
   Future<void> _intake = Future<void>.value();
 
-  /// This flow's entries in [receiveQueue] that have not ended yet, by the
-  /// key of their file.
-  final Map<int, String> _queued = {};
-  StreamSubscription<FileProcessingState>? _queueSubscription;
-  Completer<void>? _queueRun;
+  /// Plain and locked copies lent to the Lock flow, which discards what it
+  /// used and gives the rest back ([markLocked]).
+  final Set<String> _lent = {};
+
+  /// This flow's one entry in [receiveQueue], while a file is opening.
+  int? _queuedId;
+  Completer<FileProcessingData?>? _queueRun;
   FileProcessingHandler? _passwordFileHandler;
   bool _isStopping = false;
+
+  /// Set while the run is paused between two items.
+  Completer<void>? _pauseGate;
+
+  /// Items of the run whose turn has not come.
+  int _waitingCount = 0;
 
   // -------------------------------------------------------------------------
   // The list
@@ -81,46 +94,70 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
     );
     if (isClosed) return;
     final newKeys = {for (final file in files) file.key};
-    final listed = await _markRivals([
-      for (final file in state.files)
-        if (!newKeys.contains(file.key)) file,
-      for (final file in files) ListedFile(file),
-    ]);
-    if (isClosed) return;
-    listed.sort((a, b) => UserFileNames.compare(a.file.name, b.file.name));
+    // Onto the list as it is now: something may have left it meanwhile.
     emit(
       state.copyWith(
-        files: listed,
-        isReading: false,
+        files: [
+          for (final file in state.files)
+            if (!newKeys.contains(file.key)) file,
+          for (final file in files) ListedFile(file),
+        ]..sort((a, b) => UserFileNames.compare(a.file.name, b.file.name)),
         repeatedCount: repeated.length,
+      ),
+    );
+    await _judgeList();
+    if (!isClosed) emit(state.copyWith(isReading: false));
+  }
+
+  /// What the files on the list mean for each other: two different replies to
+  /// one invite, and older things missing before what would open.
+  Future<void> _judgeList() async {
+    if (isClosed) return;
+    final rivals = await _rivalReplies();
+    final missing = await _missingOlder(_lockedByPerson().values);
+    if (isClosed) return;
+    emit(
+      state.copyWith(
+        files: [
+          for (final file in state.files)
+            file.copyWith(isRivalReply: rivals.contains(file.recognition)),
+        ],
+        missingOlderFrom: missing,
       ),
     );
   }
 
-  Future<List<ListedFile>> _markRivals(List<ListedFile> files) async {
-    final rivals = await recognition.rivalReplies([
-      for (final file in files)
-        if (file.recognition case final RecognisedReply reply
-            when file.outcome == null)
-          reply,
-    ]);
-    return [
-      for (final file in files)
-        file.copyWith(isRivalReply: rivals.contains(file.recognition)),
-    ];
-  }
+  Future<List<RecognisedReply>> _rivalReplies() => recognition.rivalReplies([
+        for (final file in state.files)
+          if (file.recognition case final RecognisedReply reply
+              when file.outcome == null)
+            reply,
+      ]);
 
   /// Takes one file off the list; the person's own file stays where it is.
   Future<void> removeFile(String key) async {
     if (state.phase != FilesPhase.list || state.isReading) return;
     final removed = state.files.firstWhereOrNull((file) => file.key == key);
     if (removed == null) return;
-    final left = await _markRivals([
-      for (final file in state.files)
-        if (file.key != key) file,
-    ]);
+    emit(
+      state.copyWith(
+        files: [
+          for (final file in state.files)
+            if (file.key != key) file,
+        ],
+      ),
+    );
     await _discard(removed.file.filePath);
-    if (!isClosed) emit(state.copyWith(files: left));
+    await _judgeList();
+  }
+
+  /// The ordinary files go to the Lock flow, which looks after them until
+  /// [markLocked]: closing this page must not take them from a running lock.
+  List<String> lendToLock() {
+    final filePaths = [for (final file in state.toLock) file.file.filePath];
+    _held.removeAll(filePaths);
+    _lent.addAll(filePaths);
+    return filePaths;
   }
 
   /// The Lock flow is done: [lockedPaths] were locked, for [chat] or with a
@@ -130,6 +167,8 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
     Set<String> lockedPaths, {
     ChatGeneralData? chat,
   }) async {
+    _held.addAll(_lent.difference(lockedPaths));
+    _lent.clear();
     final files = <ListedFile>[];
     for (final listed in state.files) {
       final filePath = listed.file.filePath;
@@ -159,7 +198,9 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
   /// dropped or picked with others, never pasted on purpose.
   Future<OpenRoute?> pairingRoute(String key) async {
     final listed = state.files.firstWhereOrNull((file) => file.key == key);
-    if (listed == null || !listed.isPairing || listed.isRivalReply) return null;
+    if (listed == null || !listed.isPairing || state.isReading) return null;
+    // Asked again here: the list may have changed since it was marked.
+    if ((await _rivalReplies()).contains(listed.recognition)) return null;
     final again = await recognition.recogniseIncoming(listed.file.filePath);
     if (isClosed) return null;
     _update(key, (_) => ListedFile(again));
@@ -196,36 +237,95 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
   // Opening
   // -------------------------------------------------------------------------
 
+  /// Every person's locked files and messages, in the order they were locked.
+  Map<String, List<ListedFile>> _lockedByPerson() {
+    final byPerson = <String, List<ListedFile>>{};
+    for (final listed in state.toOpen) {
+      final sender = listed.sender;
+      if (sender == null) continue;
+      byPerson.putIfAbsent(sender.chatId, () => []).add(listed);
+    }
+    for (final items in byPerson.values) {
+      items.sort(ListedFile.compareLocked);
+    }
+    return byPerson;
+  }
+
+  Future<List<ChatGeneralData>> _missingOlder(
+    Iterable<List<ListedFile>> items,
+  ) async {
+    return [
+      for (final ofPerson in items)
+        if (await recognition.losesOlder(
+          ofPerson.first.sender!,
+          ofPerson.map((listed) => listed.order),
+        ))
+          ofPerson.first.sender!,
+    ];
+  }
+
   /// Opens every file and message on the list, then asks for the password of
   /// those that need one.
   ///
-  /// Files first, in the order of their names, then messages: a chat keeps
-  /// the keys of only so many skipped messages ([UserFileNames.compare]).
-  Future<void> openAll() async {
+  /// When that would put something older out of reach which is not here,
+  /// nothing is opened and [FilesFlowState.asksAboutOlder] is set, unless the
+  /// person already said to go on ([evenIfOlderIsMissing]).
+  Future<void> openAll({bool evenIfOlderIsMissing = false}) async {
     if (state.phase != FilesPhase.list || state.isReading) return;
-    final chatFiles = <(ListedFile, RecognisedChatFile)>[];
-    final messages = <(ListedFile, RecognisedMessage)>[];
-    for (final listed in state.toOpen) {
-      switch (listed.recognition) {
-        case final RecognisedChatFile file:
-          chatFiles.add((listed, file));
-        case final RecognisedMessage message:
-          messages.add((listed, message));
-        default:
-          break;
+    if (!evenIfOlderIsMissing) {
+      final missing = await _missingOlder(_lockedByPerson().values);
+      // Pressed twice, or the list changed: the next press looks again.
+      if (isClosed || state.phase != FilesPhase.list || state.isReading) return;
+      if (missing.isNotEmpty) {
+        emit(state.copyWith(missingOlderFrom: missing, asksAboutOlder: true));
+        return;
       }
     }
-    _startRun(chatFiles.length + messages.length);
-    if (chatFiles.isNotEmpty) await _openChatFiles(chatFiles);
-    for (final (listed, message) in messages) {
-      if (isClosed) return;
-      if (_isStopping) {
-        _update(listed.key, (file) => file.copyWith(wasStopped: true));
-        continue;
+    final byPerson = _lockedByPerson();
+    _startRun(byPerson.values.fold(0, (sum, items) => sum + items.length));
+    // A file that waits its turn is measured now, so it is not held up then.
+    final samples = {
+      for (final items in byPerson.values)
+        for (final listed in items)
+          if (listed.recognition is RecognisedChatFile)
+            listed.key: FileSizeSample.of(listed.file.filePath),
+    };
+    for (final items in byPerson.values) {
+      var isBlocked = false;
+      for (final listed in items) {
+        await _pauseGate?.future;
+        if (isClosed) return;
+        _waitingCount--;
+        if (_isStopping || isBlocked) {
+          final wasStopped = _isStopping;
+          _update(
+            listed.key,
+            (file) => ListedFile(
+              file.file,
+              wasStopped: wasStopped,
+              isHeldBack: !wasStopped,
+            ),
+          );
+          continue;
+        }
+        emit(
+          state.copyWith(
+            position: state.total - _waitingCount,
+            progress: 0,
+            workingName: listed.file.name,
+          ),
+        );
+        final isDone = switch (listed.recognition) {
+          final RecognisedMessage message =>
+            await _openMessage(listed, message),
+          final RecognisedChatFile file =>
+            await _openChatFile(listed, file, samples[listed.key]!),
+          _ => true,
+        };
+        if (isClosed) return;
+        if (!isDone) isBlocked = !_isStopping;
       }
-      await _openMessage(listed, message);
     }
-    if (isClosed) return;
     emit(
       state.copyWith(
         phase: state.needingPassword.isEmpty || _isStopping
@@ -233,10 +333,15 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
             : FilesPhase.password,
       ),
     );
+    await _judgeList();
   }
+
+  /// "Not now": nothing was opened.
+  void keepForLater() => emit(state.copyWith(asksAboutOlder: false));
 
   void _startRun(int total) {
     _isStopping = false;
+    _waitingCount = total;
     emit(
       state.copyWith(
         phase: total == 0 ? state.phase : FilesPhase.opening,
@@ -246,127 +351,124 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
         isPaused: false,
         isPasswordWrong: false,
         didPasswordFitSome: false,
+        asksAboutOlder: false,
       ),
     );
   }
 
-  /// The files join the app's receive queue, which opens them one after
-  /// another; this follows its own entries until the last one ended.
-  Future<void> _openChatFiles(
-    List<(ListedFile, RecognisedChatFile)> files,
+  /// One file through the app's receive queue, followed until it ended.
+  /// False when it can be tried again: its key is not spent.
+  Future<bool> _openChatFile(
+    ListedFile listed,
+    RecognisedChatFile file,
+    FileSizeSample sizeSample,
   ) async {
-    final run = _queueRun = Completer<void>();
-    final order = [for (final (listed, _) in files) listed.key];
-    final chatOf = {
-      for (final (listed, file) in files) listed.key: file.chat,
-    };
-
-    _queueSubscription = receiveQueue.stream.listen((queue) {
-      if (isClosed) return;
-      for (final done in queue.processedFiles) {
-        final key = _queued.remove(done.id);
-        if (key == null) continue;
-        // The queue has discarded a picker's copy itself.
-        _held.remove(done.inputFilePath);
-        _endQueued(key, done, chatOf[key]!);
+    final run = _queueRun = Completer<FileProcessingData?>();
+    final subscription = receiveQueue.stream.listen((queue) {
+      if (isClosed || run.isCompleted) return;
+      final done =
+          queue.processedFiles.firstWhereOrNull((done) => done.id == _queuedId);
+      if (done != null) return run.complete(done);
+      if (queue.currentProcessingFile?.id == _queuedId) {
+        emit(state.copyWith(progress: queue.progress));
       }
-      if (_queued.isEmpty) return _endQueueRun();
-      final key = _queued[queue.currentProcessingFile?.id];
-      if (key == null) return;
-      emit(
-        state.copyWith(
-          position: order.indexOf(key) + 1,
-          progress: queue.progress,
-          workingName: path.basename(
-            queue.currentProcessingFile!.inputFilePath,
-          ),
-        ),
-      );
     });
-
-    for (final (listed, file) in files) {
-      final ids = receiveQueue.addFilesToProcess(
-        chatId: file.chat.chatId,
-        chatName: file.chat.chatName,
-        filePaths: [file.filePath],
-        isFollowed: true,
-      );
-      _queued[ids.single] = listed.key;
-    }
-    await run.future;
-  }
-
-  void _endQueued(String key, FileProcessingData done, ChatGeneralData chat) {
-    final opened = OpenFlowCubit.openedFileOf(done);
-    if (opened != null) {
-      return _end(
-        key,
-        FileWasOpened(opened, chat: chat, historyRowId: done.historyRowId),
-      );
-    }
-    if (done.failure?.type == FileProcessingFailureType.stoppedBeforeStart) {
-      return _stopped(key);
-    }
-    _end(key, FileDidNotOpen(OpenFlowCubit.problemOfFile(done), chat: chat));
-  }
-
-  /// Its turn never came. A computer's own file can be opened again; a
-  /// phone's picker copy went with the queue entry.
-  void _stopped(String key) {
-    final listed = state.files.firstWhereOrNull((file) => file.key == key);
-    if (listed == null) return;
-    if (userFileStore.isPickedCopy(listed.file.filePath)) {
-      return _end(key, const FileDidNotOpen(OpenProblem.stopped));
-    }
-    _held.add(listed.file.filePath);
-    _update(key, (file) => file.copyWith(wasStopped: true));
-  }
-
-  void _endQueueRun() {
-    unawaited(_queueSubscription?.cancel());
-    _queueSubscription = null;
-    final run = _queueRun;
+    _queuedId = receiveQueue
+        .addFilesToProcess(
+          chatId: file.chat.chatId,
+          chatName: file.chat.chatName,
+          filePaths: [file.filePath],
+          isFollowed: true,
+          sizeSample: sizeSample,
+        )
+        .single;
+    final done = await run.future;
+    unawaited(subscription.cancel());
+    if (isClosed) return false;
+    _queuedId = null;
     _queueRun = null;
-    run?.complete();
+
+    final failure = done?.failure?.type;
+    if (done == null ||
+        failure == FileProcessingFailureType.stoppedBeforeStart) {
+      _update(
+        listed.key,
+        (item) => ListedFile(item.file, wasStopped: true),
+      );
+      return false;
+    }
+    if (done.keptFileKey == null && (failure?.canTryAgain ?? false)) {
+      await _keepReady(listed, OpenFlowCubit.problemOfFile(done));
+      return false;
+    }
+    // The queue has discarded a picker's copy itself.
+    _held.remove(file.filePath);
+    final opened = OpenFlowCubit.openedFileOf(done);
+    _end(
+      listed.key,
+      opened != null
+          ? FileWasOpened(
+              opened,
+              chat: file.chat,
+              historyRowId: done.historyRowId,
+            )
+          : FileDidNotOpen(
+              OpenFlowCubit.problemOfFile(done),
+              chat: file.chat,
+            ),
+    );
+    return true;
   }
 
-  Future<void> _openMessage(
+  /// It stays on the list with what went wrong; when the file itself is gone
+  /// or cannot be read any more, that is what the list says.
+  Future<void> _keepReady(ListedFile listed, OpenProblem problem) async {
+    final again = await recognition.recogniseIncoming(listed.file.filePath);
+    _update(
+      listed.key,
+      (item) => again.setback != null
+          ? ListedFile(again)
+          : ListedFile(item.file, tryAgain: problem),
+    );
+  }
+
+  /// False when it can be tried again: its key is not spent.
+  Future<bool> _openMessage(
     ListedFile listed,
     RecognisedMessage message,
   ) async {
     final chat = message.chat;
-    emit(
-      state.copyWith(
-        position: state.total - _messagesLeft() + 1,
-        progress: 0,
-        workingName: listed.file.name,
-      ),
-    );
     final opened = await pendingWork.openText(
       chatId: chat.chatId,
       blob: message.text,
     );
     final failure = opened.failure;
+    final problem = failure == null
+        ? null
+        : OpenFlowCubit.problemOfMessage(failure, message.text);
+    if (problem == OpenProblem.failed) {
+      if (!isClosed) {
+        _update(
+          listed.key,
+          (item) => ListedFile(item.file, tryAgain: problem),
+        );
+      }
+      return false;
+    }
     // Used or refused, the file has nothing more to give.
     await _discard(listed.file.filePath);
     _end(
       listed.key,
-      failure != null
-          ? FileDidNotOpen(
-              OpenFlowCubit.problemOfMessage(failure, message.text),
-              chat: chat,
-            )
+      problem != null
+          ? FileDidNotOpen(problem, chat: chat)
           : MessageWasOpened(
               opened.text!,
               chat: chat,
               historyRowId: opened.historyRowId,
             ),
     );
+    return true;
   }
-
-  int _messagesLeft() => state.files
-      .where((file) => file.canOpen && file.recognition is RecognisedMessage)
-      .length;
 
   /// Tries [password] on every file that still needs one. The ones it does
   /// not fit stay, and the question comes back for them.
@@ -380,7 +482,9 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
     _startRun(waiting.length);
     var opened = 0;
     for (final (index, listed) in waiting.indexed) {
+      await _pauseGate?.future;
       if (isClosed) return;
+      _waitingCount--;
       if (_isStopping) break;
       emit(
         state.copyWith(
@@ -503,47 +607,62 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
   void pause() {
     if (!state.phase.isOpening || state.isPaused) return;
     emit(state.copyWith(isPaused: true));
+    // Between two items, and before a message, nothing else can hold it.
+    _pauseGate = Completer<void>();
     _passwordFileHandler?.pause();
-    receiveQueue.pauseFiles(_queued.keys);
+    if (_queuedId case final id?) receiveQueue.pauseFiles([id]);
   }
 
   void resume() {
     if (!state.phase.isOpening || !state.isPaused) return;
     emit(state.copyWith(isPaused: false));
+    _openPauseGate();
     _passwordFileHandler?.resume();
-    receiveQueue.resumeFiles(_queued.keys);
+    if (_queuedId case final id?) receiveQueue.resumeFiles([id]);
+  }
+
+  void _openPauseGate() {
+    final gate = _pauseGate;
+    _pauseGate = null;
+    gate?.complete();
   }
 
   /// Stops the file that is opening (once its key is spent it is kept, and
-  /// opens from the history) and the ones of this list still waiting, for
-  /// which nothing was spent.
+  /// opens from the history); the ones whose turn has not come stay ready.
   void cancel() {
     if (!state.phase.isOpening) return;
     _isStopping = true;
     _passwordFileHandler?.cancel();
-    if (_queued.isEmpty) return;
-    for (final id in receiveQueue.cancelFiles(_queued.keys)) {
-      final key = _queued.remove(id);
-      if (key != null) _stopped(key);
+    if (_queuedId case final id?) {
+      // Still behind somebody else's file: it left the queue.
+      final hasLeft = receiveQueue.cancelFiles([id]).contains(id);
+      if (hasLeft) _queueRun?.complete(null);
     }
-    if (_queued.isEmpty) _endQueueRun();
+    _openPauseGate();
   }
 
+  /// Closes while something runs only when the app locks: what had no turn is
+  /// counted, and nothing was spent for it.
   @override
   Future<void> close() async {
+    if (state.phase.isOpening && !_isStopping) {
+      final isPasswordFileRunning = _passwordFileHandler != null;
+      UnfinishedFiles.addAtLock(
+        _waitingCount + (isPasswordFileRunning ? 1 : 0),
+      );
+    }
     _isStopping = true;
     _passwordFileHandler?.cancel();
-    await _queueSubscription?.cancel();
-    if (_queued.isNotEmpty) {
-      // The queue finishes them and deletes their copies.
-      final queuedKeys = _queued.values.toSet();
-      for (final file in state.files) {
-        if (queuedKeys.contains(file.key)) _held.remove(file.file.filePath);
+    if (_queuedId case final id?) {
+      // The queue finishes it and deletes its copy.
+      for (final file in receiveQueue.state.toBeProcessedFiles) {
+        if (file.id == id) _held.remove(file.inputFilePath);
       }
-      receiveQueue.unfollowFiles(_queued.keys);
+      receiveQueue.unfollowFiles([id]);
     }
     final closed = super.close();
-    _endQueueRun();
+    if (!(_queueRun?.isCompleted ?? true)) _queueRun!.complete(null);
+    _openPauseGate();
     for (final copy in _plainCopies.toList()) {
       await userFileStore.wipe(copy);
     }

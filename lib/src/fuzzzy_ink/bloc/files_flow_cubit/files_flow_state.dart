@@ -57,6 +57,8 @@ class ListedFile {
     this.file, {
     this.outcome,
     this.wasStopped = false,
+    this.tryAgain,
+    this.isHeldBack = false,
     this.isRivalReply = false,
   });
 
@@ -66,6 +68,13 @@ class ListedFile {
   /// Cancel came before its turn: nothing was spent, it can still be opened.
   final bool wasStopped;
 
+  /// Why it did not open this time; that passes, and its key is not spent.
+  final OpenProblem? tryAgain;
+
+  /// Left alone, its key unspent, because an older one from the same person
+  /// could not be opened yet ([tryAgain]) and might be lost behind it.
+  final bool isHeldBack;
+
   /// Another, different reply to the same invite is on the list
   /// ([RecognitionRepository.rivalReplies]).
   final bool isRivalReply;
@@ -73,6 +82,31 @@ class ListedFile {
   String get key => file.key;
 
   Recognition? get recognition => file.recognition;
+
+  /// Who a locked file or message is from.
+  ChatGeneralData? get sender => switch (recognition) {
+        RecognisedChatFile(:final chat) => chat,
+        RecognisedMessage(:final chat) => chat,
+        _ => null,
+      };
+
+  /// Its place among what [sender] locked; a hint for sorting only.
+  CryptoCoreLockOrder? get order => switch (recognition) {
+        RecognisedChatFile(:final order) => order,
+        RecognisedMessage(:final order) => order,
+        _ => null,
+      };
+
+  /// The order one person's things are opened in: as they were locked. The
+  /// ones without a place come from before the chat was protected, so they
+  /// are older; among themselves they only have their names.
+  static int compareLocked(ListedFile a, ListedFile b) {
+    final (orderA, orderB) = (a.order, b.order);
+    if (orderA != null && orderB != null) return orderA.compareTo(orderB);
+    if (orderA != null) return 1;
+    if (orderB != null) return -1;
+    return UserFileNames.compare(a.file.name, b.file.name);
+  }
 
   bool get canLock => outcome == null && file.isOrdinary;
 
@@ -102,13 +136,14 @@ class ListedFile {
   ListedFile copyWith({
     IncomingFile? file,
     FileOutcome? outcome,
-    bool? wasStopped,
     bool? isRivalReply,
   }) {
     return ListedFile(
       file ?? this.file,
       outcome: outcome ?? this.outcome,
-      wasStopped: wasStopped ?? this.wasStopped,
+      wasStopped: wasStopped,
+      tryAgain: tryAgain,
+      isHeldBack: isHeldBack,
       isRivalReply: isRivalReply ?? this.isRivalReply,
     );
   }
@@ -127,6 +162,8 @@ class FilesFlowState {
     this.isPaused = false,
     this.isPasswordWrong = false,
     this.didPasswordFitSome = false,
+    this.missingOlderFrom = const [],
+    this.asksAboutOlder = false,
   });
 
   final FilesPhase phase;
@@ -152,6 +189,13 @@ class FilesFlowState {
 
   /// It fitted some; the rest need another.
   final bool didPasswordFitSome;
+
+  /// People something older is missing from, which opening what is listed now
+  /// would put out of reach for good.
+  final List<ChatGeneralData> missingOlderFrom;
+
+  /// Open was pressed all the same: ask first, nothing was opened.
+  final bool asksAboutOlder;
 
   List<ListedFile> get toLock => files.where((file) => file.canLock).toList();
 
@@ -193,6 +237,8 @@ class FilesFlowState {
     bool? isPaused,
     bool? isPasswordWrong,
     bool? didPasswordFitSome,
+    List<ChatGeneralData>? missingOlderFrom,
+    bool? asksAboutOlder,
   }) {
     return FilesFlowState(
       phase: phase ?? this.phase,
@@ -206,6 +252,8 @@ class FilesFlowState {
       isPaused: isPaused ?? this.isPaused,
       isPasswordWrong: isPasswordWrong ?? this.isPasswordWrong,
       didPasswordFitSome: didPasswordFitSome ?? this.didPasswordFitSome,
+      missingOlderFrom: missingOlderFrom ?? this.missingOlderFrom,
+      asksAboutOlder: asksAboutOlder ?? this.asksAboutOlder,
     );
   }
 

@@ -122,7 +122,12 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
 
   /// Something that arrived from outside and belongs to [chat]: "Open the
   /// message (or file) from {name}?" first.
-  void _askToOpen(ChatGeneralData chat, {String? text, String? filePath}) {
+  void _askToOpen(
+    ChatGeneralData chat, {
+    required bool isOlderMissing,
+    String? text,
+    String? filePath,
+  }) {
     if (isClosed) return;
     emit(
       OpenFlowState(
@@ -130,6 +135,7 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
         chat: chat,
         pendingMessage: text,
         pendingFilePath: filePath,
+        isOlderMissing: isOlderMissing,
       ),
     );
   }
@@ -161,14 +167,26 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
   }
 
   /// Takes what was recognised where it belongs. [arrived]: nobody here chose
-  /// it, so nothing is spent before the person's Open or Connect.
+  /// it, so nothing is spent before the person's Open or Connect. The same
+  /// question comes first when something older is missing that would be lost
+  /// ([RecognitionRepository.losesOlder]).
   Future<void> _follow(Recognition found, {bool arrived = false}) async {
     switch (found) {
-      case RecognisedMessage(:final chat, :final text):
-        if (arrived) return _askToOpen(chat, text: text);
+      case RecognisedMessage(:final chat, :final text, :final order):
+        final isOlderMissing = await recognition.losesOlder(chat, [order]);
+        if (arrived || isOlderMissing) {
+          return _askToOpen(chat, text: text, isOlderMissing: isOlderMissing);
+        }
         return _openMessage(chatId: chat.chatId, blob: text, isFromLink: false);
-      case RecognisedChatFile(:final chat, :final filePath):
-        if (arrived) return _askToOpen(chat, filePath: filePath);
+      case RecognisedChatFile(:final chat, :final filePath, :final order):
+        final isOlderMissing = await recognition.losesOlder(chat, [order]);
+        if (arrived || isOlderMissing) {
+          return _askToOpen(
+            chat,
+            filePath: filePath,
+            isOlderMissing: isOlderMissing,
+          );
+        }
         return _openChatFile(chat, filePath);
       case RecognisedPasswordItem(:final item):
         return _askPassword(item);

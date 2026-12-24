@@ -39,7 +39,7 @@ class _LockWhatViewState extends State<LockWhatView> {
     try {
       // The system picker: no storage permission; on a phone it hands back
       // a copy in the app's cache, deleted once locked.
-      final picked = await pickFilePaths();
+      final picked = await pickFilePaths(context);
       if (picked.isEmpty || !mounted) return;
       final cubit = context.read<LockFlowCubit>();
       await (replaces ? cubit.chooseFiles(picked) : cubit.addFiles(picked));
@@ -177,7 +177,9 @@ class _LockWhatViewState extends State<LockWhatView> {
                   ] else
                     TipLine(
                       icon: Icons.lock_outline,
-                      text: localizations.lockOnlyNameOnce(chat.chatName),
+                      text: isFile && state.isBatch
+                          ? localizations.lockOnlyNameOnceEach(chat.chatName)
+                          : localizations.lockOnlyNameOnce(chat.chatName),
                       qaId: 'lock.tip.once',
                     ),
                 ],
@@ -306,7 +308,7 @@ class _FilesChoice extends StatelessWidget {
       if (alreadyLocked.isNotEmpty)
         FileListGroup(
           qaId: 'lock.alreadyLocked',
-          title: l.lockAlreadyLocked(alreadyLocked.length),
+          title: l.lockForOpen(alreadyLocked.length),
           rows: [
             for (final file in alreadyLocked)
               FileListRow(

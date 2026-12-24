@@ -301,7 +301,11 @@ class RecognitionRepository {
         final chat = await chatRepository.getChatById(chatId);
         return chat == null
             ? const RecognisedProblem(OpenProblem.notFromYourPeople)
-            : RecognisedChatFile(chat: chat, filePath: filePath);
+            : RecognisedChatFile(
+                chat: chat,
+                filePath: filePath,
+                order: await CryptoCoreLockOrder.ofFile(filePath),
+              );
       case CryptoCorePeekKind.passwordText:
         return text == null
             ? damaged
@@ -323,7 +327,11 @@ class RecognitionRepository {
     final chat = await chatRepository.getChatById(chatId);
     return chat == null || chat.setupStatus != ChatSetupStatus.connected
         ? const RecognisedProblem(OpenProblem.notFromYourPeople)
-        : RecognisedMessage(chat: chat, text: text);
+        : RecognisedMessage(
+            chat: chat,
+            text: text,
+            order: CryptoCoreLockOrder.ofText(text),
+          );
   }
 
   /// What to say about a message or chat file no chat could place. The
@@ -425,6 +433,44 @@ class RecognitionRepository {
       logger.w('OPEN: could not read the people: $error');
       return const [];
     }
+  }
+
+  /// Received rows that can hold every item still inside the core's window: an
+  /// item is refused once more than [CryptoCoreLockOrder.maxBehind] newer
+  /// ones were accepted, so whatever was accepted after the oldest one in
+  /// the window fits twice into it.
+  static const _receivedRowsInWindow = 2 * (CryptoCoreLockOrder.maxBehind + 1);
+
+  /// Whether opening the items at [opening] now would put something older
+  /// from [chat], which is neither among them nor received yet, out of reach
+  /// for good ([CryptoCoreLockOrder.losesSkipped], with what it cannot see).
+  Future<bool> losesOlder(
+    ChatGeneralData chat,
+    Iterable<CryptoCoreLockOrder?> opening,
+  ) async {
+    final orders = opening.whereType<CryptoCoreLockOrder>().toList();
+    if (orders.isEmpty) return false;
+    final received = <CryptoCoreLockOrder>[];
+    try {
+      final rows = await messageDataRepository.newestReceived(
+        chat.chatId,
+        limit: _receivedRowsInWindow,
+      );
+      for (final (:isFile, :stored) in rows) {
+        final order = isFile
+            ? await CryptoCoreLockOrder.ofFile(userFileStore.resolve(stored))
+            : CryptoCoreLockOrder.ofText(stored);
+        if (order != null) received.add(order);
+      }
+    } catch (error) {
+      // Without the history the warning is the careful one: everything
+      // before these files counts as missing.
+      logger.w('OPEN: the last received items could not be read: $error');
+    }
+    return CryptoCoreLockOrder.losesSkipped(
+      received: received,
+      opening: orders,
+    );
   }
 
   /// Which of [replies] to one waiting invite rival each other: two or more

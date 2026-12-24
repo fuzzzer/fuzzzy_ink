@@ -8,18 +8,33 @@ sealed class Recognition {
 
 /// A locked message from [chat], as its `Fuzz/` text.
 class RecognisedMessage extends Recognition {
-  const RecognisedMessage({required this.chat, required this.text});
+  const RecognisedMessage({
+    required this.chat,
+    required this.text,
+    this.order,
+  });
 
   final ChatGeneralData chat;
   final String text;
+
+  /// Its place in what [chat] locked, for sorting only; null for an item
+  /// without quantum protection.
+  final CryptoCoreLockOrder? order;
 }
 
 /// A locked file from [chat].
 class RecognisedChatFile extends Recognition {
-  const RecognisedChatFile({required this.chat, required this.filePath});
+  const RecognisedChatFile({
+    required this.chat,
+    required this.filePath,
+    this.order,
+  });
 
   final ChatGeneralData chat;
   final String filePath;
+
+  /// As in [RecognisedMessage.order].
+  final CryptoCoreLockOrder? order;
 }
 
 /// Something locked with a password.

@@ -254,7 +254,7 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     expect(find.text('Share 2 locked files'), findsOneWidget);
-    expect(find.text('Only Nino can open it.'), findsOneWidget);
+    expect(find.text('Only Nino can open them.'), findsOneWidget);
     expect(find.text('Send as files'), findsOneWidget);
     expect(find.text('All of them together'), findsOneWidget);
     expect(find.text('Send a link'), findsNothing);

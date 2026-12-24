@@ -99,6 +99,10 @@ void main() {
       show(const LockFlowState(kind: LockKind.file, files: files));
       await pumpFlow(tester, chat: _nino);
       expect(find.text('2 files to lock'), findsOneWidget);
+      expect(
+        find.text('Only Nino can open them, each one once.'),
+        findsOneWidget,
+      );
       expect(find.text('Add files'), findsOneWidget);
       expect(find.text('Change'), findsNothing);
       await tester.tap(find.byKey(const Key('remove.a.jpg')));
@@ -127,7 +131,7 @@ void main() {
         ),
       );
       await pumpFlow(tester, chat: _nino);
-      expect(find.text('This file is locked already'), findsOneWidget);
+      expect(find.text('This file is for Open, not for Lock'), findsOneWidget);
       expect(find.text('From Nino · 2.0 KB'), findsOneWidget);
       expect(
         find.byKey(const Key('btn.lock.alreadyLocked.open')),
@@ -232,6 +236,7 @@ void main() {
       show(many(40));
       await pumpFlow(tester, chat: _nino);
       expect(find.byKey(const Key('notice.locked.together')), findsNothing);
+      expect(find.text('Now send them.'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       show(many(41));
       await pumpFlow(tester, chat: _nino);

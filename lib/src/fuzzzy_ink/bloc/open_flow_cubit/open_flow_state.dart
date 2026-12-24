@@ -49,8 +49,9 @@ enum OpenPhase {
   /// (`FilesPage`), nothing opened yet.
   files,
 
-  /// A message that came by link, recognised and waiting for the person's
-  /// Open: "Open the message from {name}?".
+  /// Recognised and waiting for the person's Open: "Open the message from
+  /// {name}?". For what came by link or from another app, and for anything
+  /// that would put an older item out of reach.
   confirmMessage,
   openedText,
   openedFile,
@@ -96,9 +97,6 @@ enum OpenProblem {
   /// without the length limit locked a genuinely long text. Nothing is
   /// read from it and nothing is spent.
   tooLong,
-
-  /// Cancelled before its turn among several files: nothing was spent.
-  stopped,
   failed,
 }
 
@@ -177,6 +175,7 @@ class OpenFlowState {
     this.pendingMessage,
     this.pendingFilePath,
     this.filePaths = const [],
+    this.isOlderMissing = false,
   });
 
   final OpenPhase phase;
@@ -206,6 +205,10 @@ class OpenFlowState {
   /// Or the person's file it waits to open.
   final String? pendingFilePath;
 
+  /// [OpenPhase.confirmMessage]: something older from [chat] is missing, and
+  /// opening this one would put it out of reach for good.
+  final bool isOlderMissing;
+
   /// What [OpenPhase.files] lists.
   final List<String> filePaths;
 
@@ -232,6 +235,7 @@ class OpenFlowState {
       pendingMessage: pendingMessage,
       pendingFilePath: pendingFilePath,
       filePaths: filePaths,
+      isOlderMissing: isOlderMissing,
     );
   }
 

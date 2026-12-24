@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -205,12 +206,12 @@ void main() {
         h.own('note.fuzz', 'Fuzz/AwEC'),
       ]);
       final run = cubit.openAll();
+      await until(() => h.started.length == 1);
       h.receiveQueue.addFilesToProcess(
         chatId: ninoId,
         chatName: 'Nino',
         filePaths: [h.own('theirs.fuzz')],
       );
-      await until(() => h.started.length == 1);
       await Future<void>.delayed(const Duration(milliseconds: 30));
       cubit
         ..pause()
@@ -433,18 +434,31 @@ void main() {
       start(isPhone: true);
     });
 
-    test('go when opened, when stopped, when removed and when the page closes',
+    test(
+        'go when opened, when removed and when the page closes; a locked one '
+        'that was stopped or could not be opened yet stays ready until then',
         () async {
       for (final name in ['a.fuzz', 'b.fuzz', 'c.fuzz']) {
         h.isFrom(nino, name);
       }
+      h.isFrom(mom, 'm.fuzz');
+      h.refusals['m.fuzz'] = CryptoCoreFailureType.io;
       h.jobs['b.fuzz'] = HandJob();
+      final waiting = h.picked('m.fuzz');
+      await cubit.addFiles([waiting]);
+      await cubit.openAll();
+      expect(listed('m.fuzz').canOpen, isTrue);
+      expect(listed('m.fuzz').tryAgain, OpenProblem.failed);
+      expect(File(waiting).existsSync(), isTrue);
+      await cubit.removeFile(listed('m.fuzz').key);
+      expect(File(waiting).existsSync(), isFalse);
+
+      h.started.clear();
       final copies = {
         for (final name in ['a.fuzz', 'b.fuzz', 'c.fuzz', 'd.jpg', 'e.jpg'])
           name: h.picked(name),
       };
       bool isLeft(String name) => File(copies[name]!).existsSync();
-
       await cubit.addFiles(copies.values.toList());
       await cubit.removeFile(listed('d.jpg').key);
       expect(isLeft('d.jpg'), isFalse);
@@ -454,15 +468,73 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 30));
       cubit.cancel();
       await run;
-      await until(() => !isLeft('c.fuzz'));
       expect([isLeft('a.fuzz'), isLeft('b.fuzz')], [false, false]);
-      expect(
-        (listed('c.fuzz').outcome! as FileDidNotOpen).problem,
-        OpenProblem.stopped,
-      );
-      expect(isLeft('e.jpg'), isTrue);
+      expect(listed('c.fuzz').canOpen, isTrue);
+      expect(listed('c.fuzz').wasStopped, isTrue);
+      expect([isLeft('c.fuzz'), isLeft('e.jpg')], [true, true]);
       await cubit.close();
-      expect(isLeft('e.jpg'), isFalse);
+      expect([isLeft('c.fuzz'), isLeft('e.jpg')], [false, false]);
+    });
+
+    test(
+        'two crosses tapped at once: both files leave and stay away (review '
+        'finding 5)', () async {
+      await cubit.addFiles([
+        for (final name in ['a.jpg', 'b.jpg', 'c.jpg']) h.picked(name),
+      ]);
+      final [a, b, _] = cubit.state.files;
+      await Future.wait([cubit.removeFile(a.key), cubit.removeFile(b.key)]);
+      expect(names(cubit.state.files), ['c.jpg']);
+    });
+
+    test('a cross tapped as more files come in counts too', () async {
+      await cubit.addFiles([h.picked('a.jpg'), h.picked('b.jpg')]);
+      final a = listed('a.jpg');
+      final adding = cubit.addFiles([h.picked('c.jpg')]);
+      final removing = cubit.removeFile(a.key);
+      await Future.wait([adding, removing]);
+      expect(names(cubit.state.files), ['b.jpg', 'c.jpg']);
+    });
+
+    test(
+        'lent to Lock are left to it when the page closes meanwhile (review '
+        'finding 7)', () async {
+      final copies = [
+        for (final name in ['a.jpg', 'b.jpg', 'c.jpg']) h.picked(name),
+      ];
+      Iterable<bool> left() => copies.map((copy) => File(copy).existsSync());
+      final a = h.jobs['a.jpg'] = HandJob();
+      await cubit.addFiles(copies);
+      final lock = h.lockFlow(LockTarget.person(nino), ownsFiles: false);
+      await lock.start(cubit.lendToLock());
+      await until(() => h.started.length == 1);
+      await Future.wait([lock.close(), cubit.close()]);
+      expect(left(), everyElement(isTrue));
+      a.complete();
+      await until(() => h.sendQueue.state.processedFiles.length == 3);
+      expect(
+        h.sendQueue.state.processedFiles.map((file) => file.status),
+        everyElement(FileProcessingStatus.completed),
+      );
+      expect(left(), everyElement(isFalse));
+    });
+
+    test(
+        'lent to Lock and not used come back, and go with the page; one added '
+        'inside Lock goes with Lock (review finding 4)', () async {
+      final first = h.picked('first.jpg');
+      await cubit.addFiles([first]);
+      final lock = h.lockFlow(const LockTarget.password(), ownsFiles: false);
+      await lock.start(cubit.lendToLock());
+      final added = h.picked('added.jpg');
+      await lock.addFiles([added]);
+      expect(lock.state.files, hasLength(2));
+      await cubit.markLocked({});
+      await lock.close();
+      expect(File(added).existsSync(), isFalse);
+      expect(File(first).existsSync(), isTrue);
+      await cubit.close();
+      expect(File(first).existsSync(), isFalse);
     });
 
     test('that Lock dropped leave the list', () async {
@@ -474,27 +546,94 @@ void main() {
     });
   });
 
+  test('Pause holds messages and password texts too (review finding 6)',
+      () async {
+    final messages = ['m1.fuzz', 'm2.fuzz', 'm3.fuzz'];
+    for (final name in messages) {
+      h.isText(name, CryptoCorePeekKind.message, chatId: ninoId);
+    }
+    final gate = Completer<void>();
+    var asked = 0;
+    when(
+      () => h.crypto.decryptTextKept(
+        chatId: any(named: 'chatId'),
+        blob: any(named: 'blob'),
+      ),
+    ).thenAnswer((_) async {
+      final turn = ++asked;
+      if (turn == 1) await gate.future;
+      return openedText('x', encryptedMessage: 'AwEC', receipt: '$turn');
+    });
+    await cubit.addFiles([
+      for (final name in messages) h.own(name, 'Fuzz/AwEC$name'),
+    ]);
+    final run = cubit.openAll();
+    await until(() => asked == 1);
+    cubit.pause();
+    gate.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(asked, 1, reason: 'the running one ends, no other starts');
+    expect(cubit.state.isPaused, isTrue);
+    cubit.resume();
+    await run;
+    expect(asked, 3);
+
+    // Cancel gets a paused run out as well.
+    var tried = 0;
+    when(
+      () => h.crypto.passwordOpenText(
+        password: any(named: 'password'),
+        blob: any(named: 'blob'),
+      ),
+    ).thenAnswer((_) async {
+      if (++tried == 1) cubit.pause();
+      return const CryptoCoreSuccess('a secret');
+    });
+    for (final name in ['p1.fuzz', 'p2.fuzz']) {
+      h.isText(name, CryptoCorePeekKind.passwordText);
+    }
+    await cubit.addFiles([
+      for (final name in ['p1.fuzz', 'p2.fuzz']) h.own(name, 'Fuzz/BQ$name'),
+    ]);
+    await cubit.openAll();
+    final asking = cubit.openWithPassword('one');
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(tried, 1);
+    cubit.cancel();
+    await asking;
+    expect(tried, 1);
+    expect(cubit.state.phase, FilesPhase.list);
+    expect(names(cubit.state.needingPassword), ['p2.fuzz']);
+  });
+
   test(
-      'closing while files open leaves them to the queue, unfollowed and '
-      'never held', () async {
+      'closing at a lock leaves the running file to the queue, never held; the '
+      'ones whose turn had not come are not started, only counted', () async {
+    addTearDown(UnfinishedFiles.forget);
     h
       ..isFrom(nino, 'a.fuzz')
-      ..isFrom(nino, 'b.fuzz');
+      ..isFrom(nino, 'b.fuzz')
+      ..isFrom(mom, 'c.fuzz');
     final a = h.jobs['a.fuzz'] = HandJob();
-    await cubit.addFiles([h.own('a.fuzz'), h.own('b.fuzz')]);
+    await cubit.addFiles([
+      for (final name in ['a.fuzz', 'b.fuzz', 'c.fuzz']) h.own(name),
+    ]);
     final run = cubit.openAll();
     await until(() => h.started.length == 1);
     await Future<void>.delayed(const Duration(milliseconds: 30));
     cubit.pause();
+    UnfinishedFiles.appLocked();
     await cubit.close();
     await run;
     expect(a.calls, ['pause', 'resume']);
     a.complete();
-    await until(() => h.receiveQueue.state.processedFiles.length == 2);
-    expect(
-      h.receiveQueue.state.processedFiles.map((file) => file.isFollowed),
-      [false, false],
-    );
-    expect(h.addedRows, hasLength(2));
+    await until(() => h.receiveQueue.state.processedFiles.isNotEmpty);
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    final done = h.receiveQueue.state.processedFiles.single;
+    expect(done.status, FileProcessingStatus.completed);
+    expect(done.isFollowed, isFalse);
+    expect(h.started, ['a.fuzz']);
+    expect(h.addedRows, hasLength(1));
+    expect(UnfinishedFiles.takeAtUnlock(), 2);
   });
 }

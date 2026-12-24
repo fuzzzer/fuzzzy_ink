@@ -45,13 +45,14 @@ abstract final class UserFileNames {
         : fileName;
   }
 
-  /// The order several files are listed, locked and opened in: by name, with
-  /// numbers as numbers (`scan 2` before `scan 10`) and `.fuzz` left out.
+  /// The order several files are listed and locked in: by name, with numbers
+  /// as numbers (`scan 2` before `scan 10`) and `.fuzz` left out.
   ///
-  /// Both ends use it on purpose. A chat keeps the keys of at most 40 skipped
-  /// messages (`PROTOCOL.md` §8.1), so a person who opened the last of 100
-  /// files first could never open the first ones; a batch opened in the order
-  /// it was locked skips nothing.
+  /// Not the order they are opened in: that is the order they were locked in
+  /// ([CryptoCoreLockOrder]). Names say it only inside one batch, so opening
+  /// goes by names only for chats without quantum protection, whose files do
+  /// not carry their place. There, two batches opened together can still
+  /// skip more than the core keeps keys for (`PROTOCOL.md` §8.1, §8.2).
   static int compare(String a, String b) {
     final partsA = _nameParts(a);
     final partsB = _nameParts(b);

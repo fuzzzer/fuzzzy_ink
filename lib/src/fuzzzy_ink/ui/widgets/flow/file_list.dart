@@ -318,13 +318,33 @@ class RepeatedFiles extends StatelessWidget {
 }
 
 /// The system's file picker for one or more files: no storage permission; on
-/// a phone it hands back copies in the app's cache.
-Future<List<String>> pickFilePaths() async {
+/// a phone it hands back copies in the app's cache, each moved into a folder
+/// of its own before anything lists it.
+///
+/// Files of one name picked together overwrite each other in the iPhone's
+/// picker before the app sees them: then fewer files than were picked are
+/// there, and that is said.
+Future<List<String>> pickFilePaths(BuildContext context) async {
   final result = await FilePicker.platform.pickFiles(allowMultiple: true);
-  return [
+  final picked = [
     for (final file in result?.files ?? const <PlatformFile>[])
       if (file.path case final path?) path,
   ];
+  final different = picked.toSet();
+  final overwritten = picked.length - different.length;
+  final store = sl.get<UserFileStore>();
+  final adopted = [
+    for (final filePath in different) await store.adoptPickedCopy(filePath),
+  ];
+  if (overwritten > 0 && context.mounted) {
+    showInkToast(
+      context,
+      message: context.fuzzzyInkLocalizations.filesSameName(overwritten),
+      kind: FuzzzyToastKind.error,
+      qaId: 'files.sameName',
+    );
+  }
+  return adopted;
 }
 
 String fileSetbackWords(FuzzzyInkLocalizations l, FileSetback setback) =>

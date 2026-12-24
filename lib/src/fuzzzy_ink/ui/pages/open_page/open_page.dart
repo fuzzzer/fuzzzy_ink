@@ -183,6 +183,7 @@ class OpenFlowView extends StatelessWidget {
               return OpenConfirmView(
                 chat: chat,
                 isFile: state.pendingFilePath != null,
+                isOlderMissing: state.isOlderMissing,
                 onOpen: cubit.confirmOpen,
                 onNotNow: context.goBack,
               );

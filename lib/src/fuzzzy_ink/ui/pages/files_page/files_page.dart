@@ -100,9 +100,7 @@ class _FilesFlowViewState extends State<FilesFlowView> {
     if (!mounted) return;
     setState(() {
       _locking = target;
-      _lockingPaths = [
-        for (final file in _cubit.state.toLock) file.file.filePath,
-      ];
+      _lockingPaths = _cubit.lendToLock();
     });
   }
 
@@ -128,12 +126,49 @@ class _FilesFlowViewState extends State<FilesFlowView> {
   // Open
   // -------------------------------------------------------------------------
 
-  Future<void> _open() async {
+  Future<void> _open({bool evenIfOlderIsMissing = false}) async {
     final list = context.read<ChatGeneralDataListCubit>();
-    await _cubit.openAll();
+    await _cubit.openAll(evenIfOlderIsMissing: evenIfOlderIsMissing);
     // A message in or refused can change a chat's trust in the core: the
     // chips are read again, as Open does.
     unawaited(list.refreshVerification());
+  }
+
+  /// Opening would lose something older that is not here: once lost it cannot
+  /// be opened any more, so the person decides, and nothing is opened yet.
+  Future<void> _askAboutOlder(List<ChatGeneralData> people) async {
+    final l = context.fuzzzyInkLocalizations;
+    final goesOn = await FuzzzyDialog.show<bool>(
+      context,
+      qaId: 'files.older',
+      title: l.openOlderTitle,
+      content: Text(
+        [for (final chat in people) l.openOlderMissing(chat.chatName)]
+            .join('\n\n'),
+      ),
+      actions: [
+        Builder(
+          builder: (dialogContext) => FuzzzyButton(
+            label: l.openLinkNotNow,
+            size: FuzzzyButtonSize.s,
+            qaId: 'files.older.notNow',
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+          ),
+        ),
+        Builder(
+          builder: (dialogContext) => FuzzzyButton(
+            label: l.openAnyway,
+            variant: FuzzzyButtonVariant.destructive,
+            size: FuzzzyButtonSize.s,
+            qaId: 'files.older.open',
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+          ),
+        ),
+      ],
+    );
+    if (!mounted) return;
+    _cubit.keepForLater();
+    if (goesOn ?? false) await _open(evenIfOlderIsMissing: true);
   }
 
   /// An invite or a reply: on top of the list, on the screens that ask
@@ -163,7 +198,7 @@ class _FilesFlowViewState extends State<FilesFlowView> {
     if (_isPicking) return;
     setState(() => _isPicking = true);
     try {
-      final picked = await pickFilePaths();
+      final picked = await pickFilePaths(context);
       if (mounted) await _cubit.addFiles(picked);
     } catch (error) {
       logger.w('FILES: could not pick files: $error');
@@ -247,9 +282,12 @@ class _FilesFlowViewState extends State<FilesFlowView> {
 
     return BlocConsumer<FilesFlowCubit, FilesFlowState>(
       listenWhen: (previous, current) =>
-          previous.phase.isOpening && !current.phase.isOpening,
+          (previous.phase.isOpening && !current.phase.isOpening) ||
+          (!previous.asksAboutOlder && current.asksAboutOlder),
       listener: (context, state) {
-        if (state.isPasswordWrong) {
+        if (state.asksAboutOlder) {
+          unawaited(_askAboutOlder(state.missingOlderFrom));
+        } else if (state.isPasswordWrong) {
           InkHaptics.heavy();
         } else if (state.opened.isNotEmpty) {
           InkHaptics.light();
@@ -459,6 +497,12 @@ class FilesListView extends StatelessWidget {
         : null;
     final parts = [
       if (state.isReading) const _Reading(),
+      for (final chat in state.missingOlderFrom)
+        InkNotice(
+          kind: InkNoticeKind.warning,
+          text: l.openOlderMissing(chat.chatName),
+          qaId: 'files.olderMissing.${chat.chatName}',
+        ),
       if (state.toLock.isNotEmpty) _toLock(context),
       if (state.toOpen.isNotEmpty) _toOpen(context),
       if (state.pairings.isNotEmpty)
@@ -512,7 +556,7 @@ class FilesListView extends StatelessWidget {
                       label: l.open,
                       size: FuzzzyButtonSize.l,
                       qaId: 'files.pairing',
-                      onPressed: onlyPairing.isRivalReply
+                      onPressed: onlyPairing.isRivalReply || state.isReading
                           ? null
                           : () => onOpenPairing(onlyPairing),
                     ),
@@ -582,9 +626,18 @@ class FilesListView extends StatelessWidget {
           FileListRow(
             qaId: file.file.name,
             name: file.file.name,
-            mark: FileRowMark.locked,
+            mark: file.tryAgain == null
+                ? FileRowMark.locked
+                : FileRowMark.attention,
             detail: [
               if (file.wasStopped) l.fileStopped,
+              if (file.isHeldBack) l.fileHeldBack(file.sender?.chatName ?? ''),
+              if (file.tryAgain case final problem?)
+                problemRowWords(
+                  l,
+                  problem,
+                  name: file.sender?.chatName ?? '',
+                ),
               incomingFileWords(l, file.file, person: person),
             ].join(' '),
             trailing: [_remove(file)],
@@ -607,7 +660,7 @@ class FilesListView extends StatelessWidget {
     // A warning about a second answer never waits.
     bool canGo(ListedFile file) =>
         file.recognition is RecognisedSecondReply ||
-        (!isBlocked && !file.isRivalReply);
+        (!isBlocked && !file.isRivalReply && !state.isReading);
 
     return FileListGroup(
       qaId: 'files.pairings',

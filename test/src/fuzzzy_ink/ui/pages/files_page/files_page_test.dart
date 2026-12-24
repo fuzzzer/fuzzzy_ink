@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:bloc_test/bloc_test.dart';
@@ -71,6 +72,7 @@ void main() {
       ChatGeneralData? person,
       FuzzzySkin skin = FuzzzySkin.night,
       double textScale = 1,
+      Widget Function(ChatInvitationPagePayload payload)? invitationPage,
     }) async {
       when(() => cubit.state).thenReturn(state);
       tester.view.physicalSize = const Size(390, 844) * 3;
@@ -89,6 +91,11 @@ void main() {
         skin: skin,
         textScale: textScale,
         extraStubs: [AppRouter.chatAccept],
+        pages: {
+          if (invitationPage != null)
+            AppRouter.chatInvitation: (state) =>
+                invitationPage(state.extra! as ChatInvitationPagePayload),
+        },
       );
     }
 
@@ -220,6 +227,60 @@ void main() {
       });
 
       testWidgets(
+          'alone, a reply asks "Connect with …?" on the real page: nothing '
+          'connects before Connect (review finding 8)', (tester) async {
+        final handshake = MockHandshakeCubit();
+        when(() => handshake.state).thenReturn(
+          const HandshakeState(status: StateStatus.initial),
+        );
+        final reader = MockInvitationReaderCubit();
+        when(() => reader.state).thenReturn(
+          const InvitationReaderState(status: StateStatus.initial),
+        );
+        when(() => cubit.pairingRoute('/x/reply.fuzz')).thenAnswer(
+          (_) async => OpenRouteReply(
+            chat: luka,
+            acceptance: 'Fuzz/AgE',
+            arrived: true,
+          ),
+        );
+        await pump(
+          tester,
+          FilesFlowState(files: [_file('reply.fuzz', recognition: reply)]),
+          invitationPage: (payload) => MultiBlocProvider(
+            providers: [
+              BlocProvider<HandshakeCubit>.value(value: handshake),
+              BlocProvider<InvitationReaderCubit>.value(value: reader),
+            ],
+            child: ProvidedChatInvitationPage(payload: payload),
+          ),
+        );
+        await tester.tap(find.byKey(const Key('btn.files.pairing')));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.text('Connect with Luka?'), findsOneWidget);
+        verifyNever(
+          () => handshake.completeHandshake(
+            acceptanceContent: any(named: 'acceptanceContent'),
+            chatId: any(named: 'chatId'),
+          ),
+        );
+        when(
+          () => handshake.completeHandshake(
+            acceptanceContent: any(named: 'acceptanceContent'),
+            chatId: any(named: 'chatId'),
+          ),
+        ).thenAnswer((_) async {});
+        await tester.tap(find.byKey(const Key('btn.replyLink.connect')));
+        verify(
+          () => handshake.completeHandshake(
+            acceptanceContent: 'Fuzz/AgE',
+            chatId: lukaId,
+          ),
+        ).called(1);
+      });
+
+      testWidgets(
           'alone, a reply goes to "Connect with …?", never further by '
           'itself', (tester) async {
         when(() => cubit.pairingRoute('/x/reply.fuzz')).thenAnswer(
@@ -289,6 +350,75 @@ void main() {
         );
         expect(find.text('Open'), findsNothing);
       });
+    });
+
+    testWidgets(
+        'something older is missing: said on the list, asked on Open, and '
+        'only "Open anyway" goes on', (tester) async {
+      final ready = FilesFlowState(
+        files: [_from(nino, 'a.fuzz')],
+        missingOlderFrom: [nino],
+      );
+      final states = StreamController<FilesFlowState>.broadcast();
+      addTearDown(states.close);
+      whenListen(cubit, states.stream, initialState: ready);
+      when(() => cubit.openAll(evenIfOlderIsMissing: true))
+          .thenAnswer((_) async {});
+      await pump(tester, ready, person: nino);
+      expect(
+        find.byKey(const Key('notice.files.olderMissing.Nino')),
+        findsOneWidget,
+      );
+
+      Future<void> ask() async {
+        when(() => cubit.state).thenReturn(ready);
+        states.add(ready);
+        await tester.pump();
+        states.add(ready.copyWith(asksAboutOlder: true));
+        await tester.pumpAndSettle();
+        expect(find.text('Something older is missing'), findsOneWidget);
+        expect(
+          find.textContaining("Older things from Nino aren't here."),
+          findsWidgets,
+        );
+      }
+
+      await ask();
+      await tester.tap(find.byKey(const Key('btn.files.older.notNow')));
+      await tester.pumpAndSettle();
+      verify(cubit.keepForLater).called(1);
+      verifyNever(() => cubit.openAll(evenIfOlderIsMissing: true));
+
+      await ask();
+      await tester.tap(find.byKey(const Key('btn.files.older.open')));
+      await tester.pumpAndSettle();
+      verify(() => cubit.openAll(evenIfOlderIsMissing: true)).called(1);
+    });
+
+    testWidgets(
+        'one that could not open yet says why, and the later ones '
+        'why they wait', (tester) async {
+      await pump(
+        tester,
+        FilesFlowState(
+          files: [
+            ListedFile(
+              _from(nino, 'a.fuzz').file,
+              tryAgain: OpenProblem.stillArriving,
+            ),
+            ListedFile(_from(nino, 'b.fuzz').file, isHeldBack: true),
+          ],
+        ),
+        person: nino,
+      );
+      expect(find.textContaining('Still arriving.'), findsOneWidget);
+      expect(
+        find.textContaining(
+          'Not opened yet. An older one from Nino has to open first.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('btn.files.open')), findsOneWidget);
     });
 
     testWidgets('opening: which file of how many, Pause and Cancel',

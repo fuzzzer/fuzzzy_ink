@@ -62,7 +62,6 @@ import 'package:go_router/go_router.dart';
         l.openErrorDamagedTitle,
         l.openErrorTooLongLine,
       ),
-    OpenProblem.stopped => (l.openErrorKeptTitle, l.fileStopped),
     OpenProblem.failed => (l.openErrorDamagedTitle, l.openFailed),
   };
 }

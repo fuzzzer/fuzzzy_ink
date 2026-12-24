@@ -63,13 +63,16 @@ class LockFlowCubit extends Cubit<LockFlowState> {
   /// Tells an ordinary file from one that is locked already.
   final RecognitionRepository recognition;
 
-  /// False when another screen gave the files and still lists them: the ones
-  /// this flow did not use are left to it.
+  /// False when another screen gave files ([start]) and still lists them: the
+  /// ones this flow did not use are left to it. Files added here are not.
   final bool ownsFiles;
 
   /// Files given to this flow and not used, dropped or handed on yet: a
   /// phone's picker copies among them go when the flow closes.
   final Set<String> _held = {};
+
+  /// The ones among them that belong to the screen that gave them.
+  final Set<String> _given = {};
   Future<void> _intake = Future<void>.value();
 
   /// This flow's entries in [chatFileQueue] that have not ended yet.
@@ -98,6 +101,7 @@ class LockFlowCubit extends Cubit<LockFlowState> {
   /// The files another screen gave this flow. For a person they are locked at
   /// once; a password has to be typed first.
   Future<void> start(List<String> filePaths) async {
+    _given.addAll(filePaths);
     await addFiles(filePaths);
     // Recognised there already: whatever it was, it is to be locked.
     if (!isClosed && !target.isPassword) await lock();
@@ -570,6 +574,10 @@ class LockFlowCubit extends Cubit<LockFlowState> {
 
   @override
   Future<void> close() async {
+    if (state.phase.isWorking && !_isStopping && _queued.isEmpty) {
+      // A password run ends here; the queues count their own files.
+      UnfinishedFiles.addAtLock(state.files.length - _ended.length);
+    }
     await _queueSubscription?.cancel();
     await _rowSubscription?.cancel();
     _isStopping = true;
@@ -583,10 +591,8 @@ class LockFlowCubit extends Cubit<LockFlowState> {
     }
     // Picked copies nothing will use any more: never locked, or their
     // password lock is stopped here.
-    if (ownsFiles) {
-      for (final filePath in _held.toList()) {
-        await _discard(filePath);
-      }
+    for (final filePath in _held.difference(_given)) {
+      await _discard(filePath);
     }
     return super.close();
   }
