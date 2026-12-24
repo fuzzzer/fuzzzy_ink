@@ -141,12 +141,12 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
     );
   }
 
-  /// The older one it waited for has left the list or is done with.
+  /// The older one it waited for has left the list, is done with, or cannot
+  /// be used any more (gone, a folder now, not readable).
   ListedFile _withoutGoneBlocker(ListedFile file) {
     if (!file.isHeldBack) return file;
-    final isStillThere = state.files.any(
-      (other) => other.key == file.heldBackBy && other.outcome == null,
-    );
+    final isStillThere =
+        state.toOpen.any((other) => other.key == file.heldBackBy);
     return isStillThere ? file : ListedFile(file.file);
   }
 
