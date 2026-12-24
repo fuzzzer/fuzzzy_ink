@@ -4,11 +4,25 @@ import 'package:fuzzzy_ink/src/src.dart';
 
 import '../../../helpers/access_harness.dart';
 
-/// The Georgian fit checks, run for the eight added languages: the steps
+/// The Georgian fit checks, run for the thirteen added languages: the steps
 /// picture on a 320 px phone, and the welcome screen with its Language
 /// sheet on a small phone with large text.
 void main() {
-  const added = ['af', 'az', 'bs', 'fil', 'hr', 'sq', 'sw', 'zu'];
+  const added = [
+    'af',
+    'az',
+    'bs',
+    'de',
+    'es',
+    'fil',
+    'fr',
+    'hr',
+    'it',
+    'pt',
+    'sq',
+    'sw',
+    'zu',
+  ];
 
   for (final code in added) {
     testWidgets('$code: the steps picture fits a 320 px phone', (tester) async {
@@ -66,7 +80,7 @@ void main() {
     }
   });
 
-  testWidgets('the Language sheet keeps its first rows, then adds the eight',
+  testWidgets('the Language sheet keeps its first rows, then adds the rest',
       (tester) async {
     final harness = AccessHarness();
     await harness.setUp();

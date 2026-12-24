@@ -5,11 +5,25 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fuzzzy_ink/src/src.dart';
 
-/// The eight languages added after English and Georgian (agent translated):
+/// The thirteen languages added after English and Georgian (agent translated):
 /// every string present, offered in the app, and English still the
 /// language for a phone the app does not speak.
 void main() {
-  const added = ['af', 'az', 'bs', 'fil', 'hr', 'sq', 'sw', 'zu'];
+  const added = [
+    'af',
+    'az',
+    'bs',
+    'de',
+    'es',
+    'fil',
+    'fr',
+    'hr',
+    'it',
+    'pt',
+    'sq',
+    'sw',
+    'zu',
+  ];
 
   Map<String, dynamic> readArb(String code) => jsonDecode(
         File('lib/src/core/l10n/app_$code.arb').readAsStringSync(),
@@ -68,7 +82,7 @@ void main() {
     test('English stays first: a phone the app does not speak gets English',
         () {
       expect(SupportedLocales.appLocales.first, const Locale('en'));
-      expect(resolve([const Locale('de', 'DE')]), const Locale('en'));
+      expect(resolve([const Locale('nl', 'NL')]), const Locale('en'));
       expect(resolve([const Locale('ru')]), const Locale('en'));
     });
 
@@ -76,7 +90,7 @@ void main() {
       expect(resolve([const Locale('en', 'US')]), const Locale('en'));
       expect(resolve([const Locale('ka', 'GE')]), const Locale('ka'));
       expect(
-        resolve([const Locale('de'), const Locale('ka')]),
+        resolve([const Locale('nl'), const Locale('ka')]),
         const Locale('ka'),
       );
     });
@@ -86,6 +100,13 @@ void main() {
       expect(resolve([const Locale('fil', 'PH')]), const Locale('fil'));
       expect(resolve([const Locale('az', 'AZ')]), const Locale('az'));
       expect(resolve([const Locale('zu', 'ZA')]), const Locale('zu'));
+      expect(resolve([const Locale('de', 'DE')]), const Locale('de'));
+      expect(resolve([const Locale('de', 'AT')]), const Locale('de'));
+      expect(resolve([const Locale('it', 'IT')]), const Locale('it'));
+      expect(resolve([const Locale('es', 'MX')]), const Locale('es'));
+      expect(resolve([const Locale('fr', 'CA')]), const Locale('fr'));
+      expect(resolve([const Locale('pt', 'BR')]), const Locale('pt'));
+      expect(resolve([const Locale('pt', 'PT')]), const Locale('pt'));
     });
   });
 
