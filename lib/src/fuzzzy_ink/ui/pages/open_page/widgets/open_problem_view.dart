@@ -3,6 +3,69 @@ import 'package:fuzzzy_ink/src/src.dart';
 import 'package:fuzzzy_ui_kit/fuzzzy_ui_kit.dart';
 import 'package:go_router/go_router.dart';
 
+/// What a problem is called and the one line under it; [name] is the person
+/// it is about, when there is one.
+(String title, String line) openProblemWords(
+  FuzzzyInkLocalizations l,
+  OpenProblem problem, {
+  String name = '',
+}) {
+  return switch (problem) {
+    OpenProblem.alreadyOpened => (
+        l.openErrorAlreadyTitle,
+        l.openErrorAlreadyLine(name),
+      ),
+    OpenProblem.notFromYourPeople => (
+        l.openErrorNotYoursTitle,
+        l.openErrorNotYoursLine,
+      ),
+    OpenProblem.damaged => (
+        l.openErrorDamagedTitle,
+        l.openErrorDamagedLine,
+      ),
+    OpenProblem.tooOld => (l.openErrorOldTitle, l.openErrorOldLine(name)),
+    OpenProblem.newerApp => (l.openErrorNewerTitle, l.openErrorNewerLine),
+    OpenProblem.ownInvite => (l.openErrorOwnTitle, l.openErrorOwnLine),
+    OpenProblem.alreadyConnected => (
+        l.openErrorConnectedTitle,
+        l.openErrorConnectedLine(name),
+      ),
+    OpenProblem.notFuzzzy => (
+        l.openErrorNotFuzzzyTitle,
+        l.openErrorNotFuzzzyLine,
+      ),
+    OpenProblem.stillArriving => (
+        l.openErrorArrivingTitle,
+        l.openErrorArrivingLine,
+      ),
+    OpenProblem.askResend => (
+        l.openErrorResendTitle,
+        l.openErrorResendLine,
+      ),
+    OpenProblem.keptInHistory => (
+        l.openErrorKeptTitle,
+        l.fileKeptInHistory,
+      ),
+    OpenProblem.unplaced => (
+        l.openErrorDamagedTitle,
+        l.openErrorUnplacedLine,
+      ),
+    OpenProblem.unprotected => (
+        l.openErrorUnprotectedTitle,
+        l.openErrorUnprotectedLine(name),
+      ),
+    OpenProblem.downgradedReply => (
+        l.openErrorDowngradedTitle,
+        l.openErrorDowngradedLine(name),
+      ),
+    OpenProblem.tooLong => (
+        l.openErrorDamagedTitle,
+        l.openErrorTooLongLine,
+      ),
+    OpenProblem.failed => (l.openErrorDamagedTitle, l.openFailed),
+  };
+}
+
 /// One "can't open" screen per problem (DESIGN.md section 7, errors): the
 /// picture (Fuzzz "sad" when Fuzzzy Cast is on), one title, one line, one
 /// button. Not private: nothing secret is on it.
@@ -26,60 +89,7 @@ class OpenProblemView extends StatelessWidget {
     final chat = this.chat;
     final name = chat?.chatName ?? '';
 
-    final (String title, String line) = switch (problem) {
-      OpenProblem.alreadyOpened => (
-          l.openErrorAlreadyTitle,
-          l.openErrorAlreadyLine(name),
-        ),
-      OpenProblem.notFromYourPeople => (
-          l.openErrorNotYoursTitle,
-          l.openErrorNotYoursLine,
-        ),
-      OpenProblem.damaged => (
-          l.openErrorDamagedTitle,
-          l.openErrorDamagedLine,
-        ),
-      OpenProblem.tooOld => (l.openErrorOldTitle, l.openErrorOldLine(name)),
-      OpenProblem.newerApp => (l.openErrorNewerTitle, l.openErrorNewerLine),
-      OpenProblem.ownInvite => (l.openErrorOwnTitle, l.openErrorOwnLine),
-      OpenProblem.alreadyConnected => (
-          l.openErrorConnectedTitle,
-          l.openErrorConnectedLine(name),
-        ),
-      OpenProblem.notFuzzzy => (
-          l.openErrorNotFuzzzyTitle,
-          l.openErrorNotFuzzzyLine,
-        ),
-      OpenProblem.stillArriving => (
-          l.openErrorArrivingTitle,
-          l.openErrorArrivingLine,
-        ),
-      OpenProblem.askResend => (
-          l.openErrorResendTitle,
-          l.openErrorResendLine,
-        ),
-      OpenProblem.keptInHistory => (
-          l.openErrorKeptTitle,
-          l.fileKeptInHistory,
-        ),
-      OpenProblem.unplaced => (
-          l.openErrorDamagedTitle,
-          l.openErrorUnplacedLine,
-        ),
-      OpenProblem.unprotected => (
-          l.openErrorUnprotectedTitle,
-          l.openErrorUnprotectedLine(name),
-        ),
-      OpenProblem.downgradedReply => (
-          l.openErrorDowngradedTitle,
-          l.openErrorDowngradedLine(name),
-        ),
-      OpenProblem.tooLong => (
-          l.openErrorDamagedTitle,
-          l.openErrorTooLongLine,
-        ),
-      OpenProblem.failed => (l.openErrorDamagedTitle, l.openFailed),
-    };
+    final (title, line) = openProblemWords(l, problem, name: name);
 
     final goesToPerson = chat != null &&
         (problem == OpenProblem.alreadyOpened ||

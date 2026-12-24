@@ -63,4 +63,14 @@ void main() {
       'mimeType': 'application/octet-stream',
     });
   });
+
+  test('shareFiles passes every path in one call', () async {
+    await const UserFilesChannel().shareFiles(
+      ['/data/files/handoff/1/a.fuzz', '/data/files/handoff/2/b.fuzz'],
+    );
+    expect(calls.single.method, 'shareFiles');
+    expect(calls.single.arguments, {
+      'paths': ['/data/files/handoff/1/a.fuzz', '/data/files/handoff/2/b.fuzz'],
+    });
+  });
 }

@@ -207,6 +207,61 @@ void main() {
     });
   });
 
+  /// Review finding 3: the iPhone's picker puts every file at `tmp/<name>` and
+  /// replaces what is there.
+  group('a picked copy in a folder of its own', () {
+    for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+      String pickerPath(String name) => platform == TargetPlatform.iOS
+          ? path.join(processTmp, name)
+          : path.join(temporary, 'file_picker', name);
+
+      test('two of one name are two files ($platform)', () async {
+        final store = storeOn(platform);
+        final first = await store
+            .adoptPickedCopy(write(pickerPath('scan.pdf'), 'A').path);
+        final second = await store
+            .adoptPickedCopy(write(pickerPath('scan.pdf'), 'B').path);
+        expect(File(first).readAsStringSync(), 'A');
+        expect(File(second).readAsStringSync(), 'B');
+        expect([first, second].map(path.basename), everyElement('scan.pdf'));
+        expect(File(pickerPath('scan.pdf')).existsSync(), isFalse);
+
+        // Still a picked copy: discarded one by one, with its folder.
+        expect(store.isPickedCopy(first), isTrue);
+        await store.discardPickedCopy(first);
+        expect(Directory(path.dirname(first)).existsSync(), isFalse);
+        expect(File(second).existsSync(), isTrue);
+      });
+
+      test('gone at lock and at launch ($platform)', () async {
+        final store = storeOn(platform);
+        for (final sweep in [
+          store.wipeAtLock,
+          store.wipeTemporaryPlainCopies,
+        ]) {
+          final copy =
+              await store.adoptPickedCopy(write(pickerPath('scan.pdf')).path);
+          expect(File(copy).existsSync(), isTrue);
+          await sweep();
+          expect(File(copy).existsSync(), isFalse);
+        }
+      });
+    }
+
+    test("a computer's own file stays where it is", () async {
+      final store = storeOn(TargetPlatform.macOS);
+      final own = write(path.join(documents, 'scan.pdf'));
+      expect(await store.adoptPickedCopy(own.path), own.path);
+      expect(own.existsSync(), isTrue);
+    });
+
+    test('one that cannot be moved is used where it is', () async {
+      final store = storeOn(TargetPlatform.android);
+      final gone = path.join(temporary, 'file_picker', 'gone.pdf');
+      expect(await store.adoptPickedCopy(gone), gone);
+    });
+  });
+
   group('the lock sweep (security review 2026-10-26)', () {
     test('hand-off copies and picker copies go; sealed files stay', () async {
       final store = storeOn(TargetPlatform.iOS);

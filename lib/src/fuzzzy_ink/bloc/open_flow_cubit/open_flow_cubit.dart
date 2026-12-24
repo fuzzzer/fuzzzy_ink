@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fuzzzy_ink/src/src.dart';
@@ -28,12 +27,16 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
     required this.userFileStore,
     required this.receiveQueue,
     required this.pendingWork,
+    required this.recognition,
   }) : super(const OpenFlowState());
 
   final CryptoCoreService cryptoCoreService;
   final ChatGeneralDataListRepository chatRepository;
   final MessageDataRepository messageDataRepository;
   final UserFileStore userFileStore;
+
+  /// Says what arrived, and spends nothing.
+  final RecognitionRepository recognition;
 
   /// Opens messages so that none is lost before its history row exists.
   final PendingWorkRepository pendingWork;
@@ -45,6 +48,9 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
   StreamSubscription<NewMessageAdded>? _rowSubscription;
   StreamSubscription<FileProcessingProgress>? _passwordFileSubscription;
   FileProcessingHandler? _passwordFileHandler;
+
+  /// This flow's entry in [receiveQueue].
+  int? _queuedId;
   String? _plainCopy;
 
   /// A `.fuzz` text file another app handed over, already read: kept until
@@ -61,56 +67,41 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
 
     switch (request) {
       case OpenPastedText(:final text):
-        await _openText(text.trim());
+        await _follow(await recognition.recogniseText(text.trim()));
       case OpenChosenFile(:final filePath):
         await _openFile(filePath);
       case OpenArrivedFile(:final filePath):
         await _openFile(filePath, arrived: true);
       case OpenMessageLink(:final encryptedMessage):
-        await _recogniseLinkedMessage('$fuzzIdentificator$encryptedMessage');
+        // "Open the message from {name}?" first; opened by [confirmOpen].
+        await _follow(
+          await recognition.recogniseLinkedMessage(
+            '$fuzzIdentificator$encryptedMessage',
+          ),
+          arrived: true,
+        );
     }
   }
 
-  /// A message link: recognised by the peek (nothing spent, nothing kept),
-  /// then "Open the message from {name}?" — the message is opened only by
-  /// [confirmOpen]. A link that holds anything but a message for one of the
-  /// person's people opens nothing.
-  Future<void> _recogniseLinkedMessage(String blob) async {
-    if (blob.length > maxPastedLength) return _problem(OpenProblem.tooLong);
-    final res = await cryptoCoreService.peekPasted(
-      text: blob,
-      chatIds: await _connectedChatIds(),
-    );
-    if (res is CryptoCoreFailure<CryptoCorePeek>) {
-      return _problem(OpenProblem.failed);
-    }
-    final peek = (res as CryptoCoreSuccess<CryptoCorePeek>).data;
-    final chatId = peek.chatId;
-    if (peek.kind == CryptoCorePeekKind.newerVersion) {
-      return _problem(OpenProblem.newerApp);
-    }
-    if (peek.kind != CryptoCorePeekKind.message) {
-      return _problem(OpenProblem.damaged);
-    }
-    if (chatId == null) {
-      return _alreadyOpenedOr(
-        blob,
-        peek.isUnplaced ? OpenProblem.unplaced : OpenProblem.notFromYourPeople,
-      );
-    }
-    final chat = await chatRepository.getChatById(chatId);
-    if (chat == null || chat.setupStatus != ChatSetupStatus.connected) {
-      return _problem(OpenProblem.notFromYourPeople);
-    }
-    if (isClosed) return;
-    emit(
-      OpenFlowState(
-        phase: OpenPhase.confirmMessage,
-        chat: chat,
-        pendingMessage: blob,
-      ),
-    );
+  /// What the person chose or dropped on Open. One locked thing opens at
+  /// once, as [open] does. Several files, or one Open cannot open (an
+  /// ordinary file, a folder, one that is gone), are listed first
+  /// ([OpenPhase.files]): what can be opened, what can be locked instead, and
+  /// what cannot be used and why.
+  Future<void> openFiles(List<String> filePaths) async {
+    if (state.phase.isBusy || filePaths.isEmpty) return;
+    if (filePaths.length > 1) return _listFiles(filePaths);
+    await _dropPlainCopy();
+    await _dropArrivedCopy();
+    emit(const OpenFlowState(phase: OpenPhase.reading));
+    final file = await recognition.recogniseIncoming(filePaths.single);
+    if (isClosed) return userFileStore.discardPickedCopy(file.filePath);
+    if (file.recognition == null) return _listFiles(filePaths);
+    await _openFile(file.filePath);
   }
+
+  void _listFiles(List<String> filePaths) =>
+      emit(OpenFlowState(phase: OpenPhase.files, filePaths: filePaths));
 
   /// The person tapped Open on a message (or a person's file) that came by
   /// link or from another app: only now is it opened (its key spent).
@@ -131,7 +122,12 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
 
   /// Something that arrived from outside and belongs to [chat]: "Open the
   /// message (or file) from {name}?" first.
-  void _askToOpen(ChatGeneralData chat, {String? text, String? filePath}) {
+  void _askToOpen(
+    ChatGeneralData chat, {
+    required bool isOlderMissing,
+    String? text,
+    String? filePath,
+  }) {
     if (isClosed) return;
     emit(
       OpenFlowState(
@@ -139,18 +135,13 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
         chat: chat,
         pendingMessage: text,
         pendingFilePath: filePath,
+        isOlderMissing: isOlderMissing,
       ),
     );
   }
 
-  /// The longest pasted text that can be a locked message: the core opens
-  /// a message blob of at most 1 MiB of text plus 16 KiB
-  /// (`MAX_MESSAGE_BLOB_LEN`), which is a third longer as pasted text; the
-  /// rest is room for the prefix and for line breaks a messenger added.
-  /// 1 485 482: also the largest text file the core reads as a message
-  /// (its `MAX_TEXT_FILE_LEN`), so a paste and a shared text file have one
-  /// limit.
-  static const maxPastedLength = ((1 << 20) + (16 << 10)) * 4 ~/ 3 + (64 << 10);
+  /// [RecognitionRepository.maxPastedLength].
+  static const maxPastedLength = RecognitionRepository.maxPastedLength;
 
   /// The pasted length of a message that holds exactly the longest text
   /// the core locks ([LockFlowCubit.maxTextBytes]), without its envelope:
@@ -163,263 +154,52 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
   static bool _isOverLong(String blob) =>
       blob.replaceAll(RegExp(r'\s'), '').length > longestTextAsPasted;
 
-  /// Whether the file the core did not recognise is a locked text that is
-  /// simply too long: it starts as one and is larger than the largest text
-  /// file the core reads as a message, which is [maxPastedLength] bytes
-  /// (the core's text-file limit is the same figure, 1 485 482).
-  static Future<bool> _isOverLongTextFile(String filePath) async {
-    try {
-      final file = File(filePath);
-      if (await file.length() <= maxPastedLength) return false;
-      final start = await file.openRead(0, 64).expand((part) => part).toList();
-      return String.fromCharCodes(start)
-          .trimLeft()
-          .startsWith(fuzzIdentificator);
-    } on FileSystemException {
-      return false;
-    }
-  }
-
-  Future<void> _openText(String pasted) async {
-    if (pasted.isEmpty) return _problem(OpenProblem.notFuzzzy);
-    var text = pasted;
-
-    // A pasted link: its blob is what the peek reads. The paste is the
-    // person's own action, so a message opens straight away.
-    final link = FuzzyLinkParser.parseText(pasted);
-    switch (link) {
-      case FuzzMessageLinkPayload(:final encryptedMessage):
-        text = '$fuzzIdentificator$encryptedMessage';
-      case InvitationLinkPayload(:final rawInvitationContent):
-        text = rawInvitationContent;
-      case AcceptanceLinkPayload(:final rawAcceptanceContent):
-        text = rawAcceptanceContent;
-      case null:
-        break;
-    }
-
-    // Longer than any locked message: said in its own words, and nothing
-    // is handed to the core (which refuses it too, before anything is
-    // spent).
-    if (text.length > maxPastedLength) return _problem(OpenProblem.tooLong);
-
-    final res = await cryptoCoreService.peekPasted(
-      text: text,
-      chatIds: await _connectedChatIds(),
-    );
-    if (res is CryptoCoreFailure<CryptoCorePeek>) {
-      return _problem(OpenProblem.failed);
-    }
-    await _route((res as CryptoCoreSuccess<CryptoCorePeek>).data, text: text);
-  }
-
   Future<void> _openFile(String filePath, {bool arrived = false}) async {
-    final res = await cryptoCoreService.peekFile(
-      inputPath: filePath,
-      chatIds: await _connectedChatIds(),
-    );
-    if (res is CryptoCoreFailure<CryptoCorePeek>) {
-      return _problem(OpenProblem.failed);
-    }
-    final peek = (res as CryptoCoreSuccess<CryptoCorePeek>).data;
-    // A locked text saved as a file that is longer than any message: the
-    // same words as for a paste, not "this isn't from Fuzzzy Ink".
-    if (peek.kind == CryptoCorePeekKind.notFuzzzy &&
-        await _isOverLongTextFile(filePath)) {
-      return _problem(OpenProblem.tooLong);
-    }
-    if (peek.isTextFile) {
-      String text;
-      try {
-        text = (await File(filePath).readAsString()).trim();
-      } on FileSystemException {
-        return _problem(OpenProblem.failed);
-      }
+    final (:found, :isTextFile) = await recognition.recogniseFile(filePath);
+    if (isTextFile) {
       if (arrived) {
         _arrivedCopy = filePath;
       } else {
         await userFileStore.discardPickedCopy(filePath);
       }
-      return _route(peek, text: text, arrived: arrived);
     }
-    await _route(peek, filePath: filePath, arrived: arrived);
+    await _follow(found, arrived: arrived);
   }
 
-  Future<void> _route(
-    CryptoCorePeek peek, {
-    String? text,
-    String? filePath,
-    bool arrived = false,
-  }) async {
-    final chatId = peek.chatId;
-    switch (peek.kind) {
-      case CryptoCorePeekKind.invitation:
-        if (chatId == null || text == null) {
-          return _problem(OpenProblem.damaged);
+  /// Takes what was recognised where it belongs. [arrived]: nobody here chose
+  /// it, so nothing is spent before the person's Open or Connect. The same
+  /// question comes first when something older is missing that would be lost
+  /// ([RecognitionRepository.losesOlder]).
+  Future<void> _follow(Recognition found, {bool arrived = false}) async {
+    switch (found) {
+      case RecognisedMessage(:final chat, :final text, :final order):
+        final isOlderMissing = await recognition.losesOlder(chat, [order]);
+        if (arrived || isOlderMissing) {
+          return _askToOpen(chat, text: text, isOlderMissing: isOlderMissing);
         }
-        final chat = await chatRepository.getChatById(chatId);
-        if (chat == null) return _leave(OpenRouteInvite(text));
-        // This phone made it, or already answered it.
-        return chat.setupStatus == ChatSetupStatus.invited
-            ? _problem(OpenProblem.ownInvite)
-            : _problem(OpenProblem.alreadyConnected, chat: chat);
-      case CryptoCorePeekKind.acceptance:
-        if (chatId == null || text == null) {
-          return _problem(OpenProblem.damaged);
-        }
-        final chat = await chatRepository.getChatById(chatId);
-        if (chat == null) return _problem(OpenProblem.notFromYourPeople);
-        if (chat.setupStatus != ChatSetupStatus.connected) {
-          return _leave(
-            OpenRouteReply(chat: chat, acceptance: text, arrived: arrived),
+        return _openMessage(chatId: chat.chatId, blob: text, isFromLink: false);
+      case RecognisedChatFile(:final chat, :final filePath, :final order):
+        final isOlderMissing = await recognition.losesOlder(chat, [order]);
+        if (arrived || isOlderMissing) {
+          return _askToOpen(
+            chat,
+            filePath: filePath,
+            isOlderMissing: isOlderMissing,
           );
         }
-        // The same reply again is harmless. Another one means someone else
-        // answered the invite too — but only if the core finds it really
-        // answers this chat's invite; anything else is just damaged
-        // (security review 2026-10-26).
-        final isSame = await chatRepository.isPairedAcceptance(chatId, text);
-        if (isSame) return _problem(OpenProblem.alreadyConnected, chat: chat);
-        final checkRes = await cryptoCoreService.checkAcceptance(
-          chatId: chatId,
-          acceptance: text,
-        );
-        if (checkRes is CryptoCoreSuccess<void>) {
-          // A valid reply to this chat's invite that is not the remembered
-          // one: warn. Also when no reply was remembered (a pairing made
-          // before 1.1.5, or one repaired from an older build's half-done
-          // handshake): the core's check proves the reply answers the
-          // invite, not that it comes from the person this chat is
-          // connected to, so "already connected" there would also be said
-          // to a real second answer. Round two said it; that is taken
-          // back (security analysis round 3, 2026-12-22). The genuine
-          // reply of such a pairing, pasted again, gets the warning too:
-          // the app cannot tell the two apart, and checking the pictures
-          // settles it.
-          return _leave(OpenRouteSecondReply(chat));
-        }
-        return (checkRes as CryptoCoreFailure<void>).type ==
-                CryptoCoreFailureType.unprotected
-            ? _problem(OpenProblem.downgradedReply, chat: chat)
-            : _problem(OpenProblem.damaged);
-      case CryptoCorePeekKind.message:
-        if (text == null) return _problem(OpenProblem.damaged);
-        if (chatId == null) {
-          return _alreadyOpenedOr(text, _unplacedOr(peek));
-        }
-        if (arrived) {
-          final chat = await chatRepository.getChatById(chatId);
-          if (chat == null || chat.setupStatus != ChatSetupStatus.connected) {
-            return _problem(OpenProblem.notFromYourPeople);
-          }
-          return _askToOpen(chat, text: text);
-        }
-        return _openMessage(chatId: chatId, blob: text, isFromLink: false);
-      case CryptoCorePeekKind.chatFile:
-        if (filePath == null) return _problem(OpenProblem.damaged);
-        if (chatId == null) {
-          return _alreadyReceivedFileOr(filePath, _unplacedOr(peek));
-        }
-        final chat = await chatRepository.getChatById(chatId);
-        if (chat == null) return _problem(OpenProblem.notFromYourPeople);
-        if (arrived) return _askToOpen(chat, filePath: filePath);
         return _openChatFile(chat, filePath);
-      case CryptoCorePeekKind.passwordText:
-        if (text == null) return _problem(OpenProblem.damaged);
-        return _askPassword(PendingPasswordItem.text(text));
-      case CryptoCorePeekKind.passwordFile:
-        if (filePath == null) return _problem(OpenProblem.damaged);
-        return _askPassword(PendingPasswordItem.file(filePath));
-      case CryptoCorePeekKind.newerVersion:
-        return _problem(OpenProblem.newerApp);
-      case CryptoCorePeekKind.notFuzzzy:
-        return _problem(OpenProblem.notFuzzzy);
-      case CryptoCorePeekKind.damaged:
-        return _problem(OpenProblem.damaged);
-    }
-  }
-
-  /// What to say about a message or chat file no chat could place. The
-  /// core tells a well-formed protected one it has no key for (too old,
-  /// already opened here, or meant for someone else) from a broken one;
-  /// that is read from the clear header, never authenticated, so the words
-  /// stay neutral and name nobody. Only what does not even decode is
-  /// "damaged".
-  static OpenProblem _unplacedOr(CryptoCorePeek peek) =>
-      peek.isUnplaced ? OpenProblem.unplaced : OpenProblem.damaged;
-
-  /// A message the core could not place: a protected message that was
-  /// already opened names no chat any more (its key is gone, `PQ_LAYER.md`
-  /// §9.6), so this phone's own history says whether it was opened here.
-  /// Anything else is [otherwise].
-  Future<void> _alreadyOpenedOr(String blob, OpenProblem otherwise) async {
-    final chatId = await messageDataRepository.chatIdOfOpenedMessage(blob);
-    final chat =
-        chatId == null ? null : await chatRepository.getChatById(chatId);
-    if (chat == null) return _problem(otherwise);
-    return _problem(OpenProblem.alreadyOpened, chat: chat);
-  }
-
-  /// A chat file the core could not place: a protected file (`0x0A`)
-  /// already received names no chat any more (its outer key is spent), so
-  /// the containers this phone kept say whether it was received here — the
-  /// same bytes as one of them (security analysis round 1, 2026-12-21).
-  /// Anything else is [otherwise].
-  Future<void> _alreadyReceivedFileOr(
-    String filePath,
-    OpenProblem otherwise,
-  ) async {
-    try {
-      for (final chatId in await _connectedChatIds()) {
-        final kept =
-            await messageDataRepository.getReceivedFilePathsForChat(chatId);
-        for (final storedPath in kept) {
-          if (await _sameFile(filePath, userFileStore.resolve(storedPath))) {
-            final chat = await chatRepository.getChatById(chatId);
-            if (chat == null) continue;
-            return _problem(OpenProblem.alreadyOpened, chat: chat);
-          }
-        }
-      }
-    } catch (error) {
-      logger.w('OPEN: kept files could not be compared: $error');
-    }
-    return _problem(otherwise);
-  }
-
-  /// Bytes compared to tell a re-chosen container: its start (header,
-  /// random nonce prefix, first chunk) and its end. Containers are
-  /// ciphertext, so equal length and equal ends mean the same file.
-  static const _compareSpan = 64 * 1024;
-
-  static Future<bool> _sameFile(String a, String b) async {
-    final fileA = File(a);
-    final fileB = File(b);
-    if (!await fileB.exists()) return false;
-    final length = await fileA.length();
-    if (length != await fileB.length()) return false;
-    final readA = await fileA.open();
-    final readB = await fileB.open();
-    try {
-      final starts = [
-        0,
-        if (length > _compareSpan) length - _compareSpan,
-      ];
-      for (final start in starts) {
-        final count = (length - start).clamp(0, _compareSpan);
-        await readA.setPosition(start);
-        await readB.setPosition(start);
-        final bytesA = await readA.read(count);
-        final bytesB = await readB.read(count);
-        if (bytesA.length != bytesB.length) return false;
-        for (var i = 0; i < bytesA.length; i++) {
-          if (bytesA[i] != bytesB[i]) return false;
-        }
-      }
-      return true;
-    } finally {
-      await readA.close();
-      await readB.close();
+      case RecognisedPasswordItem(:final item):
+        return _askPassword(item);
+      case RecognisedInvite(:final invitation):
+        return _leave(OpenRouteInvite(invitation));
+      case RecognisedReply(:final chat, :final acceptance):
+        return _leave(
+          OpenRouteReply(chat: chat, acceptance: acceptance, arrived: arrived),
+        );
+      case RecognisedSecondReply(:final chat):
+        return _leave(OpenRouteSecondReply(chat));
+      case RecognisedProblem(:final problem, :final chat):
+        return _problem(problem, chat: chat);
     }
   }
 
@@ -442,25 +222,7 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
     final opened = await pendingWork.openText(chatId: chatId, blob: blob);
     final failure = opened.failure;
     if (failure != null) {
-      return _problem(
-        switch (failure) {
-          CryptoCoreFailureType.replay => OpenProblem.alreadyOpened,
-          CryptoCoreFailureType.tooOld => OpenProblem.tooOld,
-          CryptoCoreFailureType.newerVersion => OpenProblem.newerApp,
-          CryptoCoreFailureType.unprotected => OpenProblem.unprotected,
-          CryptoCoreFailureType.storeLocked ||
-          CryptoCoreFailureType.io ||
-          CryptoCoreFailureType.internal =>
-            OpenProblem.failed,
-          // The core refuses a message over its length limit this way,
-          // before anything is spent: said as "too long", never as "cut
-          // off, ask them to send it again" (the same message would come).
-          CryptoCoreFailureType.unsupportedFormat when _isOverLong(blob) =>
-            OpenProblem.tooLong,
-          _ => OpenProblem.damaged,
-        },
-        chat: chat,
-      );
+      return _problem(problemOfMessage(failure, blob), chat: chat);
     }
     if (isClosed) return;
     emit(
@@ -471,6 +233,29 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
         historyRowId: opened.historyRowId,
       ),
     );
+  }
+
+  /// What to say when the core refused the message [blob].
+  static OpenProblem problemOfMessage(
+    CryptoCoreFailureType failure,
+    String blob,
+  ) {
+    return switch (failure) {
+      CryptoCoreFailureType.replay => OpenProblem.alreadyOpened,
+      CryptoCoreFailureType.tooOld => OpenProblem.tooOld,
+      CryptoCoreFailureType.newerVersion => OpenProblem.newerApp,
+      CryptoCoreFailureType.unprotected => OpenProblem.unprotected,
+      CryptoCoreFailureType.storeLocked ||
+      CryptoCoreFailureType.io ||
+      CryptoCoreFailureType.internal =>
+        OpenProblem.failed,
+      // The core refuses a message over its length limit this way,
+      // before anything is spent: said as "too long", never as "cut
+      // off, ask them to send it again" (the same message would come).
+      CryptoCoreFailureType.unsupportedFormat when _isOverLong(blob) =>
+        OpenProblem.tooLong,
+      _ => OpenProblem.damaged,
+    };
   }
 
   /// Joins the receive queue and follows this one file through it. The
@@ -503,55 +288,69 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
 
     _queueSubscription = receiveQueue.stream.listen((queue) {
       if (isClosed) return;
-      if (queue.currentProcessingFile?.inputFilePath == filePath &&
+      if (queue.currentProcessingFile?.id == _queuedId &&
           state.phase == OpenPhase.working) {
         emit(state.copyWith(progress: queue.progress));
       }
       final finished = queue.processedFiles
-          .where((done) => done.inputFilePath == filePath)
+          .where((done) => done.id == _queuedId)
           .firstOrNull;
       if (finished == null) return;
 
       unawaited(_queueSubscription?.cancel());
-      if (finished.status == FileProcessingStatus.completed &&
-          finished.outputFilePath != null) {
+      final opened = openedFileOf(finished);
+      if (opened != null) {
         storedPath = finished.outputFilePath;
-        // The queue wrote the row itself before it reported the file; when
-        // it could not, the row comes with the next unlock.
-        final row = MessageData(
-          id: finished.historyRowId ?? 0,
-          chatId: chat.chatId,
-          type: MessageType.file,
-          encryptedMessage: finished.outputFilePath!,
-          decryptedMessage: '',
-          sentAt: DateTime.now(),
-          isSent: false,
-          keptFileKey: finished.keptFileKey,
-        );
         emit(
           OpenFlowState(
             phase: OpenPhase.openedFile,
             chat: chat,
             historyRowId: finished.historyRowId ?? state.historyRowId,
-            openedFile: OpenedFile(
-              name: ChatFileCubit.fileNameOf(row),
-              keptRow: row,
-            ),
+            openedFile: opened,
           ),
         );
         return;
       }
-      _problem(_problemOfFile(finished), chat: chat);
+      // Stopped before its key was spent: nothing to say, back to the choice.
+      if (finished.failure?.type ==
+          FileProcessingFailureType.stoppedBeforeStart) {
+        emit(const OpenFlowState());
+        return;
+      }
+      _problem(problemOfFile(finished), chat: chat);
     });
 
-    receiveQueue.addFilesToProcess(
+    _queuedId = receiveQueue.addFilesToProcess(
       chatId: chat.chatId,
       chatName: chat.chatName,
       filePaths: [filePath],
-    );
+    ).first;
   }
 
-  static OpenProblem _problemOfFile(FileProcessingData finished) {
+  /// The opened file of a completed receive, null when it did not complete.
+  /// The queue wrote its row itself before it reported the file; when it
+  /// could not, the row comes with the next unlock.
+  static OpenedFile? openedFileOf(FileProcessingData finished) {
+    final storedPath = finished.outputFilePath;
+    if (finished.status != FileProcessingStatus.completed ||
+        storedPath == null) {
+      return null;
+    }
+    final row = MessageData(
+      id: finished.historyRowId ?? 0,
+      chatId: finished.chatId,
+      type: MessageType.file,
+      encryptedMessage: storedPath,
+      decryptedMessage: '',
+      sentAt: DateTime.now(),
+      isSent: false,
+      keptFileKey: finished.keptFileKey,
+    );
+    return OpenedFile(name: ChatFileCubit.fileNameOf(row), keptRow: row);
+  }
+
+  /// What to say about a receive that did not complete.
+  static OpenProblem problemOfFile(FileProcessingData finished) {
     // Its key is spent but the container is kept with its sealed key: it
     // opens from the person's history.
     if (finished.keptFileKey != null) return OpenProblem.keptInHistory;
@@ -625,11 +424,7 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
   /// A password file opens into one hand-off copy, kept only while it is on
   /// screen (wiped when Open is left or closed, and at every launch).
   Future<void> _openPasswordFile(String filePath, String password) async {
-    final base = path.basename(filePath);
-    const suffix = '.$fuzzedFileIdentificator';
-    final name = base.endsWith(suffix) && base.length > suffix.length
-        ? base.substring(0, base.length - suffix.length)
-        : base;
+    final name = UserFileNames.withoutFuzz(path.basename(filePath));
     final outputPath = await userFileStore.newHandoffPath(name);
     final res = await cryptoCoreService.decryptFileWithPassword(
       password: password,
@@ -704,7 +499,13 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
     if (handler != null) {
       handler.cancel();
     } else {
-      receiveQueue.cancelFile();
+      final id = _queuedId;
+      if (id == null) return;
+      // Still waiting behind others: it left the queue, nothing was spent.
+      if (receiveQueue.cancelFiles([id]).contains(id)) {
+        unawaited(_queueSubscription?.cancel());
+        emit(const OpenFlowState());
+      }
     }
   }
 
@@ -721,19 +522,6 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
   /// The page has followed [OpenFlowState.route].
   void routeTaken() {
     if (state.route != null) emit(const OpenFlowState());
-  }
-
-  Future<List<String>> _connectedChatIds() async {
-    try {
-      final chats = await chatRepository.getAllChats();
-      return [
-        for (final chat in chats)
-          if (chat.setupStatus == ChatSetupStatus.connected) chat.chatId,
-      ];
-    } catch (error) {
-      logger.w('OPEN: could not read the people: $error');
-      return const [];
-    }
   }
 
   void _leave(OpenRoute route) {

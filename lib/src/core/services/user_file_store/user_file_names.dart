@@ -37,6 +37,43 @@ abstract final class UserFileNames {
         : fileName;
   }
 
+  /// [fileName] without its `.fuzz`.
+  static String withoutFuzz(String fileName) {
+    const suffix = '.fuzz';
+    return fileName.endsWith(suffix) && fileName.length > suffix.length
+        ? fileName.substring(0, fileName.length - suffix.length)
+        : fileName;
+  }
+
+  /// The order several files are listed and locked in: by name, with numbers
+  /// as numbers (`scan 2` before `scan 10`) and `.fuzz` left out.
+  ///
+  /// Not the order they are opened in: that is the order they were locked in
+  /// (`CryptoCoreLockOrder`). Names say it only inside one batch, so opening
+  /// goes by names only for chats without quantum protection, whose files do
+  /// not carry their place. There, two batches opened together can still
+  /// skip more than the core keeps keys for (`PROTOCOL.md` §8.1, §8.2).
+  static int compare(String a, String b) {
+    final partsA = _nameParts(a);
+    final partsB = _nameParts(b);
+    for (var i = 0; i < partsA.length && i < partsB.length; i++) {
+      final numberA = BigInt.tryParse(partsA[i]);
+      final numberB = BigInt.tryParse(partsB[i]);
+      final order = numberA != null && numberB != null
+          ? numberA.compareTo(numberB)
+          : partsA[i].compareTo(partsB[i]);
+      if (order != 0) return order;
+    }
+    final byLength = partsA.length.compareTo(partsB.length);
+    return byLength != 0 ? byLength : a.compareTo(b);
+  }
+
+  static List<String> _nameParts(String name) => [
+        for (final part
+            in RegExp(r'\d+|\D+').allMatches(withoutFuzz(name).toLowerCase()))
+          part.group(0)!,
+      ];
+
   // -------------------------------------------------------------------------
   // Storing
   // -------------------------------------------------------------------------

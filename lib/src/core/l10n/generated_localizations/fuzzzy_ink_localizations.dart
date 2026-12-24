@@ -1527,13 +1527,13 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign, Lock and Open flows (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Choose a file'**
+  /// **'Choose files'**
   String get lockChooseFile;
 
   /// Fuzzzy Ink redesign, Lock and Open flows (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Or drop it here on a computer'**
+  /// **'Or drop them here on a computer'**
   String get lockDropHint;
 
   /// Fuzzzy Ink redesign, Lock and Open flows (DESIGN.md copy table).
@@ -1677,13 +1677,13 @@ abstract class FuzzzyInkLocalizations {
   /// Fuzzzy Ink redesign, Lock and Open flows (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'Choose a file'**
+  /// **'Choose files'**
   String get openChooseFile;
 
   /// Fuzzzy Ink redesign, Lock and Open flows (DESIGN.md copy table).
   ///
   /// In en, this message translates to:
-  /// **'A .fuzz file'**
+  /// **'One or more .fuzz files'**
   String get openChooseFileHint;
 
   /// Fuzzzy Ink redesign, Lock and Open flows (DESIGN.md copy table).
@@ -4553,6 +4553,288 @@ abstract class FuzzzyInkLocalizations {
   /// In en, this message translates to:
   /// **'This message was too large to keep in the history.'**
   String get historyTooLargeToKeep;
+
+  /// Under "Drop files here" while files are dragged over a person's page. The computer does not say which files they are until they are dropped, so it promises neither.
+  ///
+  /// In en, this message translates to:
+  /// **'To lock for {name}, or to open.'**
+  String dropForName(String name);
+
+  /// A drop that brought no file at all (for example a picture dragged out of another app).
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t read what you dropped. Save it on this computer first, then drop it here.'**
+  String get dropUnreadable;
+
+  /// Several files at once. Title of the page that lists several dropped or chosen files before anything happens to them.
+  ///
+  /// In en, this message translates to:
+  /// **'Your files'**
+  String get filesTitle;
+
+  /// Several files at once. Heading over the ordinary files.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 file to lock} other{{count} files to lock}}'**
+  String filesToLock(int count);
+
+  /// Several files at once. Heading over the locked files that can be opened.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 file to open} other{{count} files to open}}'**
+  String filesToOpen(int count);
+
+  /// Several files at once. Heading over folders, missing files and locked files this phone cannot open.
+  ///
+  /// In en, this message translates to:
+  /// **'Can\'t use these'**
+  String get filesNotUsable;
+
+  /// Several files at once. Heading over the files that did not open. The files that did are under the existing "Opened".
+  ///
+  /// In en, this message translates to:
+  /// **'Not opened'**
+  String get filesNotOpened;
+
+  /// Several files at once. Heading over the files that did not get locked.
+  ///
+  /// In en, this message translates to:
+  /// **'Not locked'**
+  String get filesNotLocked;
+
+  /// Several files at once. Button that adds more files to the list.
+  ///
+  /// In en, this message translates to:
+  /// **'Add files'**
+  String get filesAdd;
+
+  /// Several files at once. Read aloud for the cross on a file's row: it leaves the list, the file itself stays.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {file}'**
+  String filesRemove(String file);
+
+  /// Several files at once. Files added a second time.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 file was already in the list.} other{{count} files were already in the list.}}'**
+  String filesAlreadyListed(int count);
+
+  /// Several files at once. Why an invite or an acceptance in the list cannot be opened yet: opening it leaves this page.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock or open the other files first, or remove them.'**
+  String get filesFinishOthersFirst;
+
+  /// Several files at once. Ordinary files dropped on the page of a person who has not accepted the invite yet.
+  ///
+  /// In en, this message translates to:
+  /// **'You can lock for {name} once you\'re connected.'**
+  String filesLockWhenConnected(String name);
+
+  /// Several files at once. A locked file or message that came from someone other than the person whose page this is.
+  ///
+  /// In en, this message translates to:
+  /// **'From {name}, so it goes into {name}\'s history.'**
+  String fileFromOther(String name);
+
+  /// Several files at once. A .fuzz file that holds a locked message.
+  ///
+  /// In en, this message translates to:
+  /// **'A message from {name}'**
+  String fileMessageFrom(String name);
+
+  /// Several files at once. A .fuzz file that holds an invite.
+  ///
+  /// In en, this message translates to:
+  /// **'An invite'**
+  String get fileInvite;
+
+  /// Several files at once. A .fuzz file that holds the acceptance of an invite this phone sent.
+  ///
+  /// In en, this message translates to:
+  /// **'An acceptance for your invite to {name}'**
+  String fileReplyFor(String name);
+
+  /// Several files at once. Safety warning, never softened: two different valid acceptances of one invite in the same list. Neither can be used until one is removed.
+  ///
+  /// In en, this message translates to:
+  /// **'There are two different acceptances for your invite to {name}, so someone else may have accepted it. Ask {name} which one is theirs and remove the other.'**
+  String fileRivalReplies(String name);
+
+  /// Several files at once. A dropped folder.
+  ///
+  /// In en, this message translates to:
+  /// **'This is a folder. Add the files that are in it.'**
+  String get fileIsFolder;
+
+  /// Several files at once. A file that disappeared after it was chosen.
+  ///
+  /// In en, this message translates to:
+  /// **'It isn\'t there any more. It may have been moved or deleted.'**
+  String get fileMissing;
+
+  /// Several files at once. An ordinary file whose name ends in .fuzz. It can be locked like any other.
+  ///
+  /// In en, this message translates to:
+  /// **'Named .fuzz, but Fuzzzy Ink didn\'t lock it.'**
+  String get fileOnlyNamedLocked;
+
+  /// Several files at once. A locked file whose turn never came because the person pressed Cancel. Nothing was used up; it can still be opened.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped before it was opened.'**
+  String get fileStopped;
+
+  /// Several files at once. One file of several that could not be locked; the others went on.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t lock this one. Try it again.'**
+  String get fileNotLocked;
+
+  /// Several files at once. Button on the row of an opened message: shows it.
+  ///
+  /// In en, this message translates to:
+  /// **'Read'**
+  String get fileRead;
+
+  /// Several files at once. Read aloud for the eye button on an opened file's row.
+  ///
+  /// In en, this message translates to:
+  /// **'Open {file}'**
+  String fileOpenNamed(String file);
+
+  /// Several files at once. Read aloud for the save button on a file's row.
+  ///
+  /// In en, this message translates to:
+  /// **'Save {file}'**
+  String fileSaveNamed(String file);
+
+  /// Several files at once. Over the progress bar while several files are locked or opened.
+  ///
+  /// In en, this message translates to:
+  /// **'File {position} of {total}'**
+  String workingFileOf(int position, int total);
+
+  /// Several files at once. Heading on the Lock screen over chosen files that Fuzzzy Ink made: locked files, invites, acceptances, also damaged ones. The line under each says what it is. Below: Open, and Lock anyway.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{This file is for Open, not for Lock} other{These {count} files are for Open, not for Lock}}'**
+  String lockForOpen(int count);
+
+  /// Several files at once. Quiet button: locks files that are locked already once more.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock anyway'**
+  String get lockAnyway;
+
+  /// Several files at once. Title after several files were locked for a person.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 file locked for {name}} other{{count} files locked for {name}}}'**
+  String lockedFilesForName(int count, String name);
+
+  /// Several files at once. Title after several files were locked with a password.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 file locked with a password} other{{count} files locked with a password}}'**
+  String lockedFilesWithPassword(int count);
+
+  /// Several files at once. Title when not one of several files could be locked.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was locked'**
+  String get lockedFilesNone;
+
+  /// Several files at once. Shown after more than 40 files were locked for a person at once: a chat keeps the keys of at most 40 skipped ones.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask {name} to open them all together, or the oldest first. Whoever opens the newest first can\'t open the oldest any more.'**
+  String lockedOpenTogether(String name);
+
+  /// Several files at once. Title of the share sheet for several locked files.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{Share 1 locked file} other{Share {count} locked files}}'**
+  String shareTitleFiles(int count);
+
+  /// Several files at once. Share sheet row for several locked files.
+  ///
+  /// In en, this message translates to:
+  /// **'Send as files'**
+  String get shareSendFiles;
+
+  /// Several files at once. Hint under "Send as files".
+  ///
+  /// In en, this message translates to:
+  /// **'All of them together'**
+  String get shareSendFilesHint;
+
+  /// Several files at once. Line under "What's the password?" when several files are locked with one.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 file needs its password} other{{count} files need a password}}'**
+  String openPasswordFiles(int count);
+
+  /// Several files at once. The password fitted some of the files, not all; it asks again for the rest.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{That opened the others. 1 file needs another password.} other{That opened some. {count} files need another password.}}'**
+  String openPasswordOthers(int count);
+
+  /// Several files at once. A locked file left alone because an older one from the same person could not be opened for a reason that passes. It stays ready.
+  ///
+  /// In en, this message translates to:
+  /// **'Not opened yet. An older one from {name} has to open first.'**
+  String fileHeldBack(String name);
+
+  /// Several files at once. Title of the question before opening files would make older ones, which are not here, impossible to open.
+  ///
+  /// In en, this message translates to:
+  /// **'Something older is missing'**
+  String get openOlderTitle;
+
+  /// Several files at once. Warning, never softened: the person can still go on. Also shown when one newer message or file is opened.
+  ///
+  /// In en, this message translates to:
+  /// **'Older things from {name} aren\'t here. If they sent you more, open that first: after these, it may not open any more.'**
+  String openOlderMissing(String name);
+
+  /// Several files at once. Goes on although older things will be lost.
+  ///
+  /// In en, this message translates to:
+  /// **'Open anyway'**
+  String get openAnyway;
+
+  /// Several files at once. The iPhone's file picker keeps only one of several files with the same name.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{Two files had the same name, so only one arrived. Pick the other one again.} other{Some files had the same name, so {count} of them did not arrive. Pick those again, one at a time.}}'**
+  String filesSameName(int count);
+
+  /// Several files at once. Said once after the unlock. No names: the list is gone, and nothing was used up.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{The app locked before 1 file was done. Choose it again.} other{The app locked before {count} files were done. Choose them again.}}'**
+  String filesUnfinishedAtLock(int count);
+
+  /// Several files at once. As "Now send it.", for more than one locked file.
+  ///
+  /// In en, this message translates to:
+  /// **'Now send them.'**
+  String get lockedNowSendThem;
+
+  /// Several files at once. As "Only {name} can open it, once.", for more than one file.
+  ///
+  /// In en, this message translates to:
+  /// **'Only {name} can open them, each one once.'**
+  String lockOnlyNameOnceEach(String name);
+
+  /// Several files at once. As "Only {name} can open it.", for more than one locked file.
+  ///
+  /// In en, this message translates to:
+  /// **'Only {name} can open them.'**
+  String shareLineFilesForName(String name);
 }
 
 class _FuzzzyInkLocalizationsDelegate

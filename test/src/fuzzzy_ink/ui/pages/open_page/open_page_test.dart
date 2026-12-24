@@ -12,6 +12,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../../helpers/drops.dart';
 import '../../../../../helpers/redesign_harness.dart';
 
 class _MockOpen extends MockCubit<OpenFlowState> implements OpenFlowCubit {}
@@ -86,8 +87,8 @@ void main() {
         expect(find.text('Open what you got'), findsOneWidget);
         expect(find.text('Paste it'), findsOneWidget);
         expect(find.text('Locked text, invite or acceptance'), findsOneWidget);
-        expect(find.text('Choose a file'), findsOneWidget);
-        expect(find.text('A .fuzz file'), findsOneWidget);
+        expect(find.text('Choose files'), findsOneWidget);
+        expect(find.text('One or more .fuzz files'), findsOneWidget);
         expect(
           find.text(
             'Links and QR codes come here. Nothing opens until you tap Open.',
@@ -187,6 +188,14 @@ void main() {
       await pumpOpen(tester);
       expect(find.byKey(const Key('paste.open')), findsNothing);
       expect(find.byType(UiKitView), findsNothing);
+    });
+
+    testWidgets('a drop hands over every file', (tester) async {
+      when(() => cubit.openFiles(any())).thenAnswer((_) async {});
+      show(const OpenFlowState());
+      await pumpOpen(tester);
+      await drop(tester, ['/a.fuzz', '/b.jpg']);
+      verify(() => cubit.openFiles(['/a.fuzz', '/b.jpg'])).called(1);
     });
 
     testWidgets('nothing to paste says so and stays', (tester) async {
@@ -312,6 +321,29 @@ void main() {
       expect(haptics, ['HapticFeedbackType.heavyImpact']);
       await states.close();
     });
+  });
+
+  testWidgets(
+      'one that would leave something older behind says so before '
+      'Open', (tester) async {
+    show(
+      OpenFlowState(
+        phase: OpenPhase.confirmMessage,
+        chat: _nino,
+        pendingFilePath: '/x/a.fuzz',
+        isOlderMissing: true,
+      ),
+    );
+    await pumpOpen(tester);
+    expect(find.byKey(const Key('notice.open.olderMissing')), findsOneWidget);
+    expect(find.byKey(const Key('btn.open.confirm.open')), findsOneWidget);
+
+    show(
+      OpenFlowState(phase: OpenPhase.confirmMessage, chat: _nino),
+    );
+    await tester.pumpWidget(const SizedBox());
+    await pumpOpen(tester);
+    expect(find.byKey(const Key('notice.open.olderMissing')), findsNothing);
   });
 
   group('opened message', () {

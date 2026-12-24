@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fuzzzy_ink/lib.dart';
 import 'package:mocktail/mocktail.dart';
+
+import '../../../helpers/many_files_harness.dart';
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -16,6 +20,14 @@ class MockUserFileStore extends Mock implements UserFileStore {}
 class MockMessageDataRepository extends Mock implements MessageDataRepository {}
 
 class MockFuzzyAuthStore extends Mock implements FuzzyAuthStore {}
+
+class _MockVaultAuthCubit extends MockCubit<VaultAuthState>
+    implements VaultAuthCubit {}
+
+class _MockPeople extends MockCubit<ChatGeneralDataListState>
+    implements ChatGeneralDataListCubit {}
+
+class _MockLinks extends Mock implements FuzzyLinkHandler {}
 
 const _chatId = '6f1e9b2c-3d4a-4f5b-8c6d-7e8f9a0b1c2d';
 
@@ -197,5 +209,134 @@ void main() {
     await tester.pump();
     expect(find.byType(SnackBar), findsNothing);
     verify(() => mockRepo.addMessage(any(), notifyListeners: true)).called(1);
+  });
+
+  /// Review finding 2: the messages lie above every page, so while the app is
+  /// locked they would show file names on the lock screen.
+  group('the app locks in the middle of a batch', () {
+    late ManyFilesHarness h;
+    late StreamController<FuzzyAuthState> auth;
+    final open = const FuzzyAuthState.initial()
+        .copyWith(status: AuthStateStatus.authenticated);
+    final locked = open.copyWith(status: AuthStateStatus.locked);
+
+    setUp(() {
+      h = ManyFilesHarness();
+      auth = StreamController<FuzzyAuthState>.broadcast();
+      whenListen(authStore, auth.stream, initialState: open);
+    });
+
+    tearDown(() async {
+      UnfinishedFiles.forget();
+      await auth.close();
+      await h.dispose();
+    });
+
+    Future<void> pump(WidgetTester tester) async {
+      final vault = _MockVaultAuthCubit();
+      when(vault.lock).thenAnswer((_) async {});
+      when(vault.checkVaultStatus).thenAnswer((_) async {});
+      final people = _MockPeople();
+      when(people.refreshVerification).thenAnswer((_) async {});
+      final links = _MockLinks();
+      when(() => links.hasPendingPayload).thenReturn(false);
+      sl.safeRegisterSingleton<FuzzyLinkHandler>(links);
+      addTearDown(() => sl.unregister<FuzzyLinkHandler>());
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<FileProcessingCubit<FileEncryptionOption>>.value(
+              value: h.sendQueue,
+            ),
+            BlocProvider<FileProcessingCubit<FileDecryptionOption>>.value(
+              value: h.receiveQueue,
+            ),
+            BlocProvider<ChatFileInjectorCubit>.value(value: injector),
+            BlocProvider<FuzzyAuthStore>.value(value: authStore),
+            BlocProvider<VaultAuthCubit>.value(value: vault),
+            BlocProvider<ChatGeneralDataListCubit>.value(value: people),
+          ],
+          child: MaterialApp(
+            navigatorKey: navigatorKey,
+            scaffoldMessengerKey: scaffoldMessengerKey,
+            localizationsDelegates:
+                FuzzzyInkLocalizations.localizationsDelegates,
+            supportedLocales: FuzzzyInkLocalizations.supportedLocales,
+            home: const GlobalBlocListeners(
+              child: Scaffold(body: Text('lock screen')),
+            ),
+          ),
+        ),
+      );
+    }
+
+    Future<void> become(WidgetTester tester, FuzzyAuthState state) async {
+      when(() => authStore.state).thenReturn(state);
+      auth.add(state);
+      await tester.pump();
+      await tester.pump();
+    }
+
+    testWidgets(
+        'no file is named on the lock screen; after the unlock the number is '
+        'said once', (tester) async {
+      await pump(tester);
+      final running = h.jobs['divorce 1.pdf'] = HandJob();
+      late LockFlowCubit flow;
+      await tester.runAsync(() async {
+        flow = h.lockFlow(LockTarget.person(nino));
+        await flow.addFiles([
+          for (var i = 1; i <= 4; i++) h.own('divorce $i.pdf'),
+        ]);
+        await flow.lock();
+        await until(() => h.started.length == 1);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      });
+
+      await become(tester, locked);
+      await tester.runAsync(() async {
+        // The page goes, and the running file fails after all.
+        await flow.close();
+        running.fail(CryptoCoreFailureType.io);
+        await until(() => h.sendQueue.state.currentProcessingFile == null);
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      await tester.pumpAndSettle();
+      expect(h.started, ['divorce 1.pdf']);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.textContaining('divorce'), findsNothing);
+
+      await become(tester, open);
+      expect(
+        find.text('The app locked before 4 files were done. Choose them '
+            'again.'),
+        findsOneWidget,
+      );
+      await dismissSnackBar(tester);
+      await become(tester, locked);
+      await become(tester, open);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('a message that names a file goes when the app locks',
+        (tester) async {
+      await pump(tester);
+      // One shown, one waiting behind it.
+      for (final name in ['divorce.pdf', 'divorce too.pdf']) {
+        await injector.injectProcessedFile(
+          processedFiles: [
+            _received(name, failure: FileProcessingFailureType.corrupt),
+          ],
+          filesAreEncrypted: false,
+        );
+        await tester.pump();
+      }
+      l10n = FuzzzyInkLocalizations.of(navigatorKey.currentContext!)!;
+      expect(find.textContaining('divorce.pdf'), findsOneWidget);
+      await become(tester, locked);
+      expect(find.textContaining('divorce'), findsNothing);
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsNothing);
+    });
   });
 }

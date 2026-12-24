@@ -46,6 +46,10 @@ class AppRouter {
   /// [OpenRequest]), none for the choice of Paste it / Choose a file.
   static const open = '/open';
 
+  /// Several files, or anything dropped on a person's page: `extra` is a
+  /// [FilesPagePayload].
+  static const files = '/files';
+
   /// Reachable without the master password. Everything else — Basics and
   /// the settings included — sits behind it: there is no "lock off".
   static const _unprotectedRoutes = {
@@ -65,6 +69,7 @@ class AppRouter {
     lockFor,
     lockWithPassword,
     open,
+    files,
     basics,
     settingsMasterPassword,
     settingsRecoveryKey,
@@ -328,6 +333,11 @@ class AppRouter {
           path: open,
           builder: (_, state) =>
               OpenPage(payload: OpenPagePayload.fromRoute(state.extra)),
+        ),
+        GoRoute(
+          path: files,
+          builder: (_, state) =>
+              FilesPage(payload: state.extra! as FilesPagePayload),
         ),
         GoRoute(
           path: person,

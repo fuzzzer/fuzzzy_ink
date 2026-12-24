@@ -12,6 +12,22 @@ class GlobalBlocListeners extends StatelessWidget {
 
   final Widget child;
 
+  /// Once after the unlock: how many files the lock kept from being locked or
+  /// opened. No names; the history shows what is there.
+  static void _sayWhatTheLockLeft() {
+    final count = UnfinishedFiles.takeAtUnlock();
+    final navigatorContext = navigatorKey.currentContext;
+    if (count == 0 || navigatorContext == null) return;
+    scaffoldMessengerKey.currentState?.showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        content: Text(
+          navigatorContext.fuzzzyInkLocalizations.filesUnfinishedAtLock(count),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return MultiBlocListener(
@@ -68,7 +84,14 @@ class GlobalBlocListeners extends StatelessWidget {
                 current.failedToAddProcessedFiles,
               ) &&
               current.failedToAddProcessedFiles?.isNotEmpty == true,
-          listener: (_, state) {
+          listener: (context, state) {
+            final failed = state.failedToAddProcessedFiles ?? const [];
+            // The messages lie above every page, the lock screen too, and
+            // they name files: while the app is locked they are only counted.
+            if (!context.read<FuzzyAuthStore>().state.status.hasAccess) {
+              UnfinishedFiles.add(failed.length);
+              return;
+            }
             final localizations = FuzzzyInkLocalizations.of(
               navigatorKey.currentContext!,
             )!;
@@ -121,6 +144,8 @@ class GlobalBlocListeners extends StatelessWidget {
             // A first run, a recovery or an erase may have changed the vault.
             context.read<VaultAuthCubit>().checkVaultStatus();
 
+            _sayWhatTheLockLeft();
+
             final handler = sl.get<FuzzyLinkHandler>();
             if (handler.hasPendingPayload) {
               handler.processPendingPayload();
@@ -148,6 +173,22 @@ class GlobalBlocListeners extends StatelessWidget {
           // the app's copy leaves the clipboard and every plain hand-off or
           // picker copy goes (security review 2026-10-26).
           listener: (context, __) {
+            // First: the pages with running files close right after this.
+            UnfinishedFiles.appLocked();
+            UnfinishedFiles.add(
+              context
+                      .read<FileProcessingCubit<FileEncryptionOption>>()
+                      .dropWaitingAtLock() +
+                  context
+                      .read<FileProcessingCubit<FileDecryptionOption>>()
+                      .dropWaitingAtLock(),
+            );
+            // A message that names a file must not stay over the lock screen,
+            // nor fade out there.
+            scaffoldMessengerKey.currentState
+              ?..removeCurrentSnackBar()
+              ..clearSnackBars()
+              ..removeCurrentSnackBar();
             context.read<VaultAuthCubit>().lock();
             // Before the Open screen goes: a .fuzz file still waiting there
             // waits for the unlock instead.
@@ -173,6 +214,7 @@ class GlobalBlocListeners extends StatelessWidget {
             if (state.status.isSetupRequired) {
               AppRouter.forgetReturnPlace();
               RecentHistoryRow.forgetAll();
+              UnfinishedFiles.forget();
               context.read<VaultAuthCubit>().checkVaultStatus();
               router.go(AppRouter.setup);
               return;

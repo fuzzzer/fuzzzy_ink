@@ -52,6 +52,26 @@ class DeviceFileInteractor {
     }
   }
 
+  /// Opens Android's share sheet for the sealed [filePaths], all in one
+  /// share. As in [shareFile], copies in the hand-off folder are shared and
+  /// wiped when the app is back in front.
+  static Future<void> shareSealedFiles(
+    List<String> filePaths, {
+    required UserFileStore store,
+  }) async {
+    if (filePaths.length == 1) {
+      return shareFile(filePaths.single, store: store);
+    }
+    final shared = <String>[];
+    for (final filePath in filePaths) {
+      final copy = await store.newHandoffPath(path.basename(filePath));
+      store.wipeWhenBack(copy);
+      await File(filePath).copy(copy);
+      shared.add(copy);
+    }
+    await _userFiles.shareFiles(shared);
+  }
+
   /// Gives [filePath] to the user under [fileName] through the system's own
   /// save dialog: Android's document picker, a computer's save panel; on
   /// iOS the share sheet, whose "Save to Files" is the platform's save

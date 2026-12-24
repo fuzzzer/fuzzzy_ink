@@ -71,7 +71,8 @@ String stubText(GoRouterState state) {
 /// Hosts a people screen the way the app does, under a router whose other
 /// routes are stubs: the kit theme in [skin], both languages, reduce motion,
 /// the Fuzzzy Cast switch, and the chat list ([chatList]) every person page
-/// and Remove read. [extraStubs] adds stub routes (Lock, Open).
+/// and Remove read. [extraStubs] adds stub routes (Lock, Open); [pages] puts a
+/// real page on a route instead of its stub.
 Future<GoRouter> pumpPeople(
   WidgetTester tester,
   Widget page, {
@@ -81,6 +82,7 @@ Future<GoRouter> pumpPeople(
   bool castOn = false,
   Locale locale = const Locale('en'),
   List<String> extraStubs = const [],
+  Map<String, Widget Function(GoRouterState state)> pages = const {},
   double textScale = 1,
 }) async {
   SharedPreferences.setMockInitialValues({'fuzzzy_cast_enabled': castOn});
@@ -107,7 +109,8 @@ Future<GoRouter> pumpPeople(
       for (final path in stubs)
         GoRoute(
           path: path,
-          builder: (_, state) => Scaffold(body: Text(stubText(state))),
+          builder: (_, state) =>
+              pages[path]?.call(state) ?? Scaffold(body: Text(stubText(state))),
         ),
     ],
   );

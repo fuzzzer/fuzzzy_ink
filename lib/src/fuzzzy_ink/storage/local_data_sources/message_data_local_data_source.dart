@@ -49,6 +49,22 @@ class MessageDataLocalDataSource {
         .findFirst();
   }
 
+  /// The [limit] received rows of [chatId] written last, newest first.
+  Future<List<StoredMessageData>> newestReceivedRows(
+    String chatId, {
+    required int limit,
+  }) {
+    return isar.storedMessageDatas
+        .where(sort: Sort.desc)
+        .anyId()
+        .filter()
+        .chatIdEqualTo(chatId)
+        .and()
+        .isSentEqualTo(false)
+        .limit(limit)
+        .findAll();
+  }
+
   /// The first text row of [chatId] in that direction that holds
   /// [encryptedMessage] (the blob without `Fuzz/`), or `null`.
   Future<StoredMessageData?> findTextRow({

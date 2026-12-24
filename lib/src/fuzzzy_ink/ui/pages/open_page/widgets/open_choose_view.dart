@@ -1,4 +1,3 @@
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -7,7 +6,7 @@ import 'package:fuzzzy_ui_kit/fuzzzy_ui_kit.dart';
 
 /// "Open what you got": Paste it (the clipboard is read only on this tap;
 /// on iPhone the system's own Paste button pastes without asking), Choose a
-/// file (or drop one on a computer), and the tip that links and QR
+/// file or several (or drop them on a computer), and the tip that links and QR
 /// codes open here by themselves.
 class OpenChooseView extends StatefulWidget {
   const OpenChooseView({super.key, required this.onClose});
@@ -44,11 +43,8 @@ class _OpenChooseViewState extends State<OpenChooseView> {
     if (_isPicking) return;
     setState(() => _isPicking = true);
     try {
-      final result = await FilePicker.platform.pickFiles();
-      final picked = result?.files.firstOrNull?.path;
-      if (picked != null && mounted) {
-        await context.read<OpenFlowCubit>().open(OpenChosenFile(picked));
-      }
+      final picked = await pickFilePaths(context);
+      if (mounted) await context.read<OpenFlowCubit>().openFiles(picked);
     } catch (error) {
       logger.w('OPEN: could not pick a file: $error');
       if (mounted) {
@@ -68,11 +64,7 @@ class _OpenChooseViewState extends State<OpenChooseView> {
     final space = context.fuzzzySpace;
 
     return FileDropArea(
-      onDropped: (paths) {
-        if (paths.isNotEmpty) {
-          context.read<OpenFlowCubit>().open(OpenChosenFile(paths.first));
-        }
-      },
+      onDropped: context.read<OpenFlowCubit>().openFiles,
       child: FlowScaffold(
         qaId: 'open',
         title: localizations.open,

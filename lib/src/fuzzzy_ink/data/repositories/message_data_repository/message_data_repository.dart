@@ -165,6 +165,22 @@ class MessageDataRepository {
     ];
   }
 
+  /// What was received last from [chatId], without opening any seal: a text
+  /// row's blob (without `Fuzz/`), a file row's stored path.
+  Future<List<({bool isFile, String stored})>> newestReceived(
+    String chatId, {
+    required int limit,
+  }) async {
+    final rows = await localDataSource.newestReceivedRows(chatId, limit: limit);
+    return [
+      for (final row in rows)
+        (
+          isFile: row.messageType == MessageType.file.name,
+          stored: row.encryptedMessage,
+        ),
+    ];
+  }
+
   Future<void> deleteAllMessagesForChat(String chatId) async {
     await localDataSource.deleteAllMessagesForChat(chatId);
   }

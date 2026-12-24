@@ -243,6 +243,24 @@ void main() {
     });
   });
 
+  testWidgets('several locked files go out in one share, as files only',
+      (tester) async {
+    await tester.pumpWidget(
+      _host(
+        SealedShareContent.lockedFiles(['/sealed/a.fuzz', '/sealed/b.fuzz']),
+        personName: 'Nino',
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Share 2 locked files'), findsOneWidget);
+    expect(find.text('Only Nino can open them.'), findsOneWidget);
+    expect(find.text('Send as files'), findsOneWidget);
+    expect(find.text('All of them together'), findsOneWidget);
+    expect(find.text('Send a link'), findsNothing);
+    expect(find.text('Copy as text'), findsNothing);
+  });
+
   testWidgets('QrCodeView draws even the longest link a QR code is offered for',
       (tester) async {
     await tester.pumpWidget(

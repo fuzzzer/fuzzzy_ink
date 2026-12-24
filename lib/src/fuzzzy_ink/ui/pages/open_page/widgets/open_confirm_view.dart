@@ -15,10 +15,14 @@ class OpenConfirmView extends StatelessWidget {
     required this.onOpen,
     required this.onNotNow,
     this.isFile = false,
+    this.isOlderMissing = false,
   });
 
   final ChatGeneralData chat;
   final bool isFile;
+
+  /// Says that something older is missing and would be lost.
+  final bool isOlderMissing;
   final VoidCallback onOpen;
   final VoidCallback onNotNow;
 
@@ -66,6 +70,14 @@ class OpenConfirmView extends StatelessWidget {
                   : l.openLinkTitle(chat.chatName),
               line: l.openLinkLine,
             ),
+            if (isOlderMissing) ...[
+              SizedBox(height: space.l),
+              InkNotice(
+                kind: InkNoticeKind.warning,
+                text: l.openOlderMissing(chat.chatName),
+                qaId: 'open.olderMissing',
+              ),
+            ],
           ],
         ),
       ],

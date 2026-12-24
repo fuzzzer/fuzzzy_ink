@@ -43,6 +43,7 @@ MessageData _row() => MessageData(
 void main() {
   late _MockCrypto crypto;
   late _MockMessages messages;
+  late _MockChats chats;
   late _MockStore store;
   late _MockQueue queue;
   late StreamController<NewMessageAdded> added;
@@ -55,11 +56,35 @@ void main() {
     crypto = _MockCrypto();
     stubKeptCore(crypto);
     messages = _MockMessages();
+    chats = _MockChats();
     store = _MockStore();
     queue = _MockQueue();
     added = StreamController<NewMessageAdded>.broadcast();
     when(() => messages.newMessageUpdates).thenAnswer((_) => added.stream);
     when(() => queue.state).thenReturn(const FileProcessingState());
+    when(
+      () => queue.addFilesToProcess(
+        chatId: any(named: 'chatId'),
+        chatName: any(named: 'chatName'),
+        filePaths: any(named: 'filePaths'),
+        isFollowed: any(named: 'isFollowed'),
+      ),
+    ).thenAnswer((call) {
+      final paths = call.namedArguments[#filePaths] as List<String>;
+      return [for (var i = 1; i <= paths.length; i++) i];
+    });
+    when(() => queue.cancelFiles(any())).thenReturn({});
+    when(() => chats.getAllChats()).thenAnswer((_) async => [_nino]);
+    when(
+      () => crypto.peekFile(
+        inputPath: any(named: 'inputPath'),
+        chatIds: any(named: 'chatIds'),
+      ),
+    ).thenAnswer(
+      (_) async => const CryptoCoreSuccess(
+        CryptoCorePeek(kind: CryptoCorePeekKind.notFuzzzy),
+      ),
+    );
     dir = Directory.systemTemp.createTempSync('lock_flow_');
     picked = path.join(dir.path, 'beach-photo.jpg');
     File(picked).writeAsBytesSync(List.filled(2048, 7));
@@ -86,7 +111,13 @@ void main() {
         pendingWork: PendingWorkRepository(
           cryptoCoreService: crypto,
           messageDataRepository: messages,
-          chatRepository: _MockChats(),
+          chatRepository: chats,
+          userFileStore: store,
+        ),
+        recognition: RecognitionRepository(
+          cryptoCoreService: crypto,
+          chatRepository: chats,
+          messageDataRepository: messages,
           userFileStore: store,
         ),
       );
@@ -392,9 +423,9 @@ void main() {
       );
 
       final cubit = cubitFor(const LockTarget.password());
-      await cubit.chooseFile(picked);
+      await cubit.chooseFiles([picked]);
       expect(cubit.state.kind, LockKind.file);
-      expect(cubit.state.file!.size, 2048);
+      expect(cubit.state.files.single.size, 2048);
       await cubit.lock(password: _goodPassword);
       expect(cubit.state.phase, LockPhase.working);
 
@@ -440,7 +471,7 @@ void main() {
         ),
       );
       final cubit = cubitFor(const LockTarget.password());
-      await cubit.chooseFile(picked);
+      await cubit.chooseFiles([picked]);
       await cubit.lock(password: _goodPassword);
       cubit.cancel();
       await pumpEventQueue();
@@ -448,7 +479,7 @@ void main() {
       expect(cubit.state.failure, LockFailure.stopped);
       // The plain picker copy goes at once (security review 2026-10-26).
       verify(() => store.discardPickedCopy(picked)).called(1);
-      expect(cubit.state.file, isNull, reason: 'picked again on a phone');
+      expect(cubit.state.files, isEmpty, reason: 'picked again on a phone');
       await events.close();
       await cubit.close();
     });
@@ -459,8 +490,8 @@ void main() {
       final other = path.join(dir.path, 'other.jpg');
       File(other).writeAsBytesSync([1]);
       final cubit = cubitFor(const LockTarget.password());
-      await cubit.chooseFile(picked);
-      await cubit.chooseFile(other);
+      await cubit.chooseFiles([picked]);
+      await cubit.chooseFiles([other]);
       verify(() => store.discardPickedCopy(picked)).called(1);
       await cubit.close();
       verify(() => store.discardPickedCopy(other)).called(1);
@@ -473,6 +504,7 @@ void main() {
       final queueStates = StreamController<FileProcessingState>();
       whenListen(queue, queueStates.stream);
       final data = FileProcessingData(
+        id: 1,
         chatId: _chatId,
         chatName: 'Nino',
         inputFilePath: picked,
@@ -480,7 +512,7 @@ void main() {
       );
 
       final cubit = cubitFor(LockTarget.person(_nino));
-      await cubit.chooseFile(picked);
+      await cubit.chooseFiles([picked]);
       await cubit.lock();
       expect(cubit.state.phase, LockPhase.working);
       verify(
@@ -498,9 +530,9 @@ void main() {
       expect(cubit.state.progress, 0.5);
 
       cubit.pause();
-      verify(() => queue.pauseFile()).called(1);
+      verify(() => queue.pauseFiles(any(that: orderedEquals([1])))).called(1);
       cubit.resume();
-      verify(() => queue.resumeFile()).called(1);
+      verify(() => queue.resumeFiles(any(that: orderedEquals([1])))).called(1);
 
       const stored = 'chats/Nino (x)/beach-photo.jpg.fuzz';
       queueStates.add(
@@ -536,14 +568,15 @@ void main() {
       final queueStates = StreamController<FileProcessingState>();
       whenListen(queue, queueStates.stream);
       final cubit = cubitFor(LockTarget.person(_nino));
-      await cubit.chooseFile(picked);
+      await cubit.chooseFiles([picked]);
       await cubit.lock();
       cubit.cancel();
-      verify(() => queue.cancelFile()).called(1);
+      verify(() => queue.cancelFiles(any(that: orderedEquals([1])))).called(1);
       queueStates.add(
         FileProcessingState(
           processedFiles: [
             FileProcessingData(
+              id: 1,
               chatId: _chatId,
               chatName: 'Nino',
               inputFilePath: picked,

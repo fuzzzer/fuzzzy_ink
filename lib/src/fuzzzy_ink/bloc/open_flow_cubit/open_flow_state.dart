@@ -45,8 +45,13 @@ enum OpenPhase {
   working,
   password,
 
-  /// A message that came by link, recognised and waiting for the person's
-  /// Open: "Open the message from {name}?".
+  /// Several files, or one that is not for Open: listed by what each is
+  /// (`FilesPage`), nothing opened yet.
+  files,
+
+  /// Recognised and waiting for the person's Open: "Open the message from
+  /// {name}?". For what came by link or from another app, and for anything
+  /// that would put an older item out of reach.
   confirmMessage,
   openedText,
   openedFile,
@@ -169,6 +174,8 @@ class OpenFlowState {
     this.isBusy = false,
     this.pendingMessage,
     this.pendingFilePath,
+    this.filePaths = const [],
+    this.isOlderMissing = false,
   });
 
   final OpenPhase phase;
@@ -198,6 +205,13 @@ class OpenFlowState {
   /// Or the person's file it waits to open.
   final String? pendingFilePath;
 
+  /// [OpenPhase.confirmMessage]: something older from [chat] is missing, and
+  /// opening this one would put it out of reach for good.
+  final bool isOlderMissing;
+
+  /// What [OpenPhase.files] lists.
+  final List<String> filePaths;
+
   OpenFlowState copyWith({
     double? progress,
     bool? isPasswordWrong,
@@ -220,6 +234,8 @@ class OpenFlowState {
       isBusy: isBusy ?? this.isBusy,
       pendingMessage: pendingMessage,
       pendingFilePath: pendingFilePath,
+      filePaths: filePaths,
+      isOlderMissing: isOlderMissing,
     );
   }
 

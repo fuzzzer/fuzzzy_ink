@@ -47,11 +47,12 @@ Future<void> showAddPersonSheet(BuildContext context) {
 
 /// Lock → "Who's it for?" (step 1 of 2): connected people (waiting ones
 /// shown but off), then "Lock with a password". With no one connected, "Add
-/// a person first". A person goes on to `AppRouter.lockFor`.
+/// a person first". The choice goes on to the Lock flow, or to [onChosen].
 Future<void> showLockWhoSheet(
   BuildContext context, {
   required List<ChatGeneralData> people,
   required Set<String> verifiedChatIds,
+  void Function(LockPagePayload payload)? onChosen,
 }) {
   final localizations = context.fuzzzyInkLocalizations;
   final connected = people
@@ -87,10 +88,9 @@ Future<void> showLockWhoSheet(
                 trust: HomePage.trustOf(chat, verifiedChatIds),
                 onTap: () {
                   close();
-                  context.push(
-                    AppRouter.lockFor,
-                    extra: LockPagePayload(chat: chat),
-                  );
+                  final payload = LockPagePayload(chat: chat);
+                  if (onChosen != null) return onChosen(payload);
+                  context.push(AppRouter.lockFor, extra: payload);
                 },
               ),
             for (final chat in waiting)
@@ -120,6 +120,9 @@ Future<void> showLockWhoSheet(
               divider: false,
               onTap: () {
                 close();
+                if (onChosen != null) {
+                  return onChosen(const LockPagePayload.password());
+                }
                 context.push(AppRouter.lockWithPassword);
               },
             ),
