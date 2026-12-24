@@ -89,7 +89,10 @@ class GlobalBlocListeners extends StatelessWidget {
             // The messages lie above every page, the lock screen too, and
             // they name files: while the app is locked they are only counted.
             if (!context.read<FuzzyAuthStore>().state.status.hasAccess) {
-              UnfinishedFiles.add(failed.length);
+              UnfinishedFiles.add(
+                // One kept in the history is done: it opens from there.
+                failed.where((file) => file.keptFileKey == null).length,
+              );
               return;
             }
             final localizations = FuzzzyInkLocalizations.of(

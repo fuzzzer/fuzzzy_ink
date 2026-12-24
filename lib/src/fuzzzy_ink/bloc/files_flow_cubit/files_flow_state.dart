@@ -58,7 +58,7 @@ class ListedFile {
     this.outcome,
     this.wasStopped = false,
     this.tryAgain,
-    this.isHeldBack = false,
+    this.heldBackBy,
     this.isRivalReply = false,
   });
 
@@ -71,9 +71,12 @@ class ListedFile {
   /// Why it did not open this time; that passes, and its key is not spent.
   final OpenProblem? tryAgain;
 
-  /// Left alone, its key unspent, because an older one from the same person
-  /// could not be opened yet ([tryAgain]) and might be lost behind it.
-  final bool isHeldBack;
+  /// The [key] of an older one from the same person that could not be opened
+  /// yet ([tryAgain]). This one was left alone, its key unspent, because
+  /// opening it might have put the older one out of reach.
+  final String? heldBackBy;
+
+  bool get isHeldBack => heldBackBy != null;
 
   /// Another, different reply to the same invite is on the list
   /// ([RecognitionRepository.rivalReplies]).
@@ -143,7 +146,7 @@ class ListedFile {
       outcome: outcome ?? this.outcome,
       wasStopped: wasStopped,
       tryAgain: tryAgain,
-      isHeldBack: isHeldBack,
+      heldBackBy: heldBackBy,
       isRivalReply: isRivalReply ?? this.isRivalReply,
     );
   }

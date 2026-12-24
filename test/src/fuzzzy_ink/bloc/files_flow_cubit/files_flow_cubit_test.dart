@@ -520,6 +520,23 @@ void main() {
     });
 
     test(
+        'lent to Lock, still being read there when both close: gone (recheck, '
+        'C)', () async {
+      final copies = [h.picked('a.jpg'), h.picked('b.jpg')];
+      await cubit.addFiles(copies);
+      final lock = h.lockFlow(LockTarget.person(nino), ownsFiles: false);
+      final starting = lock.start(cubit.lendToLock());
+      expect(lock.state.isReading, isTrue);
+      await Future.wait([lock.close(), cubit.close()]);
+      await starting;
+      expect(
+        copies.map((copy) => File(copy).existsSync()),
+        everyElement(isFalse),
+      );
+      expect(h.started, isEmpty);
+    });
+
+    test(
         'lent to Lock and not used come back, and go with the page; one added '
         'inside Lock goes with Lock (review finding 4)', () async {
       final first = h.picked('first.jpg');
@@ -604,6 +621,166 @@ void main() {
     expect(tried, 1);
     expect(cubit.state.phase, FilesPhase.list);
     expect(names(cubit.state.needingPassword), ['p2.fuzz']);
+  });
+
+  group(
+      'the app locks in the middle of a run: it ends there, and the number '
+      'said after the unlock is right (recheck, B)', () {
+    tearDown(UnfinishedFiles.forget);
+
+    test('the running file ends before the page is gone', () async {
+      final all = [for (var i = 1; i <= 20; i++) 'f $i.fuzz'];
+      for (final name in all) {
+        h.isFrom(name == 'f 20.fuzz' ? mom : nino, name);
+      }
+      final running = h.jobs['f 5.fuzz'] = HandJob();
+      await cubit.addFiles([for (final name in all) h.own(name)]);
+      final run = cubit.openAll();
+      await until(() => h.started.length == 5);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      // The store is closed, the word goes round, the page stays a moment.
+      for (final name in all.skip(5)) {
+        h.refusals[name] = CryptoCoreFailureType.storeLocked;
+      }
+      UnfinishedFiles.appLocked();
+      running.complete();
+      await run;
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      await cubit.close();
+      expect(h.started, hasLength(5), reason: 'no file meets the closed store');
+      expect(UnfinishedFiles.takeAtUnlock(), 15);
+    });
+
+    test('a file faster than the word finds the store closed', () async {
+      final all = [for (var i = 1; i <= 6; i++) 'f $i.fuzz'];
+      for (final name in all) {
+        h.isFrom(name == 'f 6.fuzz' ? mom : nino, name);
+        if (name != 'f 1.fuzz') {
+          h.refusals[name] = CryptoCoreFailureType.storeLocked;
+        }
+      }
+      await cubit.addFiles([for (final name in all) h.own(name)]);
+      await cubit.openAll();
+      UnfinishedFiles.appLocked();
+      await cubit.close();
+      expect(h.started, ['f 1.fuzz', 'f 2.fuzz']);
+      expect(UnfinishedFiles.takeAtUnlock(), 5);
+    });
+
+    test(
+        'a file held back, a message on its way, and one with a password '
+        'count as well; a file that does open does not', () async {
+      h
+        ..isFrom(nino, 'a1.fuzz')
+        ..isFrom(nino, 'a2.fuzz')
+        ..isText('m.fuzz', CryptoCorePeekKind.message, chatId: momId)
+        ..peeks['p.fuzz'] =
+            const CryptoCorePeek(kind: CryptoCorePeekKind.passwordFile);
+      h.refusals['a1.fuzz'] = CryptoCoreFailureType.io;
+      final opening = Completer<void>();
+      var asked = false;
+      when(
+        () => h.crypto.decryptTextKept(
+          chatId: any(named: 'chatId'),
+          blob: any(named: 'blob'),
+        ),
+      ).thenAnswer((_) async {
+        asked = true;
+        await opening.future;
+        return const CryptoCoreFailure(CryptoCoreFailureType.storeLocked);
+      });
+      await cubit.addFiles([
+        h.own('a1.fuzz'),
+        h.own('a2.fuzz'),
+        h.own('m.fuzz', 'Fuzz/AwEC'),
+        h.own('p.fuzz'),
+        h.own('photo.jpg'),
+      ]);
+      final run = cubit.openAll();
+      await until(() => asked);
+      UnfinishedFiles.appLocked();
+      opening.complete();
+      await run;
+      await cubit.close();
+      expect(UnfinishedFiles.takeAtUnlock(), 4);
+    });
+
+    test(
+        'the running file proves damaged after the lock: it counts, and the '
+        'next one is not started', () async {
+      h
+        ..isFrom(nino, 'a.fuzz')
+        ..isFrom(nino, 'b.fuzz');
+      final running = h.jobs['a.fuzz'] = HandJob();
+      await cubit.addFiles([h.own('a.fuzz'), h.own('b.fuzz')]);
+      final run = cubit.openAll();
+      await until(() => h.started.length == 1);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      UnfinishedFiles.appLocked();
+      running.fail(CryptoCoreFailureType.corrupt);
+      await run;
+      await cubit.close();
+      expect(h.started, ['a.fuzz']);
+      expect(UnfinishedFiles.takeAtUnlock(), 2);
+    });
+
+    test('a message that comes back only after the page is gone counts',
+        () async {
+      h.isText('m.fuzz', CryptoCorePeekKind.message, chatId: momId);
+      final opening = Completer<void>();
+      var asked = false;
+      when(
+        () => h.crypto.decryptTextKept(
+          chatId: any(named: 'chatId'),
+          blob: any(named: 'blob'),
+        ),
+      ).thenAnswer((_) async {
+        asked = true;
+        await opening.future;
+        return const CryptoCoreFailure(CryptoCoreFailureType.tooOld);
+      });
+      await cubit.addFiles([h.own('m.fuzz', 'Fuzz/AwEC')]);
+      final run = cubit.openAll();
+      await until(() => asked);
+      UnfinishedFiles.appLocked();
+      await cubit.close();
+      opening.complete();
+      await run;
+      expect(UnfinishedFiles.takeAtUnlock(), 1);
+    });
+
+    test('a run that is over, and files nobody asked for, are not counted',
+        () async {
+      h.isFrom(nino, 'a.fuzz');
+      await cubit.addFiles([h.own('a.fuzz')]);
+      await cubit.openAll();
+      h.isFrom(nino, 'b.fuzz');
+      await cubit.addFiles([h.own('b.fuzz')]);
+      UnfinishedFiles.appLocked();
+      await cubit.close();
+      expect(UnfinishedFiles.takeAtUnlock(), 0);
+    });
+  });
+
+  test(
+      '"an older one has to open first" goes when that one is removed '
+      '(recheck, D)', () async {
+    for (final name in ['a.fuzz', 'b.fuzz', 'c.fuzz']) {
+      h.isFrom(nino, name);
+    }
+    h.refusals['a.fuzz'] = CryptoCoreFailureType.io;
+    await cubit.addFiles([
+      for (final name in ['a.fuzz', 'b.fuzz', 'c.fuzz']) h.own(name),
+    ]);
+    await cubit.openAll();
+    expect(listed('b.fuzz').heldBackBy, listed('a.fuzz').key);
+    // Removing another one changes nothing.
+    await cubit.removeFile(listed('c.fuzz').key);
+    expect(listed('b.fuzz').isHeldBack, isTrue);
+    await cubit.removeFile(listed('a.fuzz').key);
+    expect(listed('b.fuzz').isHeldBack, isFalse);
+    await cubit.openAll();
+    expect(names(cubit.state.opened), ['b.fuzz']);
   });
 
   test(

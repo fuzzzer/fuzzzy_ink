@@ -127,6 +127,11 @@ void main() {
       cryptoCoreService: mine,
       userFileStore: store,
       receiveQueue: queue,
+      sendQueue: FileProcessingCubit(
+        cryptoCoreService: mine,
+        userFileStore: store,
+        processingOption: const FileEncryptionOption(),
+      ),
       pendingWork: pendingWork,
     );
   });
@@ -347,6 +352,11 @@ void main() {
       messageDataRepository: messages,
       userFileStore: store,
       receiveQueue: queue,
+      sendQueue: FileProcessingCubit(
+        cryptoCoreService: mine,
+        userFileStore: store,
+        processingOption: const FileEncryptionOption(),
+      ),
       pendingWork: pendingWork,
       recognition: recognition,
     );

@@ -130,7 +130,14 @@ class LockFlowView extends StatelessWidget {
         final localizations = context.fuzzzyInkLocalizations;
         switch (state.phase) {
           case LockPhase.what when state.isReading && _startsAtOnce:
-            return const OpenReadingView();
+            // Back goes to the list the files came from, not past it.
+            return PopScope(
+              canPop: false,
+              onPopInvokedWithResult: (didPop, _) {
+                if (!didPop) _close(context);
+              },
+              child: const OpenReadingView(),
+            );
           case LockPhase.what:
             // Private while typing: no screenshots, no copy, no Fuzzz.
             return PopScope(

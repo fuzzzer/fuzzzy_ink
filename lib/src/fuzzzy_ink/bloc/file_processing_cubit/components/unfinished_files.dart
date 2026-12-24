@@ -5,9 +5,24 @@
 abstract final class UnfinishedFiles {
   static int _count = 0;
   static bool _isAppLocked = false;
+  static final Set<void Function()> _atLock = {};
+
+  /// Calls [stop] once, the moment the app locks: a run ends there, not half
+  /// a second later when its page is gone. Answers how to take it back.
+  static void Function() onAppLocked(void Function() stop) {
+    _atLock.add(stop);
+    return () => _atLock.remove(stop);
+  }
 
   /// The app is locking, before its screens close.
-  static void appLocked() => _isAppLocked = true;
+  static void appLocked() {
+    _isAppLocked = true;
+    final stops = _atLock.toList();
+    _atLock.clear();
+    for (final stop in stops) {
+      stop();
+    }
+  }
 
   static void add(int count) => _count += count;
 
@@ -27,5 +42,6 @@ abstract final class UnfinishedFiles {
   static void forget() {
     _count = 0;
     _isAppLocked = false;
+    _atLock.clear();
   }
 }

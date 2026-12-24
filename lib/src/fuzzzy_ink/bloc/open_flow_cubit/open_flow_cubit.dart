@@ -548,6 +548,7 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
 
   @override
   Future<void> close() async {
+    if (_passwordFileHandler != null) UnfinishedFiles.addAtLock(1);
     _passwordFileHandler?.cancel();
     await _queueSubscription?.cancel();
     await _rowSubscription?.cancel();

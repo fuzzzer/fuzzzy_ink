@@ -406,7 +406,10 @@ void main() {
               _from(nino, 'a.fuzz').file,
               tryAgain: OpenProblem.stillArriving,
             ),
-            ListedFile(_from(nino, 'b.fuzz').file, isHeldBack: true),
+            ListedFile(
+              _from(nino, 'b.fuzz').file,
+              heldBackBy: '/x/a.fuzz',
+            ),
           ],
         ),
         person: nino,
@@ -768,6 +771,37 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('screen.files')), findsNothing);
       expect(File(photo).existsSync(), isTrue);
+    });
+
+    testWidgets(
+        'back while Lock is still reading them goes to the list, not past it: '
+        'nothing is locked and the files are still there', (tester) async {
+      final reading = Completer<void>();
+      final photo = h.own('a.jpg');
+      await pumpPerson(tester);
+      await drop(tester, [photo]);
+      await show(tester, find.text('Lock for Nino'));
+      await tester.pumpAndSettle();
+      when(
+        () => h.crypto.peekFile(
+          inputPath: any(named: 'inputPath'),
+          chatIds: any(named: 'chatIds'),
+        ),
+      ).thenAnswer((_) async {
+        await reading.future;
+        return const CryptoCoreSuccess(
+          CryptoCorePeek(kind: CryptoCorePeekKind.notFuzzzy),
+        );
+      });
+      await tester.tap(find.byKey(const Key('btn.files.lock')));
+      await show(tester, find.byKey(const Key('screen.open.reading')));
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      reading.complete();
+      await show(tester, find.byKey(const Key('btn.files.lock')));
+      await tester.pumpAndSettle();
+      expect(find.text('1 file to lock'), findsOneWidget);
+      expect(h.started, isEmpty);
     });
 
     testWidgets(
