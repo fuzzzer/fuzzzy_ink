@@ -799,10 +799,10 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
   }
 
   @override
-  String get lockChooseFile => 'Zgjidh një skedar';
+  String get lockChooseFile => 'Zgjidh skedarë';
 
   @override
-  String get lockDropHint => 'Ose lëshoje këtu në kompjuter';
+  String get lockDropHint => 'Ose lëshoji këtu në kompjuter';
 
   @override
   String get lockChangeFile => 'Ndrysho';
@@ -876,10 +876,10 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
   String get flowDone => 'U krye';
 
   @override
-  String get openChooseFile => 'Zgjidh një skedar';
+  String get openChooseFile => 'Zgjidh skedarë';
 
   @override
-  String get openChooseFileHint => 'Një skedar .fuzz';
+  String get openChooseFileHint => 'Një ose më shumë skedarë .fuzz';
 
   @override
   String get openReading => 'Po lexohet…';
@@ -2633,23 +2633,23 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
 
   @override
   String dropForName(String name) {
-    return 'To lock for $name, or to open.';
+    return 'Për t\'i kyçur për $name, ose për t\'i hapur.';
   }
 
   @override
   String get dropUnreadable =>
-      'Couldn\'t read what you dropped. Save it on this computer first, then drop it here.';
+      'Nuk u lexua ajo që lëshove. Ruaje fillimisht në këtë kompjuter, pastaj lëshoje këtu.';
 
   @override
-  String get filesTitle => 'Your files';
+  String get filesTitle => 'Skedarët e tu';
 
   @override
   String filesToLock(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count files to lock',
-      one: '1 file to lock',
+      other: '$count skedarë për t\'u kyçur',
+      one: '1 skedar për t\'u kyçur',
     );
     return '$_temp0';
   }
@@ -2659,27 +2659,27 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count files to open',
-      one: '1 file to open',
+      other: '$count skedarë për t\'u hapur',
+      one: '1 skedar për t\'u hapur',
     );
     return '$_temp0';
   }
 
   @override
-  String get filesNotUsable => 'Can\'t use these';
+  String get filesNotUsable => 'Nuk mund të përdoren';
 
   @override
-  String get filesNotOpened => 'Not opened';
+  String get filesNotOpened => 'Të pahapura';
 
   @override
-  String get filesNotLocked => 'Not locked';
+  String get filesNotLocked => 'Të pakyçura';
 
   @override
-  String get filesAdd => 'Add files';
+  String get filesAdd => 'Shto skedarë';
 
   @override
   String filesRemove(String file) {
-    return 'Remove $file';
+    return 'Hiq $file';
   }
 
   @override
@@ -2687,77 +2687,78 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count files were already in the list.',
-      one: '1 file was already in the list.',
+      other: '$count skedarë ishin tashmë në listë.',
+      one: '1 skedar ishte tashmë në listë.',
     );
     return '$_temp0';
   }
 
   @override
   String get filesFinishOthersFirst =>
-      'Lock or open the other files first, or remove them.';
+      'Kyç ose hap fillimisht skedarët e tjerë, ose hiqi.';
 
   @override
   String filesLockWhenConnected(String name) {
-    return 'You can lock for $name once you\'re connected.';
+    return 'Mund të kyçësh për $name pasi të lidheni.';
   }
 
   @override
   String fileFromOther(String name) {
-    return 'From $name, so it goes into $name\'s history.';
+    return 'Nga $name, prandaj shkon në historikun me $name.';
   }
 
   @override
   String fileMessageFrom(String name) {
-    return 'A message from $name';
+    return 'Një mesazh nga $name';
   }
 
   @override
-  String get fileInvite => 'An invite';
+  String get fileInvite => 'Një ftesë';
 
   @override
   String fileReplyFor(String name) {
-    return 'An acceptance for your invite to $name';
+    return 'Një pranim i ftesës sate për $name';
   }
 
   @override
   String fileRivalReplies(String name) {
-    return 'There are two different acceptances for your invite to $name, so someone else may have accepted it. Ask $name which one is theirs and remove the other.';
+    return 'Ka dy pranime të ndryshme të ftesës sate për $name, prandaj mund ta ketë pranuar dikush tjetër. Pyet $name cili i përket dhe hiq tjetrin.';
   }
 
   @override
-  String get fileIsFolder => 'This is a folder. Add the files that are in it.';
+  String get fileIsFolder =>
+      'Kjo është një dosje. Shto skedarët që janë brenda.';
 
   @override
   String get fileMissing =>
-      'It isn\'t there any more. It may have been moved or deleted.';
+      'Nuk është më aty. Mund të jetë zhvendosur ose fshirë.';
 
   @override
   String get fileOnlyNamedLocked =>
-      'Named .fuzz, but Fuzzzy Ink didn\'t lock it.';
+      'Ka .fuzz në emër, por Fuzzzy Ink nuk e ka kyçur.';
 
   @override
-  String get fileStopped => 'Stopped before it was opened.';
+  String get fileStopped => 'U ndal para se të hapej.';
 
   @override
-  String get fileNotLocked => 'Couldn\'t lock this one. Try it again.';
+  String get fileNotLocked => 'Ky nuk u kyç. Provoje sërish.';
 
   @override
-  String get fileRead => 'Read';
+  String get fileRead => 'Lexo';
 
   @override
   String fileOpenNamed(String file) {
-    return 'Open $file';
+    return 'Hap $file';
   }
 
   @override
   String fileSaveNamed(String file) {
-    return 'Save $file';
+    return 'Ruaj $file';
   }
 
   @override
   String workingFileOf(int position, int total) {
-    return 'File $position of $total';
+    return 'Skedari $position nga $total';
   }
 
   @override
@@ -2765,22 +2766,22 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'These $count files are for Open, not for Lock',
-      one: 'This file is for Open, not for Lock',
+      other: 'Këta $count skedarë janë për t\'u hapur, jo për t\'u kyçur',
+      one: 'Ky skedar është për t\'u hapur, jo për t\'u kyçur',
     );
     return '$_temp0';
   }
 
   @override
-  String get lockAnyway => 'Lock anyway';
+  String get lockAnyway => 'Kyç gjithsesi';
 
   @override
   String lockedFilesForName(int count, String name) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count files locked for $name',
-      one: '1 file locked for $name',
+      other: '$count skedarë të kyçur për $name',
+      one: '1 skedar i kyçur për $name',
     );
     return '$_temp0';
   }
@@ -2790,18 +2791,18 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count files locked with a password',
-      one: '1 file locked with a password',
+      other: '$count skedarë të kyçur me fjalëkalim',
+      one: '1 skedar i kyçur me fjalëkalim',
     );
     return '$_temp0';
   }
 
   @override
-  String get lockedFilesNone => 'Nothing was locked';
+  String get lockedFilesNone => 'Nuk u kyç asgjë';
 
   @override
   String lockedOpenTogether(String name) {
-    return 'Ask $name to open them all together, or the oldest first. Whoever opens the newest first can\'t open the oldest any more.';
+    return 'Kërkoji $name t\'i hapë të gjithë bashkë, ose më të vjetrit të parët. Kush hap më të rinjtë të parët, më të vjetrit nuk mund t\'i hapë më.';
   }
 
   @override
@@ -2809,25 +2810,25 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'Share $count locked files',
-      one: 'Share 1 locked file',
+      other: 'Ndaj $count skedarë të kyçur',
+      one: 'Ndaj 1 skedar të kyçur',
     );
     return '$_temp0';
   }
 
   @override
-  String get shareSendFiles => 'Send as files';
+  String get shareSendFiles => 'Dërgo si skedarë';
 
   @override
-  String get shareSendFilesHint => 'All of them together';
+  String get shareSendFilesHint => 'Të gjithë bashkë';
 
   @override
   String openPasswordFiles(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count files need a password',
-      one: '1 file needs its password',
+      other: '$count skedarë kërkojnë fjalëkalim',
+      one: '1 skedar kërkon fjalëkalimin e tij',
     );
     return '$_temp0';
   }
@@ -2837,27 +2838,28 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'That opened some. $count files need another password.',
-      one: 'That opened the others. 1 file needs another password.',
+      other:
+          'Me këtë u hapën disa. $count skedarë kërkojnë një fjalëkalim tjetër.',
+      one: 'Me këtë u hapën të tjerët. 1 skedar kërkon një fjalëkalim tjetër.',
     );
     return '$_temp0';
   }
 
   @override
   String fileHeldBack(String name) {
-    return 'Not opened yet. An older one from $name has to open first.';
+    return 'Ende i pahapur. Duhet të hapet fillimisht një më i vjetër nga $name.';
   }
 
   @override
-  String get openOlderTitle => 'Something older is missing';
+  String get openOlderTitle => 'Mungon diçka më e vjetër';
 
   @override
   String openOlderMissing(String name) {
-    return 'Older things from $name aren\'t here. If they sent you more, open that first: after these, it may not open any more.';
+    return 'Gjërat më të vjetra nga $name nuk janë këtu. Nëse të ka dërguar edhe gjë tjetër, hape fillimisht: pas këtyre, mund të mos hapet më.';
   }
 
   @override
-  String get openAnyway => 'Open anyway';
+  String get openAnyway => 'Hap gjithsesi';
 
   @override
   String filesSameName(int count) {
@@ -2865,9 +2867,9 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
       count,
       locale: localeName,
       other:
-          'Some files had the same name, so $count of them did not arrive. Pick those again, one at a time.',
+          'Disa skedarë kishin të njëjtin emër, prandaj $count prej tyre nuk erdhën. Zgjidhi ata sërish, një nga një.',
       one:
-          'Two files had the same name, so only one arrived. Pick the other one again.',
+          'Dy skedarë kishin të njëjtin emër, prandaj erdhi vetëm njëri. Zgjidhe sërish tjetrin.',
     );
     return '$_temp0';
   }
@@ -2877,22 +2879,23 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'The app locked before $count files were done. Choose them again.',
-      one: 'The app locked before 1 file was done. Choose it again.',
+      other:
+          'Aplikacioni u kyç para se $count skedarë të ishin gati. Zgjidhi sërish.',
+      one: 'Aplikacioni u kyç para se 1 skedar të ishte gati. Zgjidhe sërish.',
     );
     return '$_temp0';
   }
 
   @override
-  String get lockedNowSendThem => 'Now send them.';
+  String get lockedNowSendThem => 'Tani dërgoji.';
 
   @override
   String lockOnlyNameOnceEach(String name) {
-    return 'Only $name can open them, each one once.';
+    return 'Vetëm $name mund t\'i hapë, secilin nga një herë.';
   }
 
   @override
   String shareLineFilesForName(String name) {
-    return 'Only $name can open them.';
+    return 'Vetëm $name mund t\'i hapë.';
   }
 }
