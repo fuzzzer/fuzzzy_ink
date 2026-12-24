@@ -330,7 +330,10 @@ void main() {
     await list.openAll();
     expect(list.state.opened.single.file.name, 'z-mom.fuzz');
     expect(list.state.unusable.single.file.setback, FileSetback.missing);
-    expect(list.state.toOpen.single.isHeldBack, isTrue);
+    // Nino's second one stays, unopened; with the first one gone from the
+    // disk, nothing says any more that it must open first.
+    expect(list.state.toOpen.single.file.filePath, b);
+    expect(list.state.toOpen.single.isHeldBack, isFalse);
   });
 
   test(

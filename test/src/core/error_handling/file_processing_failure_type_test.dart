@@ -7,7 +7,7 @@ void main() {
     expect(
       FileProcessingFailureType.unprotected.toUiMessage(en),
       "This file isn't quantum-protected, so it wasn't opened. Ask them to "
-      'send it again.',
+      'lock it again.',
     );
   });
 }
