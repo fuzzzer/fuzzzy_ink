@@ -773,35 +773,71 @@ void main() {
       expect(File(photo).existsSync(), isTrue);
     });
 
-    testWidgets(
-        'back while Lock is still reading them goes to the list, not past it: '
-        'nothing is locked and the files are still there', (tester) async {
-      final reading = Completer<void>();
-      final photo = h.own('a.jpg');
+    /// Drops six files, presses Lock and leaves with [goBack] while the third
+    /// is being read: the list looks at all six again before Lock is off the
+    /// page, so Lock is through with its reading first.
+    Future<void> leaveWhileReading(
+      WidgetTester tester,
+      Future<void> Function() goBack,
+    ) async {
       await pumpPerson(tester);
-      await drop(tester, [photo]);
+      await drop(tester, [for (var i = 1; i <= 6; i++) h.own('p $i.jpg')]);
       await show(tester, find.text('Lock for Nino'));
       await tester.pumpAndSettle();
+      var asked = 0;
       when(
         () => h.crypto.peekFile(
           inputPath: any(named: 'inputPath'),
           chatIds: any(named: 'chatIds'),
         ),
       ).thenAnswer((_) async {
-        await reading.future;
+        asked++;
+        await Future<void>.delayed(const Duration(milliseconds: 40));
         return const CryptoCoreSuccess(
           CryptoCorePeek(kind: CryptoCorePeekKind.notFuzzzy),
         );
       });
       await tester.tap(find.byKey(const Key('btn.files.lock')));
       await show(tester, find.byKey(const Key('screen.open.reading')));
-      await tester.binding.handlePopRoute();
+      for (var i = 0; i < 400 && asked < 3; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(asked, 3);
+      await goBack();
       await tester.pump();
-      reading.complete();
-      await show(tester, find.byKey(const Key('btn.files.lock')));
-      await tester.pumpAndSettle();
-      expect(find.text('1 file to lock'), findsOneWidget);
+      // Time enough for Lock to be through with the reading as well. Never
+      // "until it settles": a lock that runs after all turns for ever.
+      for (var i = 0; i < 60; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
       expect(h.started, isEmpty);
+      expect(find.text('6 files to lock'), findsOneWidget);
+      expect(h.sendQueue.state.toBeProcessedFiles, isEmpty);
+      expect(h.sendQueue.state.processedFiles, isEmpty);
+    }
+
+    testWidgets(
+        'back while Lock is still reading six files stops it: none is locked, '
+        'and all are still there', (tester) async {
+      await leaveWhileReading(tester, tester.binding.handlePopRoute);
+    });
+
+    testWidgets('pressed twice, back does not leave the list as well',
+        (tester) async {
+      await leaveWhileReading(tester, () async {
+        await tester.binding.handlePopRoute();
+        await tester.binding.handlePopRoute();
+      });
+      // And from there they can still be locked, once each.
+      await tester.tap(find.byKey(const Key('btn.files.lock')));
+      await show(tester, find.text('6 files locked for Nino'));
+      expect(h.started, hasLength(6));
     });
 
     testWidgets(

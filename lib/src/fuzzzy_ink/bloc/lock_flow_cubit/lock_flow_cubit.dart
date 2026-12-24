@@ -81,6 +81,7 @@ class LockFlowCubit extends Cubit<LockFlowState> {
   /// How this run's files ended so far.
   final Map<LockFileChoice, LockFileResult> _ended = {};
   bool _isStopping = false;
+  bool _isLeft = false;
 
   StreamSubscription<FileProcessingState>? _queueSubscription;
   StreamSubscription<NewMessageAdded>? _rowSubscription;
@@ -107,6 +108,21 @@ class LockFlowCubit extends Cubit<LockFlowState> {
     if (!isClosed && !target.isPassword) await lock();
   }
 
+  /// Back was pressed. From here on nothing is started, also not by files
+  /// that are still being read ([start]): the screen that gave them needs a
+  /// moment to look at them again before this flow closes.
+  ///
+  /// False when it came too late, in the moment locking began: that is
+  /// stopped like with Cancel, and what was locked by then is shown.
+  bool leave() {
+    if (state.phase == LockPhase.what) {
+      _isLeft = true;
+      return true;
+    }
+    cancel();
+    return false;
+  }
+
   Future<void> _take(List<String> filePaths, {bool replaces = false}) async {
     if (state.phase != LockPhase.what || state.isBusy || filePaths.isEmpty) {
       return;
@@ -118,7 +134,7 @@ class LockFlowCubit extends Cubit<LockFlowState> {
   /// Nothing is locked or spent here: names and sizes are read, and the core
   /// is asked which files are locked already.
   Future<void> _recognise(List<String> filePaths, bool replaces) async {
-    if (isClosed || state.phase != LockPhase.what) return;
+    if (isClosed || _isLeft || state.phase != LockPhase.what) return;
     emit(
       state.copyWith(
         kind: LockKind.file,
@@ -145,7 +161,8 @@ class LockFlowCubit extends Cubit<LockFlowState> {
         for (final file in state.alreadyLocked) file.key,
       },
     );
-    if (isClosed) return;
+    // Left: it stays at "Reading" until the list is back.
+    if (isClosed || _isLeft) return;
     emit(
       state.copyWith(
         isReading: false,
@@ -226,7 +243,10 @@ class LockFlowCubit extends Cubit<LockFlowState> {
   /// Locks what was written or chosen. [password] is used only when the
   /// target is [LockTarget.password].
   Future<void> lock({String text = '', String password = ''}) async {
-    if (state.phase != LockPhase.what || state.isBusy || state.isReading) {
+    if (_isLeft ||
+        state.phase != LockPhase.what ||
+        state.isBusy ||
+        state.isReading) {
       return;
     }
 

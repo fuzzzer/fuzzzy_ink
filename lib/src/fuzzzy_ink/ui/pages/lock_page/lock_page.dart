@@ -84,7 +84,10 @@ class LockFlowView extends StatelessWidget {
 
   bool get _startsAtOnce => onFinished != null && chat != null;
 
+  /// Every way back from "What" and "Reading": the button, the system's back
+  /// and its gesture.
   void _close(BuildContext context) {
+    if (!context.read<LockFlowCubit>().leave()) return;
     final onFinished = this.onFinished;
     if (onFinished != null) return onFinished(const {}, null);
     context.goBack();

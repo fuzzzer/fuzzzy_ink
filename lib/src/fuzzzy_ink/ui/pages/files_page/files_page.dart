@@ -72,6 +72,9 @@ class _FilesFlowViewState extends State<FilesFlowView> {
   LockPagePayload? _locking;
   List<String> _lockingPaths = const [];
 
+  /// Lock is done and its files are being looked at again.
+  bool _isComingBack = false;
+
   /// The opened message that is being read, by the key of its file.
   String? _readingKey;
   bool _isPicking = false;
@@ -107,12 +110,15 @@ class _FilesFlowViewState extends State<FilesFlowView> {
   }
 
   Future<void> _lockFinished(Set<String> lockedPaths, int? rowId) async {
+    if (_isComingBack) return;
+    _isComingBack = true;
     final chat = _locking?.chat;
     if (chat != null && lockedPaths.isNotEmpty) {
       _lockedFor[chat.chatId] = (chat, rowId);
     }
     await _cubit.markLocked(lockedPaths, chat: chat);
     if (!mounted) return;
+    _isComingBack = false;
     if (_cubit.state.files.isEmpty) return _leave();
     // All done, and Lock has shown how each file ended: nothing to come
     // back to.

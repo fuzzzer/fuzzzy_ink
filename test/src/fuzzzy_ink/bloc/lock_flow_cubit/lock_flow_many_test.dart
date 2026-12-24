@@ -309,4 +309,33 @@ void main() {
       expect(File(copy).existsSync(), isTrue);
     });
   });
+
+  group('left (last look, G)', () {
+    test('while it reads: nothing is locked, also not when asked again',
+        () async {
+      final cubit = h.lockFlow(LockTarget.person(nino), ownsFiles: false);
+      final files = [for (var i = 1; i <= 6; i++) h.own('p $i.jpg')];
+      final starting = cubit.start(files);
+      expect(cubit.state.isReading, isTrue);
+      expect(cubit.leave(), isTrue);
+      await starting;
+      await cubit.lock();
+      expect(h.started, isEmpty);
+      expect(h.sendQueue.state.toBeProcessedFiles, isEmpty);
+      expect(cubit.state.isReading, isTrue, reason: 'no other screen flashes');
+      await cubit.close();
+    });
+
+    test('in the moment locking began: it is stopped, and says how it ended',
+        () async {
+      final cubit = h.lockFlow(LockTarget.person(nino), ownsFiles: false);
+      h.jobs['p 1.jpg'] = HandJob();
+      await cubit.start([for (var i = 1; i <= 6; i++) h.own('p $i.jpg')]);
+      expect(cubit.leave(), isFalse);
+      await until(() => !cubit.state.phase.isWorking);
+      expect(cubit.state.lockedPaths, isEmpty);
+      expect(h.started.length, lessThan(2));
+      await cubit.close();
+    });
+  });
 }
