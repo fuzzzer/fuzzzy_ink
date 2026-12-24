@@ -12,6 +12,7 @@ import 'fuzzzy_ink_localizations_de.dart';
 import 'fuzzzy_ink_localizations_en.dart';
 import 'fuzzzy_ink_localizations_es.dart';
 import 'fuzzzy_ink_localizations_fil.dart';
+import 'fuzzzy_ink_localizations_fr.dart';
 import 'fuzzzy_ink_localizations_hr.dart';
 import 'fuzzzy_ink_localizations_it.dart';
 import 'fuzzzy_ink_localizations_ka.dart';
@@ -113,6 +114,7 @@ abstract class FuzzzyInkLocalizations {
     Locale('en'),
     Locale('es'),
     Locale('fil'),
+    Locale('fr'),
     Locale('hr'),
     Locale('it'),
     Locale('ka'),
@@ -4570,6 +4572,7 @@ class _FuzzzyInkLocalizationsDelegate
         'en',
         'es',
         'fil',
+        'fr',
         'hr',
         'it',
         'ka',
@@ -4599,6 +4602,8 @@ FuzzzyInkLocalizations lookupFuzzzyInkLocalizations(Locale locale) {
       return FuzzzyInkLocalizationsEs();
     case 'fil':
       return FuzzzyInkLocalizationsFil();
+    case 'fr':
+      return FuzzzyInkLocalizationsFr();
     case 'hr':
       return FuzzzyInkLocalizationsHr();
     case 'it':
