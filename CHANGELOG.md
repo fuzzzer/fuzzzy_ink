@@ -24,6 +24,9 @@ All notable changes to Fuzzzy Ink are documented here. The format follows
   Filipino, Croatian, Albanian, Swahili and Zulu, with the iPhone's Face ID prompt. The app follows a phone set to
   one of them and lists them under Language; a phone in any other language still gets English. Check pictures keep
   their English names in these languages.
+- **Five more languages** (agent translated), 15 in all: German, Italian, Spanish, French and Portuguese (Brazilian
+  wording), with the iPhone's Face ID prompt. They work like the eight above: the app follows the phone, and check
+  pictures keep their English names.
 
 ### Security
 - **Protection against future quantum computers.** Someone who records your messages today and one day owns a
