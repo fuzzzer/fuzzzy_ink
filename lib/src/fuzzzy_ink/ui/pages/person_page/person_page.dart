@@ -203,11 +203,26 @@ class _ProvidedPersonPageState extends State<ProvidedPersonPage> {
   }
 
   /// Open what they sent; Done comes back here.
-  Future<void> _openFrom() {
+  Future<void> _openFrom(ChatGeneralData chat) {
     return _runAndReload(
       () => context.push(
         AppRouter.open,
-        extra: const OpenPagePayload(returnsToPerson: true),
+        extra: OpenPagePayload(person: chat, returnsToPerson: true),
+      ),
+    );
+  }
+
+  /// Files dropped anywhere on the page (a computer): the next screen says
+  /// what they are and offers Lock or Open. Nothing starts by itself.
+  Future<void> _dropped(ChatGeneralData chat, List<String> filePaths) {
+    return _runAndReload(
+      () => context.push(
+        AppRouter.files,
+        extra: FilesPagePayload(
+          filePaths: filePaths,
+          person: chat,
+          returnsToPerson: true,
+        ),
       ),
     );
   }
@@ -323,44 +338,50 @@ class _ProvidedPersonPageState extends State<ProvidedPersonPage> {
             ? '?'
             : chat.chatName.trim().characters.first.toUpperCaseFor(context);
 
-        return Scaffold(
-          key: const Key('screen.person'),
-          backgroundColor: colors.ground,
-          body: SafeArea(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                FlowHeader(
-                  qaId: 'person',
-                  title: chat.chatName,
-                  line: true,
-                  avatar: ExcludeSemantics(
-                    child: FuzzzyAvatar(
-                      initials: initial,
+        return FileDropArea(
+          line: chat.setupStatus == ChatSetupStatus.connected
+              ? context.fuzzzyInkLocalizations.dropForName(chat.chatName)
+              : null,
+          onDropped: (filePaths) => _dropped(chat, filePaths),
+          child: Scaffold(
+            key: const Key('screen.person'),
+            backgroundColor: colors.ground,
+            body: SafeArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  FlowHeader(
+                    qaId: 'person',
+                    title: chat.chatName,
+                    line: true,
+                    avatar: ExcludeSemantics(
+                      child: FuzzzyAvatar(
+                        initials: initial,
+                      ),
                     ),
+                    actions: [
+                      FuzzzyIconButton(
+                        qaId: 'person.more',
+                        icon: const Icon(Icons.more_horiz),
+                        semanticLabel: context.fuzzzyInkLocalizations
+                            .personMoreFor(chat.chatName),
+                        onPressed: () => _openMenu(chat, trust),
+                      ),
+                    ],
                   ),
-                  actions: [
-                    FuzzzyIconButton(
-                      qaId: 'person.more',
-                      icon: const Icon(Icons.more_horiz),
-                      semanticLabel: context.fuzzzyInkLocalizations
-                          .personMoreFor(chat.chatName),
-                      onPressed: () => _openMenu(chat, trust),
-                    ),
-                  ],
-                ),
-                Expanded(
-                  child: trust == PersonTrust.waiting
-                      ? _waiting(context, chat)
-                      : _connected(
-                          context,
-                          chat,
-                          trust,
-                          protection,
-                          mismatch: mismatch,
-                        ),
-                ),
-              ],
+                  Expanded(
+                    child: trust == PersonTrust.waiting
+                        ? _waiting(context, chat)
+                        : _connected(
+                            context,
+                            chat,
+                            trust,
+                            protection,
+                            mismatch: mismatch,
+                          ),
+                  ),
+                ],
+              ),
             ),
           ),
         );
@@ -499,7 +520,7 @@ class _ProvidedPersonPageState extends State<ProvidedPersonPage> {
                           label: localizations.homeOpenTitle,
                           icon: const Icon(CupertinoIcons.lock_open),
                           variant: FuzzzyButtonVariant.secondary,
-                          onPressed: _openFrom,
+                          onPressed: () => _openFrom(chat),
                         ),
                       ),
                     ],
