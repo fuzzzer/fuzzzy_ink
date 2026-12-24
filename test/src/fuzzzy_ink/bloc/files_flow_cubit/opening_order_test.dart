@@ -330,7 +330,15 @@ void main() {
     await list.openAll();
     expect(list.state.opened.single.file.name, 'z-mom.fuzz');
     expect(list.state.unusable.single.file.setback, FileSetback.missing);
-    expect(list.state.toOpen.single.isHeldBack, isTrue);
+    // Left alone, its key unspent; with the older one gone from the disk it
+    // no longer says that it waits for it, and opens when asked again.
+    expect(list.state.toOpen.single.file.name, 'a 2.jpg.fuzz');
+    expect(list.state.toOpen.single.isHeldBack, isFalse);
+    await list.openAll();
+    expect(
+      list.state.opened.map((file) => file.file.name),
+      unorderedEquals(['a 2.jpg.fuzz', 'z-mom.fuzz']),
+    );
   });
 
   test(
