@@ -71,8 +71,8 @@ Future<bool> _shareAsFile(
   BuildContext context,
   SealedShareContent content,
 ) async {
-  final filePath = content.filePath;
-  if (filePath == null) {
+  final filePaths = content.filePaths;
+  if (filePaths.isEmpty) {
     return ShareHelper.shareTextAsFile(
       content.sealedText,
       fileName: content.fileName,
@@ -83,19 +83,19 @@ Future<bool> _shareAsFile(
   }
   try {
     if (Platform.isAndroid) {
-      await DeviceFileInteractor.shareFile(
-        filePath,
+      await DeviceFileInteractor.shareSealedFiles(
+        filePaths,
         store: sl.get<UserFileStore>(),
-        context: context,
       );
       return false;
     }
     return await ShareHelper.shareXFiles(
       [
-        XFile(
-          filePath,
-          mimeType: DeviceFileInteractor.explicitMimeType(filePath),
-        ),
+        for (final filePath in filePaths)
+          XFile(
+            filePath,
+            mimeType: DeviceFileInteractor.explicitMimeType(filePath),
+          ),
       ],
       context: context,
     );
@@ -172,7 +172,9 @@ class _ShareSheetBodyState extends State<_ShareSheetBody> {
       SealedShareKind.message ||
       SealedShareKind.passwordText =>
         localizations.shareTitleMessage,
-      SealedShareKind.file => localizations.shareTitleFile,
+      SealedShareKind.file => content.filePaths.length > 1
+          ? localizations.shareTitleFiles(content.filePaths.length)
+          : localizations.shareTitleFile,
     };
     final line = switch (content.kind) {
       SealedShareKind.invitation => localizations.shareLineInvite,
@@ -225,8 +227,12 @@ class _ShareSheetBodyState extends State<_ShareSheetBody> {
           _ShareRow(
             qaId: 'share.file',
             icon: Icons.description_outlined,
-            title: localizations.shareSendFile,
-            hint: localizations.shareSendFileHint,
+            title: content.filePaths.length > 1
+                ? localizations.shareSendFiles
+                : localizations.shareSendFile,
+            hint: content.filePaths.length > 1
+                ? localizations.shareSendFilesHint
+                : localizations.shareSendFileHint,
             onTap: () => pick(_Pick.file),
           ),
         if (!content.isFile)

@@ -58,6 +58,10 @@ class UserFiles(private val activity: Activity) : MethodChannel.MethodCallHandle
                     shareFile(call.argument<String>("path")!!, call.argument<String>("mimeType"))
                     result.success(null)
                 }
+                "shareFiles" -> {
+                    shareFiles(call.argument<List<String>>("paths")!!)
+                    result.success(null)
+                }
                 "incomingName" -> result.success(incomingName(Uri.parse(call.argument<String>("uri")!!)))
                 "copyIncoming" -> copyIncoming(
                     uri = Uri.parse(call.argument<String>("uri")!!),
@@ -132,14 +136,18 @@ class UserFiles(private val activity: Activity) : MethodChannel.MethodCallHandle
     // ---------------------------------------------------------------------
 
     /** Only a file inside the hand-off folder is shared; the Dart side copies anything else there first. */
-    private fun shareFile(path: String, mimeType: String?) {
+    private fun handoffFile(path: String): File {
         val file = File(path)
         if (!file.isFile) throw FileNotFoundException(path)
         val handoff = File(activity.filesDir, HANDOFF_FOLDER).canonicalFile
         if (!file.canonicalPath.startsWith(handoff.path + File.separator)) {
             throw FileNotFoundException("$path is not in the hand-off folder")
         }
+        return file
+    }
 
+    private fun shareFile(path: String, mimeType: String?) {
+        val file = handoffFile(path)
         val uri = FileProvider.getUriForFile(activity, fileProviderAuthority, file)
         val type = mimeType ?: mimeTypeFor(file.name)
         val send = Intent(Intent.ACTION_SEND)
@@ -149,6 +157,21 @@ class UserFiles(private val activity: Activity) : MethodChannel.MethodCallHandle
         // The grant must ride on the ClipData too, or a chooser target on
         // some OEM builds sees the URI without permission.
         send.clipData = ClipData.newUri(activity.contentResolver, file.name, uri)
+        activity.startActivity(Intent.createChooser(send, null))
+    }
+
+    /** Several sealed files in one share, each a plain binary (see [mimeTypeFor]). */
+    private fun shareFiles(paths: List<String>) {
+        val files = paths.map { handoffFile(it) }
+        val uris = ArrayList(files.map { FileProvider.getUriForFile(activity, fileProviderAuthority, it) })
+        val send = Intent(Intent.ACTION_SEND_MULTIPLE)
+            .setType(BINARY_MIME_TYPE)
+            .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // The grant rides on the ClipData too, as in [shareFile].
+        val clip = ClipData.newUri(activity.contentResolver, files.first().name, uris.first())
+        uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+        send.clipData = clip
         activity.startActivity(Intent.createChooser(send, null))
     }
 

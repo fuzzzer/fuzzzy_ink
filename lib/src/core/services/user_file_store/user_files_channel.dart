@@ -34,6 +34,12 @@ class UserFilesChannel {
         {'path': path, 'mimeType': mimeType},
       );
 
+  /// Opens one share sheet for all of [paths], which must be inside the
+  /// hand-off folder. They travel as plain binaries: only sealed files go
+  /// out together.
+  Future<void> shareFiles(List<String> paths) =>
+      _channel.invokeMethod<void>('shareFiles', {'paths': paths});
+
   /// The name the provider gives the file at content [uri], if any.
   Future<String?> incomingName(String uri) =>
       _channel.invokeMethod<String>('incomingName', {'uri': uri});

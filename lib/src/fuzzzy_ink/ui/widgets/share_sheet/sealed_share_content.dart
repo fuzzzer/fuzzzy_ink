@@ -38,7 +38,7 @@ class SealedShareContent {
     required this.link,
     required this.fileName,
     this.kind = SealedShareKind.message,
-    this.filePath,
+    this.filePaths = const [],
   });
 
   /// [invitation] is the core's `Fuzz/` text.
@@ -79,12 +79,17 @@ class SealedShareContent {
 
   /// The locked `.fuzz` file at [filePath], sent as that file only. Too big
   /// for a link or a QR code, and never copied.
-  factory SealedShareContent.lockedFile(String filePath) => SealedShareContent(
+  factory SealedShareContent.lockedFile(String filePath) =>
+      SealedShareContent.lockedFiles([filePath]);
+
+  /// Several locked files, handed to the system in one share.
+  factory SealedShareContent.lockedFiles(List<String> filePaths) =>
+      SealedShareContent(
         sealedText: '',
         link: null,
-        fileName: path.basename(filePath),
+        fileName: path.basename(filePaths.first),
         kind: SealedShareKind.file,
-        filePath: filePath,
+        filePaths: filePaths,
       );
 
   /// A QR code this long still scans from a phone screen.
@@ -95,10 +100,10 @@ class SealedShareContent {
   final String fileName;
   final SealedShareKind kind;
 
-  /// Set for a locked file: the file itself is what is sent.
-  final String? filePath;
+  /// Set for locked files: the files themselves are what is sent.
+  final List<String> filePaths;
 
-  bool get isFile => filePath != null;
+  bool get isFile => filePaths.isNotEmpty;
 
   bool get canShowQrCode => link != null && link!.length <= maxQrCodeLinkLength;
 }
