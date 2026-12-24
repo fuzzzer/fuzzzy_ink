@@ -268,10 +268,9 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
       if (sender == null) continue;
       byPerson.putIfAbsent(sender.chatId, () => []).add(listed);
     }
-    for (final items in byPerson.values) {
-      items.sort(ListedFile.compareLocked);
-    }
-    return byPerson;
+    return byPerson.map(
+      (chatId, items) => MapEntry(chatId, ListedFile.inLockOrder(items)),
+    );
   }
 
   Future<List<ChatGeneralData>> _missingOlder(

@@ -7,7 +7,8 @@ import 'package:mocktail/mocktail.dart';
 import 'package:path/path.dart' as path;
 
 import '../../../../helpers/crypto_core_test_init.dart';
-import '../../../../helpers/many_files_harness.dart' show nino, ninoId, until;
+import '../../../../helpers/many_files_harness.dart' as harness;
+import '../../../../helpers/published_chat.dart';
 
 class _People extends Mock implements ChatGeneralDataListRepository {}
 
@@ -42,20 +43,21 @@ void main() {
   late _Messages messages;
   late List<MessageData> history;
   late FileProcessingCubit<FileDecryptionOption> queue;
+  late FileProcessingCubit<FileEncryptionOption> sendQueue;
   late PendingWorkRepository pendingWork;
   late RecognitionRepository recognition;
   late FilesFlowCubit list;
 
-  setUp(() async {
-    dir = Directory(
-      Directory.systemTemp
-          .createTempSync('opening_order_')
-          .resolveSymbolicLinksSync(),
-    );
-    String folder(String name) =>
-        (Directory(path.join(dir.path, name))..createSync()).path;
-    theirs = CryptoCoreService(storeDirectoryPath: folder('theirs'));
-    mine = CryptoCoreService(storeDirectoryPath: folder('mine'));
+  /// Nino, and the chat with her.
+  late ChatGeneralData nino;
+  late String ninoId;
+
+  /// The cores of the two phones once they are paired.
+  Future<void> pairProtected(String theirPath, String myPath) async {
+    nino = harness.nino;
+    ninoId = nino.chatId;
+    theirs = CryptoCoreService(storeDirectoryPath: theirPath);
+    mine = CryptoCoreService(storeDirectoryPath: myPath);
     _dataOf(await theirs.createMasterKey('their password'));
     _dataOf(await mine.createMasterKey('my password'));
     final invitation = _dataOf(await theirs.createInvitation(ninoId));
@@ -71,6 +73,27 @@ void main() {
         acceptance: acceptance.content,
       ),
     );
+  }
+
+  /// A chat the published 1.1.7 made: no quantum protection.
+  Future<void> openPublished(String theirPath, String myPath) async {
+    ninoId = publishedChatId;
+    nino = harness.nino.copyWith(chatId: ninoId);
+    theirs = await openPublishedStore('a', theirPath);
+    mine = await openPublishedStore('b', myPath);
+  }
+
+  Future<void> start(
+    Future<void> Function(String theirPath, String myPath) pair,
+  ) async {
+    dir = Directory(
+      Directory.systemTemp
+          .createTempSync('opening_order_')
+          .resolveSymbolicLinksSync(),
+    );
+    String folder(String name) =>
+        (Directory(path.join(dir.path, name))..createSync()).path;
+    await pair(folder('theirs'), folder('mine'));
 
     store = UserFileStore(
       supportDirectoryPath: folder('support'),
@@ -122,27 +145,33 @@ void main() {
       processingOption: const FileDecryptionOption(),
       pendingWork: pendingWork,
     );
+    sendQueue = FileProcessingCubit(
+      cryptoCoreService: mine,
+      userFileStore: store,
+      processingOption: const FileEncryptionOption(),
+    );
     list = FilesFlowCubit(
       recognition: recognition,
       cryptoCoreService: mine,
       userFileStore: store,
       receiveQueue: queue,
-      sendQueue: FileProcessingCubit(
-        cryptoCoreService: mine,
-        userFileStore: store,
-        processingOption: const FileEncryptionOption(),
-      ),
+      sendQueue: sendQueue,
       pendingWork: pendingWork,
     );
-  });
+  }
 
-  tearDown(() async {
+  setUp(() => start(pairProtected));
+
+  Future<void> stop() async {
     await list.close();
     await queue.close();
+    await sendQueue.close();
     await mine.close();
     await theirs.close();
     dir.deleteSync(recursive: true);
-  });
+  }
+
+  tearDown(stop);
 
   /// Nino locks the file [name]; answers the `.fuzz` she sends.
   Future<String> lockFile(String name, {String folder = 'sent'}) async {
@@ -228,11 +257,13 @@ void main() {
     final first = File(files.first);
     final whole = first.readAsBytesSync();
     await list.addFiles(files);
-    final run = list.openAll();
-    await until(() => queue.state.currentProcessingFile != null);
-    // It grows while it is looked at.
-    first.writeAsBytesSync([...whole, 0], flush: true);
-    await run;
+    // It grows all the while, whenever it is looked at.
+    final arriving = Timer.periodic(
+      const Duration(milliseconds: 50),
+      (_) => first.writeAsBytesSync([0], mode: FileMode.append, flush: true),
+    );
+    await list.openAll();
+    arriving.cancel();
 
     expect(history, isEmpty);
     expect(list.state.toOpen, hasLength(70));
@@ -352,11 +383,6 @@ void main() {
       messageDataRepository: messages,
       userFileStore: store,
       receiveQueue: queue,
-      sendQueue: FileProcessingCubit(
-        cryptoCoreService: mine,
-        userFileStore: store,
-        processingOption: const FileEncryptionOption(),
-      ),
       pendingWork: pendingWork,
       recognition: recognition,
     );
@@ -373,11 +399,128 @@ void main() {
       await open.startOver();
     }
     await open.openFiles([files.first]);
-    await until(() => open.state.phase == OpenPhase.openedFile);
+    await harness.until(() => open.state.phase == OpenPhase.openedFile);
     await open.close();
 
     // And the rest is all still there.
     await list.addFiles([...files.skip(1), note]);
     await expectAllOpen(60);
+  });
+
+  group('a chat of the published app, without quantum protection', () {
+    /// Everything 1.1.7 sent and this phone never opened, the first items of
+    /// the run Nino is still writing.
+    late List<String> waiting;
+
+    setUp(() async {
+      await stop();
+      await start(openPublished);
+      final note = File(path.join(dir.path, 'waiting.fuzz'))
+        ..writeAsStringSync(publishedText('pending_a5.txt'));
+      final file = File(path.join(dir.path, 'waiting-file.fuzz'))
+        ..writeAsBytesSync(publishedFile());
+      waiting = [note.path, file.path];
+    });
+
+    test(
+        'two batches of 40 opened together, although the later one sorts '
+        'first by name', () async {
+      final files = [
+        ...await lockFiles('scan', 40, folder: 'monday'),
+        ...await lockFiles('photo', 40, folder: 'tuesday'),
+      ];
+      final last = await lockMessage('a-last.fuzz', 'last');
+      expect(
+        _dataOf(mine.blobIsProtected(File(last).readAsStringSync())),
+        isFalse,
+      );
+      await list.addFiles([last, ...files, ...waiting]);
+      expect(list.state.toOpen.first.file.name, 'a-last.fuzz');
+      await expectAllOpen(83);
+      expect(
+        history.map((row) => row.type),
+        [
+          MessageType.text,
+          for (var i = 0; i < 81; i++) MessageType.file,
+          MessageType.text,
+        ],
+      );
+    });
+
+    test('41 skipped: asked before anything is opened, and it was true',
+        () async {
+      final files = await lockFiles('photo', 60);
+      await list.addFiles([waiting.first]);
+      await list.openAll();
+      // Index 1 is the file 1.1.7 left; the photos are 2 to 61.
+      await list.addFiles([files[39]]);
+      expect(list.state.missingOlderFrom, isEmpty, reason: '40 skipped');
+      await list.removeFile(list.state.toOpen.single.key);
+      await list.addFiles([files[41]]);
+      await list.openAll();
+      expect(list.state.asksAboutOlder, isTrue);
+      expect(history, hasLength(1), reason: 'only the first message');
+
+      await list.openAll(evenIfOlderIsMissing: true);
+      await list.addFiles(files);
+      await list.openAll(evenIfOlderIsMissing: true);
+      // Two skipped too many: the file of 1.1.7, not here, and photo 1.
+      expect(
+        list.state.notOpened.map((file) => file.file.name),
+        ['photo 1.jpg.fuzz'],
+      );
+      expect(list.state.opened, hasLength(60));
+    });
+
+    test('from the unprotected items over to the protected ones', () async {
+      final older = await lockFiles('z-old', 30);
+      // They write to each other, and the chat protects itself.
+      for (var i = 0; i < 2; i++) {
+        final blob =
+            _dataOf(await mine.encryptText(chatId: ninoId, text: 'me $i'));
+        _dataOf(await theirs.decryptText(chatId: ninoId, blob: blob));
+        final answer =
+            _dataOf(await theirs.encryptText(chatId: ninoId, text: 'she $i'));
+        _dataOf(await mine.decryptText(chatId: ninoId, blob: answer));
+      }
+      final newer = await lockFiles('a-new', 30);
+      expect((await CryptoCoreLockOrder.ofFile(older.last))!.epoch, 0);
+      expect((await CryptoCoreLockOrder.ofFile(newer.first))!.epoch, 1);
+      await list.addFiles([...newer, ...older, ...waiting]);
+      await expectAllOpen(62);
+      expect(history[2].encryptedMessage, contains('z-old 1.jpg'));
+      expect(history.last.encryptedMessage, contains('a-new 30.jpg'));
+    });
+  });
+
+  test(
+      'the first run of whoever accepted an invite of the published app: the '
+      'acceptance itself is never taken for a missing item', () async {
+    await stop();
+    await start((theirPath, myPath) async {
+      // This phone made the invite, long ago; Nino accepts it now.
+      ninoId = publishedInvitedChatId;
+      nino = harness.nino.copyWith(chatId: ninoId);
+      mine = await openPublishedStore('a', myPath);
+      theirs = CryptoCoreService(storeDirectoryPath: theirPath);
+      _dataOf(await theirs.createMasterKey('their password'));
+      final acceptance = _dataOf(
+        await theirs.acceptInvitation(
+          chatId: ninoId,
+          invitation: publishedText('invitation_unanswered.txt'),
+        ),
+      );
+      _dataOf(
+        await mine.completeHandshake(
+          chatId: ninoId,
+          acceptance: acceptance.content,
+        ),
+      );
+    });
+    final files = await lockFiles('photo', 70);
+    final first = (await CryptoCoreLockOrder.ofFile(files.first))!;
+    expect((first.isInPairingRun, first.index), (true, 1));
+    await list.addFiles(files);
+    await expectAllOpen(70);
   });
 }

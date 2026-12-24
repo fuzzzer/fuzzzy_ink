@@ -100,16 +100,14 @@ class ListedFile {
         _ => null,
       };
 
-  /// The order one person's things are opened in: as they were locked. The
-  /// ones without a place come from before the chat was protected, so they
-  /// are older; among themselves they only have their names.
-  static int compareLocked(ListedFile a, ListedFile b) {
-    final (orderA, orderB) = (a.order, b.order);
-    if (orderA != null && orderB != null) return orderA.compareTo(orderB);
-    if (orderA != null) return 1;
-    if (orderB != null) return -1;
-    return UserFileNames.compare(a.file.name, b.file.name);
-  }
+  /// One person's things in the order they are opened: as they were locked,
+  /// and by name where nothing says it.
+  static List<ListedFile> inLockOrder(Iterable<ListedFile> files) =>
+      CryptoCoreLockOrder.sorted(
+        files,
+        orderOf: (file) => file.order,
+        otherwise: (a, b) => UserFileNames.compare(a.file.name, b.file.name),
+      );
 
   bool get canLock => outcome == null && file.isOrdinary;
 

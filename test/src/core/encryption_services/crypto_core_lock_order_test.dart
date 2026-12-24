@@ -6,6 +6,7 @@ import 'package:fuzzzy_ink/lib.dart';
 import 'package:path/path.dart' as path;
 
 import '../../../helpers/crypto_core_test_init.dart';
+import '../../../helpers/published_chat.dart';
 
 const _chatId = '6f1e9b2c-3d4a-4f5b-8c6d-7e8f9a0b1c2d';
 
@@ -15,6 +16,13 @@ List<CryptoCoreLockOrder> _items(Iterable<int> indexes, {int epoch = 1}) =>
     [for (final index in indexes) CryptoCoreLockOrder(epoch, index)];
 
 Iterable<int> _range(int from, int to) => [for (var i = from; i < to; i++) i];
+
+List<CryptoCoreLockOrder> _sorted(List<CryptoCoreLockOrder> orders) =>
+    CryptoCoreLockOrder.sorted(
+      orders,
+      orderOf: (order) => order,
+      otherwise: (_, __) => 0,
+    );
 
 /// The public place of a protected item in its sender's count, and the limit
 /// of what may be skipped, both held against the real core.
@@ -47,16 +55,56 @@ void main() {
         const CryptoCoreLockOrder(1, 1),
       );
       expect(
-        CryptoCoreLockOrder.ofHead(
-          head.sublist(0, CryptoCoreLockOrder.headLength),
-        ),
+        CryptoCoreLockOrder.ofHead(head.sublist(0, 38)),
         const CryptoCoreLockOrder(1, 1),
       );
+      expect(CryptoCoreLockOrder.ofHead(head.sublist(0, 37)), isNull);
+    });
+
+    test('what the published app 1.1.7 really sent: ratchet key and index', () {
+      const theirRun = '1ebfa02b2ef69de6ac89fb70a05d00ed'
+          '2dc6d44bc1437910df285128dee5d010';
       expect(
-        CryptoCoreLockOrder.ofHead(
-          head.sublist(0, CryptoCoreLockOrder.headLength - 1),
-        ),
-        isNull,
+        CryptoCoreLockOrder.ofText(publishedText('pending_a5.txt')),
+        const CryptoCoreLockOrder.unprotected(theirRun, 0),
+      );
+      final file = bytes(
+        File('documents/security/vectors/published_1_1_7/'
+                'pending_file_a_to_b.hex')
+            .readAsStringSync()
+            .replaceAll(RegExp(r'\s'), ''),
+      );
+      expect(
+        CryptoCoreLockOrder.ofHead(file),
+        const CryptoCoreLockOrder.unprotected(theirRun, 1),
+      );
+      // Every head that is too short says nothing, and none throws.
+      for (var length = 0; length < 70; length++) {
+        expect(CryptoCoreLockOrder.ofHead(file.sublist(0, length)), isNull);
+      }
+      expect(
+        CryptoCoreLockOrder.ofText(publishedText('pending_b3.txt'))!.run,
+        isNot(theirRun),
+      );
+    });
+
+    test('bytes that only look like an Olm message say nothing', () {
+      final head = [0x46, 0x55, 0x5A, 0x5A, 1, 3, 1, 3, 0x0A, 32];
+      final key = List.filled(32, 7);
+      for (final rest in <List<int>>[
+        [],
+        [...key],
+        [...key, 0x10],
+        [...key, 0x10, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF],
+        [...key.take(31), 0x10, 1],
+        [...key, 0x0A, 1, 1, 0x10, 1],
+        [...key, 0x13, 1],
+      ]) {
+        expect(CryptoCoreLockOrder.ofHead([...head, ...rest]), isNull);
+      }
+      expect(
+        CryptoCoreLockOrder.ofHead([...head, ...key, 0x10, 0x85, 0x01]),
+        CryptoCoreLockOrder.unprotected('07' * 32, 133),
       );
     });
 
@@ -162,6 +210,61 @@ void main() {
       expect(across([0, 1, 2, ..._range(4, 10)], _range(0, 58)), isTrue);
     });
 
+    test(
+        'runs without quantum protection: each for itself, and before every '
+        'protected one', () {
+      List<CryptoCoreLockOrder> run(String key, Iterable<int> indexes) => [
+            for (final index in indexes)
+              CryptoCoreLockOrder.unprotected(key, index),
+          ];
+      bool old(
+        List<CryptoCoreLockOrder> received,
+        List<CryptoCoreLockOrder> opening,
+      ) =>
+          CryptoCoreLockOrder.losesSkipped(
+            received: received,
+            opening: opening,
+          );
+      expect(old([], run('a', [40])), isFalse);
+      expect(old([], run('a', [41])), isTrue);
+      final twoRuns = run('a', [40])..addAll(run('b', [40]));
+      expect(old([], twoRuns), isFalse);
+      // Index 5 is missing: 63 later items may open, not 64.
+      final gap = run('a', [..._range(0, 5), 6]);
+      expect(old(gap, _items(_range(0, 62))), isFalse);
+      expect(old(gap, _items(_range(0, 63))), isTrue);
+      // Which of two such runs is older nobody can say.
+      expect(old(gap, run('b', _range(0, 100))), isFalse);
+      // The acceptance was index 0 of the first run.
+      const pairing = CryptoCoreLockOrder.unprotected;
+      expect(
+        old([], [
+          for (var i = 1; i < 100; i++) pairing('a', i, isInPairingRun: true),
+        ]),
+        isFalse,
+      );
+    });
+
+    test('the order: without a place, then run by run, then the protected', () {
+      final items = <(String, CryptoCoreLockOrder?)>[
+        ('e2-0', const CryptoCoreLockOrder(2, 0)),
+        ('e1-7', const CryptoCoreLockOrder(1, 7)),
+        ('a-9', const CryptoCoreLockOrder.unprotected('kb', 9)),
+        ('b-1', const CryptoCoreLockOrder.unprotected('ka', 1)),
+        ('c-2', const CryptoCoreLockOrder.unprotected('kb', 2)),
+        ('none', null),
+        ('e1-3', const CryptoCoreLockOrder(1, 3)),
+      ];
+      expect(
+        CryptoCoreLockOrder.sorted(
+          items,
+          orderOf: (item) => item.$2,
+          otherwise: (a, b) => a.$1.compareTo(b.$1),
+        ).map((item) => item.$1),
+        ['none', 'c-2', 'a-9', 'b-1', 'e1-3', 'e1-7', 'e2-0'],
+      );
+    });
+
     test('a number nobody could have reached costs no time', () {
       final watch = Stopwatch()..start();
       expect(loses([0xFFFFFF00], [0xFFFFFFFF]), isTrue);
@@ -263,7 +366,7 @@ void main() {
           expect(await opens(a, await lock(b)), isTrue);
         }
       }
-      expect(orders, [...orders]..sort());
+      expect(orders, _sorted([...orders]..shuffle()));
       expect(orders.toSet(), hasLength(orders.length));
       expect(orders.first, const CryptoCoreLockOrder(1, 0));
       expect(orders.last.epoch, greaterThan(3));
