@@ -1,20 +1,16 @@
-import 'dart:io';
-import 'dart:ui' as ui;
-
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fuzzzy_ink/src/src.dart';
 import 'package:fuzzzy_ui_kit/fuzzzy_ui_kit.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../../helpers/access_harness.dart' hide MockVaultRepository;
+import '../../../helpers/fit_harness.dart';
 import '../../../helpers/people_harness.dart';
 
 class _MockLock extends MockCubit<LockFlowState> implements LockFlowCubit {}
@@ -35,9 +31,7 @@ class _MockSafeItems extends Mock implements VaultRepository {}
 /// `INK_FIT_SHOTS=<folder>` also saves each screen as a picture, and
 /// `INK_FIT_LANGS=en,ka` runs other languages.
 void main() {
-  final languages =
-      (Platform.environment['INK_FIT_LANGS'] ?? 'de,es,fr,it,pt').split(',');
-  final shots = Platform.environment['INK_FIT_SHOTS'];
+  final languages = fitLanguages('de,es,fr,it,pt');
   const phone = Size(320, 640);
   const textScale = 1.3;
 
@@ -51,69 +45,11 @@ void main() {
     registerFallbackValue(BiometricScope.chat);
     registerFallbackValue(AutoLockSettings.standard);
     registerFallbackValue(const OpenPastedText(''));
-    // Icons, so the pictures look like the app.
-    final icons = File(
-      '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/'
-      'material_fonts/MaterialIcons-Regular.otf',
-    );
-    if (icons.existsSync()) {
-      final bytes = icons.readAsBytesSync();
-      await (FontLoader('MaterialIcons')
-            ..addFont(Future.value(ByteData.sublistView(bytes))))
-          .load();
-    }
+    await loadFitFonts();
   });
 
-  /// The words cut in the middle by a line break, and the texts cut short.
-  List<String> brokenTexts(WidgetTester tester) {
-    final broken = <String>[];
-    void visit(RenderObject object) {
-      if (object is RenderParagraph && object.hasSize) {
-        final text = object.text.toPlainText(includeSemanticsLabels: false);
-        for (final word
-            in RegExp(r'[\p{L}\p{M}]{2,}', unicode: true).allMatches(text)) {
-          final tops = object
-              .getBoxesForSelection(
-                TextSelection(baseOffset: word.start, extentOffset: word.end),
-              )
-              .map((box) => box.top.round())
-              .toSet();
-          if (tops.length > 1) broken.add('"${word[0]}" in "$text"');
-        }
-        if (object.didExceedMaxLines) broken.add('cut short: "$text"');
-      }
-      object.visitChildren(visit);
-    }
-
-    tester.binding.renderViews.forEach(visit);
-    return broken;
-  }
-
-  Future<void> check(WidgetTester tester, String code, String screen) async {
-    await tester.pump(const Duration(milliseconds: 600));
-    // The app's fonts come from its bundle; measure with them, not with the
-    // test font.
-    await tester.runAsync(GoogleFonts.pendingFonts);
-    await tester.pump(const Duration(milliseconds: 600));
-    if (shots != null) {
-      final view = tester.binding.renderViews.first;
-      await tester.runAsync(() async {
-        // The picture of the whole screen.
-        // ignore: invalid_use_of_protected_member
-        final layer = view.layer! as OffsetLayer;
-        final image = await layer.toImage(
-          Offset.zero & tester.view.physicalSize,
-          pixelRatio: 2 / tester.view.devicePixelRatio,
-        );
-        final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-        File('$shots/$code/$screen.png')
-          ..parent.createSync(recursive: true)
-          ..writeAsBytesSync(bytes!.buffer.asUint8List());
-      });
-    }
-    expect(tester.takeException(), isNull, reason: '$code $screen');
-    expect(brokenTexts(tester), isEmpty, reason: '$code $screen');
-  }
+  Future<void> check(WidgetTester tester, String code, String screen) =>
+      expectFits(tester, '$code/$screen');
 
   void onPhone(WidgetTester tester, [Size size = phone]) {
     tester.view.physicalSize = size * tester.view.devicePixelRatio;
