@@ -49,7 +49,7 @@ abstract final class UserFileNames {
   /// as numbers (`scan 2` before `scan 10`) and `.fuzz` left out.
   ///
   /// Not the order they are opened in: that is the order they were locked in
-  /// ([CryptoCoreLockOrder]). Names say it only inside one batch, so opening
+  /// (`CryptoCoreLockOrder`). Names say it only inside one batch, so opening
   /// goes by names only for chats without quantum protection, whose files do
   /// not carry their place. There, two batches opened together can still
   /// skip more than the core keeps keys for (`PROTOCOL.md` §8.1, §8.2).
