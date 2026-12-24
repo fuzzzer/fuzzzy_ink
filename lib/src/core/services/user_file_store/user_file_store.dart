@@ -291,6 +291,37 @@ class UserFileStore {
       _isPhone &&
       _pickerCopyRoots.any((root) => path.isWithin(root, inputPath));
 
+  /// Inside the folders the picker's copies are wiped from anyway (at launch
+  /// and at lock): one folder per copy ([adoptPickedCopy]).
+  String get _adoptedCopiesPath {
+    final tmp = _systemTemporaryDirectoryPath;
+    return _hostPlatform == TargetPlatform.iOS && tmp != null
+        ? path.join(tmp, 'picked')
+        : path.join(_temporaryDirectoryPath, 'file_picker', 'picked');
+  }
+
+  /// Moves a copy the picker just made into a folder of its own and answers
+  /// where it is now; a computer's own file stays where it is.
+  ///
+  /// The iPhone's picker puts every file at `tmp/<name>` and replaces what is
+  /// there, so a second file of the same name would silently take the place
+  /// of one that is still waiting on a list.
+  Future<String> adoptPickedCopy(String inputPath) async {
+    if (!isPickedCopy(inputPath)) return inputPath;
+    final id = '${DateTime.now().microsecondsSinceEpoch}_${_handoffCounter++}';
+    final folder = Directory(path.join(_adoptedCopiesPath, id));
+    final adopted = path.join(folder.path, path.basename(inputPath));
+    try {
+      await folder.create(recursive: true);
+      await File(inputPath).rename(adopted);
+      return adopted;
+    } on FileSystemException catch (error) {
+      logger.w('FILE STORE: a picked copy stays put: ${error.osError}');
+      await _deleteQuietly(folder);
+      return inputPath;
+    }
+  }
+
   /// A file the picker copied into the app to hand it over (Android, iOS) is
   /// deleted once it was used, or when the flow that picked it ends without
   /// using it; on a computer the picker hands over the user's own file,
@@ -300,7 +331,11 @@ class UserFileStore {
     // folder ([IncomingFiles]): that copy goes once used, on every platform.
     if (isHandoff(inputPath) || isIncoming(inputPath)) return wipe(inputPath);
     if (!isPickedCopy(inputPath)) return;
-    await _deleteQuietly(File(inputPath));
+    await _deleteQuietly(
+      path.isWithin(_adoptedCopiesPath, inputPath)
+          ? Directory(path.dirname(inputPath))
+          : File(inputPath),
+    );
   }
 
   /// When the app locks (security review 2026-10-26): every plain hand-off
