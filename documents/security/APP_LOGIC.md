@@ -935,6 +935,7 @@ every rule that says what something is lives in FI/data/repositories/recognition
 openFiles(paths): one path that Fuzzzy Ink locked -> as open(OpenChosenFile) below; several, or one that is
   ordinary, a folder, gone or unreadable -> the list of 9.6, nothing opened
 open(request): busy -> ignore; drop previous plain/arrived copies; emit reading            :52-68
+one message or file that would put something older out of reach (9.6) -> the confirm screen, also when pasted or chosen
 pasted text: full link -> its blob; CCS.peekPasted(text, connected chat ids) (6.5); route:   :136-265
   Message with chat -> pasted/chosen: _openMessage now ; arrived/link: confirm screen ("Open the message from X?")
   Message without chat -> this phone's history has it -> alreadyOpened with its person; else, when the core says
@@ -1104,7 +1105,8 @@ Dart FileProcessingCubit<FileEncryptionOption>                              FI/b
   written by GlobalBlocListeners -> ChatFileInjectorCubit
 the queue: one for sending, one for receiving, serial. Every entry has its own id (never matched by path);
   pauseFiles / resumeFiles / cancelFiles(ids) touch only the ids a flow was given for what it added
-  cancelFiles: waiting entries leave (their picked copies deleted, nothing was spent); the running one is
+  cancelFiles: waiting entries leave (their picked copies deleted, except a received file its screen still lists;
+    nothing was spent); the running one is
     cancelled, also while it is still being prepared: then it ends before prepareFileSend / before the key
     message is spent (stoppedBeforeStart: nothing spent, written or kept)
   a flow that closes unfollows its entries: they run to the end, never paused, and a failure is said app-wide
@@ -1182,19 +1184,45 @@ the list: ordinary -> "Lock for {name}" (from Home: who is it for) ; locked file
   a locked file belongs to the chat the core named, never to the page it was dropped on; the row says who
 Lock (also Lock's own screen, person or password): names in order (UserFileNames.compare), one after another,
   one failure does not stop the rest; something locked already is set apart: Open, or Lock anyway
-Open: chat files through the receive queue (9.3 unchanged: spent once, kept container never thrown away), then
-  messages through PendingWorkRepository.openText (8.2), then one password for the password items, asked again for
-  those it does not fit; their plain copies live in handoff/ while the page is open
+Open: one person after another; one person's files and messages together, in the order they were locked:
+  CryptoCoreLockOrder = (epoch, n) from the clear slot header (PQ_LAYER §5.3 bytes 7..15, §5.4 bytes 30..38,
+  big-endian; messages and files share the count, n restarts at 0 in every epoch, epochs only grow).
+  AN ORDERING HINT ONLY: read without a key, never used to say who something is from, whether it is valid, or to
+  refuse it; the core has placed the item in the chat before (peek) and checks everything again
+  items without that header (0x03, 0x04) come first, by name
+  file -> receive queue, one entry at a time (9.3 unchanged: spent once, kept container never thrown away);
+  message -> PendingWorkRepository.openText (8.2)
+  an item that fails for a passing reason (still arriving, unreadable, disk, store locked: key not spent) stays
+    ready and holds back that person's later ones, keys unspent; other people's go on. Any other failure (already
+    opened, damaged, too old, kept in history ...) holds nobody back
+  Pause holds between items too; Cancel leaves everything whose turn had not come ready
+  then one password for the password items, asked again for those it does not fit; their plain copies live in
+  handoff/ while the page is open
 invites and replies are never opened with the others: one button each, looked at again on the tap, pushed to the
   screens of 6.x ; a reply always as "arrived" -> "Connect with {name}?" ; second reply -> the warning page.
   Two different replies to one waiting invite in the same list that both pass checkAcceptance -> warning, and
   neither can be used until one is removed. While files are ready to lock or open they wait (they leave the page).
 picked copies go when used, failed, cancelled, removed from the list, or when the flow closes; ownership moves with
   the file (Lock -> list -> queue)
-ORDER: a chat keeps at most 40 skipped keys (PROTOCOL §8.1) and accepts at most 63 behind the newest (§8.2). A
-  batch of more than 40 opened from its end loses its first files. Both ends therefore work in the order of the
-  names; messages open after files; Lock says so after more than 40 files for one person. Opening a big batch in
-  parts, newest part first, still loses the oldest.
+what opening would put out of reach (RecognitionRepository.losesOlder), looked at before anything is spent:
+  known = the headers of the last 128 received rows (kept containers, message blobs) + the listed items
+  the core keeps 40 skipped keys of one run of messages and takes nothing more than 63 behind the newest
+  (measured on the real core: 40 skipped open, 41 lose the oldest; 63 behind opens, 64 does not)
+  -> if an item that is neither received nor listed would open now and would not afterwards: the list says so,
+     and Open asks ("Open anyway" / "Not now"); the same question before a single file, a paste, a link (8.2)
+  what the numbers cannot show, so there is no warning: items missing at the end of an older epoch, a whole
+     missing epoch, and chats without quantum protection. Epochs change only when both write, so a long run of one
+     person, where this limit bites, stays inside one epoch
+  it can warn when nothing would be lost: the sender got answers inside an epoch (each gives the core fresh room),
+     or the missing item was locked and never sent
+the sender is told after more than 40 files for one person (LockedFilesView): the other end may be an older app, or
+  open them one by one
+the app locks meanwhile: waiting entries leave both queues, items without a turn are not started, messages that name
+  files go and none is shown while locked; after the unlock the number of files not done is said once
+  (UnfinishedFiles). The running file ends; its key was out of the store already
+a phone's picked copies are moved into a folder each (UserFileStore.adoptPickedCopy, inside the folders wiped at lock
+  and launch): the iPhone's picker replaces a file of the same name. Two of one name in a single pick are lost
+  before the app sees them, and that is said
 ```
 
 ---
