@@ -75,8 +75,13 @@
 		7E2B10B02F2C5D0100C0FFEE /* af */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = af; path = af.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		7E2B10B12F2C5D0100C0FFEE /* az */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = az; path = az.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		7E2B10B22F2C5D0100C0FFEE /* bs */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = bs; path = bs.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		7E2B10B82F2C5D0100C0FFEE /* de */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		7E2B10B92F2C5D0100C0FFEE /* es */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		7E2B10B32F2C5D0100C0FFEE /* fil */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = fil; path = fil.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		7E2B10BA2F2C5D0100C0FFEE /* fr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = fr; path = fr.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		7E2B10B42F2C5D0100C0FFEE /* hr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = hr; path = hr.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		7E2B10BB2F2C5D0100C0FFEE /* it */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = it; path = it.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		7E2B10BC2F2C5D0100C0FFEE /* pt */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = pt; path = pt.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		7E2B10B52F2C5D0100C0FFEE /* sq */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = sq; path = sq.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		7E2B10B62F2C5D0100C0FFEE /* sw */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = sw; path = sw.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		7E2B10B72F2C5D0100C0FFEE /* zu */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = zu; path = zu.lproj/InfoPlist.strings; sourceTree = "<group>"; };
@@ -275,8 +280,13 @@
 				af,
 				az,
 				bs,
+				de,
+				es,
 				fil,
+				fr,
 				hr,
+				it,
+				pt,
 				sq,
 				sw,
 				zu,
@@ -461,8 +471,13 @@
 				7E2B10B02F2C5D0100C0FFEE /* af */,
 				7E2B10B12F2C5D0100C0FFEE /* az */,
 				7E2B10B22F2C5D0100C0FFEE /* bs */,
+				7E2B10B82F2C5D0100C0FFEE /* de */,
+				7E2B10B92F2C5D0100C0FFEE /* es */,
 				7E2B10B32F2C5D0100C0FFEE /* fil */,
+				7E2B10BA2F2C5D0100C0FFEE /* fr */,
 				7E2B10B42F2C5D0100C0FFEE /* hr */,
+				7E2B10BB2F2C5D0100C0FFEE /* it */,
+				7E2B10BC2F2C5D0100C0FFEE /* pt */,
 				7E2B10B52F2C5D0100C0FFEE /* sq */,
 				7E2B10B62F2C5D0100C0FFEE /* sw */,
 				7E2B10B72F2C5D0100C0FFEE /* zu */,

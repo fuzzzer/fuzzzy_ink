@@ -142,10 +142,15 @@ class SettingsLookAndLanguageSection extends StatelessWidget {
     'af': 'Afrikaans',
     'az': 'Azərbaycan',
     'bs': 'Bosanski',
+    'de': 'Deutsch',
+    'es': 'Español',
     'fil': 'Filipino',
+    'fr': 'Français',
     'hr': 'Hrvatski',
     'zu': 'isiZulu',
+    'it': 'Italiano',
     'sw': 'Kiswahili',
+    'pt': 'Português (Brasil)',
     'sq': 'Shqip',
   };
 
