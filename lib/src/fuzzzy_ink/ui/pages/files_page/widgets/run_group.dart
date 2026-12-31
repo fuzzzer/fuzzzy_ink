@@ -98,7 +98,8 @@ class RunGroup extends StatelessWidget {
 
   Widget _running(FuzzzyInkLocalizations l, ListedFile file) => FileListRow(
         qaId: file.file.name,
-        name: file.file.name,
+        name: listedName(l, file).name,
+        isFileName: listedName(l, file).isFileName,
         mark: run.isLocking ? FileRowMark.locking : FileRowMark.opening,
         below: _RunningLine(run: run),
       );
@@ -107,7 +108,8 @@ class RunGroup extends StatelessWidget {
     final size = file.file.size;
     return FileListRow(
       qaId: file.file.name,
-      name: file.file.name,
+      name: listedName(l, file).name,
+      isFileName: listedName(l, file).isFileName,
       mark: run.isLocking ? FileRowMark.plain : FileRowMark.locked,
       detail: [
         l.queueWaiting,
@@ -116,7 +118,7 @@ class RunGroup extends StatelessWidget {
       trailing: [
         RemoveFileButton(
           qaId: file.file.name,
-          name: file.file.name,
+          name: listedName(l, file).name,
           onPressed: () => onRemove(file),
         ),
       ],
@@ -152,7 +154,8 @@ class _RunningLine extends StatelessWidget {
                       status.total - status.left + 1,
                       status.total,
                     ),
-                  if (status.isPaused) l.workingPaused,
+                  // One that is finished first does not stand still.
+                  if (status.isPaused && !status.isFileGoingOn) l.workingPaused,
                   if (progress > 0)
                     percent
                   else if (!status.isPaused)

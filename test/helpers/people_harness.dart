@@ -20,7 +20,7 @@ MockFileQueueCubit fileQueueWith([
 ]) {
   final queue = MockFileQueueCubit();
   when(() => queue.state).thenReturn(state);
-  when(() => queue.dismissEnded(any())).thenAnswer((_) async {});
+  when(() => queue.clear(any())).thenAnswer((_) async {});
   return queue;
 }
 

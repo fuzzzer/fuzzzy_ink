@@ -10,6 +10,25 @@ import '../../../../helpers/many_files_harness.dart';
 
 const _password = 'violet-harbor-lantern-91';
 
+/// Says of everything that something older would be lost.
+class _AlwaysLoses extends RecognitionRepository {
+  _AlwaysLoses(ManyFilesHarness h)
+      : super(
+          cryptoCoreService: h.crypto,
+          chatRepository: h.people,
+          messageDataRepository: h.messages,
+          userFileStore: h.store,
+        );
+
+  @override
+  Future<bool> losesOlder(
+    ChatGeneralData chat,
+    Iterable<CryptoCoreLockOrder?> opening, {
+    Iterable<CryptoCoreLockOrder?> alreadyOpening = const [],
+  }) async =>
+      opening.isNotEmpty;
+}
+
 /// The app's one owner of runs: pages come and go, the files go on.
 void main() {
   late ManyFilesHarness h;
@@ -266,7 +285,7 @@ void main() {
       queue.pause(openingNino);
       await moms.ended;
 
-      expect(n1.calls, ['pause']);
+      expect(n1.calls, ['cancel'], reason: 'it stepped aside');
       expect(h.started, ['n 1.fuzz', 'm 1.fuzz', 'm 2.fuzz']);
       expect(queue.state.runs.keys, [openingNino]);
       expect(queue.state.runs[openingNino]!.isPaused, isTrue);
@@ -423,9 +442,8 @@ void main() {
       UnfinishedFiles.appLocked();
       h.receiveQueue.dropWaitingAtLock();
       m.complete();
-      await until(() => h.jobs['n.fuzz']!.calls.length == 2);
-      expect(h.jobs['n.fuzz']!.calls, ['pause', 'resume']);
-      h.jobs['n.fuzz']!.complete();
+      await until(() => h.openedAgain.isNotEmpty);
+      expect(h.openedAgain, ['n.fuzz']);
       await until(
         () => h.receiveQueue.state.toBeProcessedFiles.isEmpty,
       );
@@ -476,7 +494,7 @@ void main() {
       expect(plainCopies(), hasLength(2));
       expect('${queue.state}', isNot(contains(_password)));
 
-      await queue.dismissEnded(null);
+      await queue.leavePage(null, staysWhole: false);
       expect(plainCopies(), isEmpty);
       expect(queue.state.files, isEmpty);
     });
@@ -522,7 +540,7 @@ void main() {
       other.complete();
       await until(() => h.runs.isEmpty);
 
-      await queue.dismissEnded(null);
+      await queue.leavePage(null, staysWhole: false);
       await queue.open(await read([h.own('m.fuzz', 'Fuzz/AwEC')])).ended;
       expect(message().text, isNull);
     });
@@ -546,5 +564,489 @@ void main() {
         [LockFailure.stopped, LockFailure.stopped],
       );
     });
+  });
+
+  group('files given while something goes on (review 2)', () {
+    /// Nino's page with [running] being locked.
+    Future<FilesFlowCubit> lockingPage(String running) async {
+      final page = h.filesFlow(person: nino);
+      await page.addFiles([h.own(running)]);
+      page.lockFor(nino);
+      await until(() => h.started.contains(running));
+      return page;
+    }
+
+    test('30 still being read when the page closes: all are locked', () async {
+      final a = h.jobs['a.jpg'] = HandJob();
+      final page = await lockingPage('a.jpg');
+      unawaited(
+        page.addFiles([for (var i = 0; i < 30; i++) h.own('b $i.jpg')]),
+      );
+      expect(page.state.isReading, isTrue);
+      page.leave();
+      await page.close();
+      a.complete();
+      await until(() => h.started.length == 31);
+      await until(() => h.runs.isEmpty);
+      expect(
+        h.queued((file) => file.outcome is FileWasLocked),
+        hasLength(31),
+      );
+    });
+
+    test('Cancel meanwhile: they are not locked, they wait', () async {
+      h.jobs['a.jpg'] = HandJob();
+      final page = await lockingPage('a.jpg');
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final adding = page.addFiles([h.own('b.jpg'), h.own('c.jpg')]);
+      queue.cancel(lockingNino);
+      await adding;
+      await until(() => h.runs.isEmpty);
+      expect(h.started, ['a.jpg']);
+      expect(page.state.toLock, hasLength(3));
+      await page.close();
+    });
+
+    test(
+        'what needs a button is found again, also after the run is over and '
+        'the list was closed, until it is removed', () async {
+      final a = h.jobs['a.jpg'] = HandJob();
+      final page = await lockingPage('a.jpg');
+      h.isFrom(nino, 'x.fuzz');
+      unawaited(page.addFiles([h.own('x.fuzz'), h.own('notes.fuzz')]));
+      page.leave();
+      await page.close();
+      a.complete();
+      await until(() => h.runs.isEmpty);
+      await until(() => queue.state.of(ninoId).length == 3);
+      expect(h.started, ['a.jpg'], reason: 'nothing starts by itself');
+
+      final again = h.filesFlow(person: nino);
+      expect(again.state.toOpen.single.file.name, 'x.fuzz');
+      expect(again.state.toLock.single.file.name, 'notes.fuzz');
+      again.leave();
+      await again.close();
+      expect(h.queued(), unorderedEquals(['x.fuzz', 'notes.fuzz']));
+      await queue.clear(ninoId);
+      expect(h.queued(), hasLength(2), reason: 'the cross is for results');
+
+      final last = h.filesFlow(person: nino);
+      await last.removeFile(h.entry('notes.fuzz').id);
+      await last.openAll();
+      expect(last.state.opened.single.file.name, 'x.fuzz');
+      await last.close();
+      expect(h.queued(), isEmpty);
+    });
+
+    test('without a run they go with the page, as ever', () async {
+      await h.dispose();
+      start(isPhone: true);
+      final copies = [h.picked('a.jpg'), h.picked('b.jpg')];
+      final page = h.filesFlow(person: nino);
+      final reading = page.addFiles(copies);
+      page.leave();
+      await page.close();
+      await reading;
+      expect(h.queued(), isEmpty);
+      expect(copies.any((copy) => File(copy).existsSync()), isFalse);
+    });
+
+    test('the app locks: they are cleared and counted, read or not', () async {
+      h.jobs['a.jpg'] = HandJob();
+      final page = await lockingPage('a.jpg');
+      h.isFrom(nino, 'x.fuzz');
+      await page.addFiles([h.own('x.fuzz')]);
+      unawaited(page.addFiles([h.own('y.jpg'), h.own('z.jpg')]));
+      UnfinishedFiles.appLocked();
+      expect(queue.state.files, isEmpty);
+      expect(queue.state.isReading(ninoId), isFalse);
+      h.jobs['a.jpg']!.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(queue.state.files, isEmpty, reason: 'nothing comes back');
+      expect(h.started, ['a.jpg']);
+      expect(UnfinishedFiles.takeAtUnlock(), 3);
+      await page.close();
+    });
+  });
+
+  group('a file is only locked for the person it was for (review 5)', () {
+    test(
+        'stopped for Nino, they stay hers on Home: Lock there takes only what '
+        'is for nobody yet', () async {
+      h.jobs['nino 1.pdf'] = HandJob();
+      final big = h.jobs['o.fuzz'] = HandJob();
+      final page = h.filesFlow(person: nino);
+      h.isFrom(nino, 'o.fuzz');
+      await page.addFiles([
+        for (var i = 1; i < 4; i++) h.own('nino $i.pdf'),
+        h.own('o.fuzz'),
+      ]);
+      page.lockFor(nino);
+      unawaited(page.openAll());
+      await until(() => h.started.length == 2);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      queue.cancel(lockingNino);
+      await until(() => h.runs.length == 1);
+      page.leave();
+      await page.close();
+
+      final home = h.filesFlow();
+      await home.addFiles([h.own('for mom.pdf')]);
+      expect(home.state.toLockFor(ninoId), hasLength(3));
+      expect(home.pathsToLock, hasLength(1));
+      home.lockFor(mom);
+      await until(() => h.runs.length == 1);
+      List<String> lockedFor(ChatGeneralData chat) => h.queued(
+            (file) => switch (file.outcome) {
+              FileWasLocked(chat: final target) => target == chat,
+              _ => false,
+            },
+          );
+      expect(lockedFor(mom), ['for mom.pdf']);
+
+      h.jobs.remove('nino 1.pdf');
+      home.lockWaitingFor(nino);
+      await until(() => h.runs.length == 1);
+      expect(lockedFor(nino), ['nino 1.pdf', 'nino 2.pdf', 'nino 3.pdf']);
+      expect(lockedFor(mom), ['for mom.pdf']);
+      big.complete();
+      await until(() => h.runs.isEmpty);
+      await home.close();
+    });
+
+    test('"Try again" on Home keeps them hers', () async {
+      h.refusals['a.pdf'] = CryptoCoreFailureType.io;
+      final locking = queue.lock(nino, await read([h.own('a.pdf')]));
+      await locking.ended;
+      final home = h.filesFlow();
+      await home.prepareAgain();
+      expect(home.state.toLockFor(null), isEmpty);
+      expect(home.state.toLockFor(ninoId), hasLength(1));
+      home.lockFor(mom);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(h.runs, isEmpty, reason: 'nothing is for nobody');
+      await home.close();
+    });
+
+    test('a password on Home locks only what is for nobody yet', () async {
+      final page = h.filesFlow(person: nino);
+      h.jobs['a.pdf'] = HandJob();
+      await page.addFiles([h.own('a.pdf')]);
+      page.lockFor(nino);
+      await until(() => h.started.isNotEmpty);
+      await page.addFiles([h.own('hers.fuzz')]);
+      page.leave();
+      await page.close();
+      final home = h.filesFlow();
+      await home.addFiles([h.own('free.pdf')]);
+      final lock = h.lockFlow(const LockTarget.password(), ownsFiles: false);
+      await lock.start(home.pathsToLock);
+      await lock.lock(password: _password);
+      await lock.close();
+      await until(() => h.runs.length == 1);
+      expect(h.started, ['a.pdf', 'free.pdf']);
+      expect(h.queued(), unorderedEquals(['a.pdf', 'hers.fuzz', 'free.pdf']));
+      expect(h.entry('hers.fuzz').lockFor, nino);
+      h.jobs['a.pdf']!.complete();
+      await until(() => h.runs.isEmpty);
+      await home.close();
+    });
+  });
+
+  test(
+      'two quick drops from two people: each question names its own person, '
+      'and a yes opens only the files it is about (review 7)', () async {
+    final n = h.jobs['n.fuzz'] = HandJob();
+    queue
+      ..open(await from(nino, ['n.fuzz']))
+      ..open(await from(mom, ['m.fuzz']));
+    await until(() => h.started.length == 1);
+    final loses = _AlwaysLoses(h);
+    final asking = FileQueueCubit(
+      cryptoCoreService: h.crypto,
+      userFileStore: h.store,
+      messageDataRepository: h.messages,
+      recognition: loses,
+      pendingWork: h.pendingWork,
+      sendQueue: h.sendQueue,
+      receiveQueue: h.receiveQueue,
+    )
+      ..open(await from(nino, ['n 1.fuzz']))
+      ..open(await from(mom, ['m 1.fuzz']));
+    final page = FilesFlowCubit(recognition: loses, queue: asking);
+    h
+      ..isFrom(nino, 'n 9.fuzz')
+      ..isFrom(mom, 'm 9.fuzz');
+    List<String> asked() => [
+          for (final chat in page.state.question!.people) chat.chatName,
+        ];
+    List<String> going() => [
+          for (final file in asking.state.files)
+            if (file.isGoing) file.file.name,
+        ];
+    await Future.wait([
+      page.addFiles([h.own('n 9.fuzz')]),
+      page.addFiles([h.own('m 9.fuzz')]),
+    ]);
+    expect(asked(), ['Nino']);
+    unawaited(page.openAll(evenIfOlderIsMissing: true));
+    expect(going(), contains('n 9.fuzz'));
+    expect(going(), isNot(contains('m 9.fuzz')));
+    expect(asked(), ['Mom']);
+    page.keepForLater();
+    expect(page.state.asksAboutOlder, isFalse);
+    expect(going(), isNot(contains('m 9.fuzz')));
+    expect(page.state.toOpen.single.file.name, 'm 9.fuzz');
+    n.complete();
+    await until(() => asking.state.runs.isEmpty);
+    await page.close();
+    await asking.close();
+  });
+
+  group('what a page clears (review 10 and 11)', () {
+    test(
+        "Mom's results stay when Nino's page closes, although one of her files "
+        "was dropped there; the cross on Nino's bar leaves them too", () async {
+      h
+        ..isFrom(mom, 'm 2.fuzz')
+        ..isFrom(nino, 'n.fuzz');
+      await queue.open(await from(mom, ['m 1.fuzz']), placedOn: momId).ended;
+      final page = h.filesFlow(person: nino);
+      await page.addFiles([h.own('m 2.fuzz'), h.own('n.fuzz')]);
+      await page.openAll();
+      expect(page.state.opened, hasLength(3), reason: 'her run is shown whole');
+      expect(queue.state.of(ninoId), hasLength(1));
+      await queue.clear(ninoId);
+      expect(h.queued(), ['m 1.fuzz', 'm 2.fuzz']);
+      page.leave();
+      await page.close();
+      expect(h.queued(), ['m 1.fuzz', 'm 2.fuzz']);
+      expect(queue.state.on(ninoId), isEmpty, reason: 'seen here');
+      expect(queue.state.of(momId), hasLength(2));
+    });
+
+    test('the cross never throws away an opened password file', () async {
+      passwordFilesOpen();
+      await queue
+          .openWithPassword(await withPassword(['s.fuzz']), _password)
+          .ended;
+      await queue.open(await from(nino, ['n.fuzz'])).ended;
+      await queue.clear(null);
+      expect(h.queued(), ['s.fuzz']);
+      expect(plainCopies(), hasLength(1));
+      final home = h.filesFlow();
+      expect(home.state.opened, hasLength(1));
+      home.leave();
+      await home.close();
+      expect(plainCopies(), isEmpty, reason: 'seen, as ever');
+    });
+  });
+
+  group('paused files hold neither threads nor plain copies (review 6)', () {
+    test(
+        'a file being opened steps aside: its proof is gone while it is '
+        'paused, and it is opened again from what was kept', () async {
+      final n = h.jobs['n.fuzz'] = HandJob();
+      final opening = queue.open(await from(nino, ['n.fuzz']));
+      await until(() => h.started.isNotEmpty);
+      await until(() => n.calls.isEmpty && plainCopies().isNotEmpty);
+      n.progress(0.5);
+      await until(() => queue.state.runs[openingNino]!.progress == 0.5);
+      queue.pause(openingNino);
+      await until(() => plainCopies().isEmpty);
+      expect(n.calls, ['cancel']);
+      expect(h.entry('n.fuzz').isGoing, isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(h.openedAgain, isEmpty);
+
+      queue.resume(openingNino);
+      await opening.ended;
+      expect(h.openedAgain, ['n.fuzz']);
+      expect(h.started, ['n.fuzz'], reason: 'its key was spent once');
+      expect(h.entry('n.fuzz').isOpened, isTrue);
+      expect(h.addedRows, hasLength(1));
+      expect(plainCopies(), isEmpty);
+    });
+
+    test('paused and gone on at once, it does not get lost', () async {
+      h.jobs['n.fuzz'] = HandJob();
+      final opening = queue.open(await from(nino, ['n.fuzz']));
+      await until(() => plainCopies().isNotEmpty);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      queue
+        ..pause(openingNino)
+        ..resume(openingNino);
+      await opening.ended;
+      expect(h.entry('n.fuzz').isOpened, isTrue);
+    });
+
+    test('paused, then cancelled: it is kept in the history', () async {
+      h.jobs['n.fuzz'] = HandJob();
+      final opening = queue.open(await from(nino, ['n.fuzz', 'n 2.fuzz']));
+      await until(() => plainCopies().isNotEmpty);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      queue.pause(openingNino);
+      await until(() => plainCopies().isEmpty);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      queue.cancel(openingNino);
+      await opening.ended;
+      final kept = h.entry('n.fuzz').outcome! as FileDidNotOpen;
+      expect(kept.problem, OpenProblem.keptInHistory);
+      expect(h.addedRows, hasLength(1));
+      expect(h.receiveQueue.state.toBeProcessedFiles, isEmpty);
+    });
+
+    test('a password file being opened steps aside too, and starts over',
+        () async {
+      passwordFilesOpen();
+      final s = h.jobs['s.fuzz'] = HandJob();
+      final opening = queue.openWithPassword(
+        await withPassword(['s.fuzz']),
+        _password,
+      );
+      await until(() => plainCopies().isNotEmpty);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final run = h.runs.single;
+      queue.pause(run);
+      await until(() => plainCopies().isEmpty);
+      expect(s.calls, ['cancel']);
+      h.jobs.remove('s.fuzz');
+      queue.resume(run);
+      await opening.ended;
+      expect(h.started, ['s.fuzz', 's.fuzz']);
+      expect(h.entry('s.fuzz').isOpened, isTrue);
+    });
+
+    test(
+        'files being locked stand still only as many as may; the next one '
+        'paused is finished first, and nothing more starts', () async {
+      await h.dispose();
+      h = ManyFilesHarness(heldAtOnce: 1);
+      queue = h.fileQueue;
+      final n = h.jobs['n 1.jpg'] = HandJob();
+      final m = h.jobs['m 1.jpg'] = HandJob();
+      queue.lock(nino, await read([h.own('n 1.jpg'), h.own('n 2.jpg')]));
+      await until(() => h.started.length == 1);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      queue
+        ..pause(lockingNino)
+        ..lock(mom, await read([h.own('m 1.jpg'), h.own('m 2.jpg')]));
+      final lockingMom = FileRun.person(FileRunKind.locking, mom);
+      await until(() => h.started.length == 2);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      queue.pause(lockingMom);
+      expect(n.calls, ['pause']);
+      expect(m.calls, isEmpty);
+      expect(queue.state.runs[lockingMom]!.isPaused, isTrue);
+      expect(queue.state.runs[lockingMom]!.isFileGoingOn, isTrue);
+      m.complete();
+      await until(() => h.entry('m 1.jpg').outcome is FileWasLocked);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(h.started, ['n 1.jpg', 'm 1.jpg']);
+      h.resumeAll();
+      n.complete();
+      await until(() => h.runs.isEmpty);
+      expect(h.started, hasLength(4));
+    });
+
+    test('password batches take turns: one job at a time', () async {
+      final a = h.jobs['a.pdf'] = HandJob();
+      queue
+        ..lockWithPassword(await read([h.own('a.pdf')]), _password)
+        ..lockWithPassword(await read([h.own('b.pdf')]), _password);
+      await until(() => h.started.isNotEmpty);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(h.started, ['a.pdf']);
+      // A paused one lets the next go on.
+      queue.pause(h.runs.first);
+      await until(() => h.started.length == 2);
+      expect(a.calls, ['pause']);
+      h.resumeAll();
+      a.complete();
+      await until(() => h.runs.isEmpty);
+    });
+  });
+
+  test(
+      'a password file that is ready just after the app locked: nobody will '
+      'look at it, so its plain copy goes', () async {
+    // It finished before it heard that it should stop.
+    final opened = Completer<void>();
+    late String plain;
+    when(
+      () => h.crypto.decryptFileWithPassword(
+        password: any(named: 'password'),
+        inputPath: any(named: 'inputPath'),
+        outputPath: any(named: 'outputPath'),
+      ),
+    ).thenAnswer((call) async {
+      plain = call.namedArguments[#outputPath] as String;
+      h.started.add('s.fuzz');
+      return CryptoCoreSuccess(
+        FileProcessingHandler(
+          progressStream: Stream.fromFuture(
+            opened.future.then((_) => FileProcessingProgress.completed()),
+          ),
+          pause: () {},
+          resume: () {},
+          cancel: () {},
+        ),
+      );
+    });
+    final opening = queue.openWithPassword(
+      await withPassword(['s.fuzz']),
+      _password,
+    );
+    await until(() => h.started.isNotEmpty);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    UnfinishedFiles.appLocked();
+    // The rename to its name comes after the lock has wiped the folder.
+    File(plain)
+      ..createSync(recursive: true)
+      ..writeAsStringSync('plain');
+    opened.complete();
+    await opening.ended;
+    expect(File(plain).existsSync(), isFalse);
+    expect(queue.state.files, isEmpty);
+    expect(UnfinishedFiles.takeAtUnlock(), 1);
+  });
+
+  test(
+      'a file sent to Nino and one received from her never take one name in '
+      'her folder (review 4)', () async {
+    // The sent one is still being prepared: nothing of it is on the disk.
+    final prepared = Completer<void>();
+    final outputs = <String>[];
+    when(
+      () => h.crypto.encryptFileForChat(
+        chatId: any(named: 'chatId'),
+        inputPath: any(named: 'inputPath'),
+        outputPath: any(named: 'outputPath'),
+      ),
+    ).thenAnswer((call) async {
+      final output = call.namedArguments[#outputPath] as String;
+      outputs.add(output);
+      await prepared.future;
+      File(output).writeAsStringSync('sent');
+      return CryptoCoreSuccess(
+        FileProcessingHandler(
+          progressStream: Stream.value(FileProcessingProgress.completed()),
+          pause: () {},
+          resume: () {},
+          cancel: () {},
+        ),
+      );
+    });
+    final sending = queue.lock(nino, await read([h.own('scan.pdf')]));
+    await until(() => outputs.isNotEmpty);
+    await queue.open(await from(nino, ['scan.pdf.fuzz'])).ended;
+    prepared.complete();
+    await sending.ended;
+    final sent = h.entry('scan.pdf').outcome! as FileWasLocked;
+    final got = h.entry('scan.pdf.fuzz').outcome! as FileWasOpened;
+    final kept = h.store.resolve(got.opened.keptRow!.encryptedMessage);
+    expect(sent.item.lockedFilePath, isNot(kept));
+    expect(File(sent.item.lockedFilePath!).readAsStringSync(), 'sent');
+    expect(File(kept).readAsStringSync(), 'content');
   });
 }

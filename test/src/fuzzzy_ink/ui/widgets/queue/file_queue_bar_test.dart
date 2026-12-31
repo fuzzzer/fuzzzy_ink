@@ -98,23 +98,76 @@ void main() {
     expect(find.textContaining('to ${AppRouter.files}'), findsOneWidget);
   });
 
-  testWidgets('a file dropped here for somebody else shows its whole run',
-      (tester) async {
+  testWidgets(
+      "a file dropped here for somebody else is on that person's bar, not on "
+      'this one (review 11)', (tester) async {
+    final files = [
+      queuedFile('m 1.fuzz', entry: 1, chat: mom, turn: FileTurn.running),
+      queuedFile(
+        'm 2.fuzz',
+        entry: 2,
+        chat: mom,
+        placedOn: ninoId,
+        turn: FileTurn.waiting,
+      ),
+    ];
+    await pump(tester, queueOf(files), person: nino);
+    expect(bar, findsNothing);
+    await pump(tester, queueOf(files), person: mom);
+    expect(find.text('2 left'), findsOneWidget);
+    await pump(tester, queueOf(files));
+    expect(find.text('2 left'), findsOneWidget);
+  });
+
+  testWidgets(
+      'what still waits for a button is said, while others go on and after, '
+      'and no cross takes it (review 2)', (tester) async {
+    final ready = [
+      ListedFile(
+        const IncomingFile(filePath: '/x/p.jpg', key: '/x/p.jpg'),
+        entry: 8,
+        placedOn: ninoId,
+        lockFor: nino,
+        isKept: true,
+      ),
+      ListedFile(
+        IncomingFile(
+          filePath: '/x/q.fuzz',
+          key: '/x/q.fuzz',
+          recognition: RecognisedChatFile(chat: nino, filePath: '/x/q.fuzz'),
+        ),
+        entry: 9,
+        placedOn: ninoId,
+        isKept: true,
+      ),
+    ];
+    await pump(tester, queueOf([both.first, ...ready]), person: nino);
+    expect(find.text('1 left'), findsOneWidget);
+    expect(find.text('1 file to open · 1 file to lock'), findsOneWidget);
+    await pump(tester, queueOf(ready), person: nino);
+    expect(find.text('1 file to open · 1 file to lock'), findsOneWidget);
+    expect(find.byKey(const Key('iconbtn.queue.dismiss')), findsNothing);
+    await pump(tester, const FileQueueState(readingOn: [ninoId]), person: nino);
+    expect(find.text('Reading…'), findsOneWidget);
+  });
+
+  testWidgets(
+      'an opened file that had a password is kept nowhere else: no cross, the '
+      'list has to be seen (review 10)', (tester) async {
     await pump(
       tester,
       queueOf([
-        queuedFile('m 1.fuzz', entry: 1, chat: mom, turn: FileTurn.running),
         queuedFile(
-          'm 2.fuzz',
-          entry: 2,
-          chat: mom,
-          placedOn: ninoId,
-          turn: FileTurn.waiting,
+          's.fuzz',
+          entry: 1,
+          outcome: const FileWasOpened(
+            OpenedFile(name: 's', plainPath: '/h/s'),
+          ),
         ),
       ]),
-      person: nino,
     );
-    expect(find.text('2 left'), findsOneWidget);
+    expect(find.text('1 file opened'), findsOneWidget);
+    expect(find.byKey(const Key('iconbtn.queue.dismiss')), findsNothing);
   });
 
   testWidgets('the end: what was done and what was not, until it is cleared',
@@ -149,7 +202,7 @@ void main() {
       findsOneWidget,
     );
     await tester.tap(find.byKey(const Key('iconbtn.queue.dismiss')));
-    verify(() => queue.dismissEnded(ninoId)).called(1);
+    verify(() => queue.clear(ninoId)).called(1);
   });
 
   for (final skin in [FuzzzySkin.paper, FuzzzySkin.night]) {

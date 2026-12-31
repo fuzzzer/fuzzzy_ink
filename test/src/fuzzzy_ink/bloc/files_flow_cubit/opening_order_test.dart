@@ -164,7 +164,6 @@ void main() {
     );
     list = FilesFlowCubit(
       recognition: recognition,
-      userFileStore: store,
       queue: fileQueue,
     );
   }
@@ -391,6 +390,181 @@ void main() {
         reason: 'the core only knows that its key is gone',
       );
     });
+  });
+
+  group('a waiting older file is taken off (review 1)', () {
+    final run = FileRun.person(FileRunKind.opening, harness.nino);
+
+    /// 80 files going, the second one about to be taken off.
+    Future<({ListedFile victim, Future<void> ended})> takeOffSecond() async {
+      await list.addFiles(await lockFiles('scan', 80));
+      final ended = list.openAll();
+      await harness.until(() => history.isNotEmpty);
+      fileQueue.pause(run);
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+      final victim =
+          list.state.going[run]!.firstWhere((file) => !file.isRunning);
+      await list.removeFile(victim.id);
+      expect(list.state.question!.people, [nino]);
+      expect(list.state.question!.ids, {victim.id});
+      expect(list.state.going[run], contains(victim), reason: 'not yet');
+      return (victim: victim, ended: ended);
+    }
+
+    test('kept: nothing newer was opened meanwhile, and the order stays',
+        () async {
+      final (:victim, :ended) = await takeOffSecond();
+      fileQueue.resume(run);
+      // The file that was running may end; the next one is the asked one.
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      final before = history.length;
+      expect(before, lessThan(4));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect(history, hasLength(before), reason: 'the run waits');
+
+      list.keepForLater();
+      expect(list.state.asksAboutOlder, isFalse);
+      await ended;
+      expect(list.state.opened, hasLength(80));
+      expect(list.state.notOpened, isEmpty);
+      expect(
+        path.basename(history[before].encryptedMessage),
+        victim.file.name,
+      );
+    });
+
+    test('taken off all the same: the others open', () async {
+      final (:victim, :ended) = await takeOffSecond();
+      fileQueue.resume(run);
+      await list.openAll(evenIfOlderIsMissing: true);
+      await ended;
+      expect(list.state.opened, hasLength(79));
+      expect(list.state.files, isNot(contains(victim)));
+    });
+
+    test('the page closes instead of an answer: it keeps its place', () async {
+      final (victim: _, :ended) = await takeOffSecond();
+      list.leave();
+      await list.close();
+      fileQueue.resume(run);
+      await ended;
+      expect(history, hasLength(80));
+    });
+
+    test('one that would still open goes without a word', () async {
+      await list.addFiles(await lockFiles('scan', 20));
+      final ended = list.openAll();
+      await harness.until(() => history.isNotEmpty);
+      final victim = list.state.going[run]!.last;
+      await list.removeFile(victim.id);
+      expect(list.state.asksAboutOlder, isFalse);
+      await ended;
+      expect(list.state.opened, hasLength(19));
+      await list.addFiles([victim.file.filePath]);
+      await list.openAll();
+      expect(list.state.opened, hasLength(20));
+    });
+  });
+
+  test(
+      'what is being opened, or will be, is not missing: no false question '
+      'for files and messages that join it (review 8)', () async {
+    final files = await lockFiles('photo', 70);
+    final note = await lockMessage('note.fuzz', 'the newest');
+    OpenFlowCubit openPage() => OpenFlowCubit(
+          cryptoCoreService: mine,
+          chatRepository: people,
+          userFileStore: store,
+          queue: fileQueue,
+          pendingWork: pendingWork,
+          recognition: recognition,
+          pageChatId: ninoId,
+        );
+    final run = FileRun.person(FileRunKind.opening, nino);
+    final first = openPage();
+    unawaited(first.openFiles([files.first]));
+    await harness.until(() => fileQueue.state.runs.isNotEmpty);
+    fileQueue.pause(run);
+    first.addMeanwhile(files.sublist(1));
+    await list.addFiles(files.sublist(1));
+    expect(list.state.asksAboutOlder, isFalse);
+    expect(fileQueue.state.runs[run]!.left, 70);
+
+    final second = openPage();
+    await second.open(OpenPastedText(File(note).readAsStringSync()));
+    expect(second.state.phase, OpenPhase.files, reason: 'nothing was asked');
+    expect(fileQueue.state.runs[run]!.left, 71);
+    fileQueue.resume(run);
+    await harness.until(() => fileQueue.state.runs.isEmpty);
+    expect(history, hasLength(71));
+    expect(history.last.type, MessageType.text);
+    await first.close();
+    await second.close();
+  });
+
+  test(
+    'as many paused runs as the core has threads: it still answers (review '
+    '6)',
+    () async {
+      final runs = <FileRun>[];
+      for (var i = 0; i < Platform.numberOfProcessors + 2; i++) {
+        final file = File(path.join(dir.path, 'big $i.bin'))
+          ..writeAsBytesSync(List.filled(8 << 20, i));
+        fileQueue.lockWithPassword(
+          [ListedFile(await recognition.recogniseIncoming(file.path))],
+          'violet-harbor-lantern-91',
+        );
+        runs.add(fileQueue.state.runs.keys.last);
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        fileQueue.pause(runs.last);
+      }
+      await Future<void>.delayed(const Duration(seconds: 1));
+      expect(fileQueue.state.runs.values.every((run) => run.isPaused), isTrue);
+      final locked = await mine
+          .encryptText(chatId: ninoId, text: 'hi')
+          .timeout(const Duration(seconds: 5));
+      expect(locked, isA<CryptoCoreSuccess<String>>());
+      runs.forEach(fileQueue.cancel);
+      await harness.until(() => fileQueue.state.runs.isEmpty);
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  test(
+      'two batches with files of one name and different passwords: both files '
+      'are there, each with its own password (review 4)', () async {
+    const passwords = ['violet-harbor-lantern-91', 'other-harbor-lantern-92'];
+    final given = [
+      for (final (index, password) in passwords.indexed)
+        fileQueue.lockWithPassword(
+          [
+            ListedFile(
+              await recognition.recogniseIncoming(
+                (File(path.join(dir.path, 'from $index', 'scan.pdf'))
+                      ..createSync(recursive: true)
+                      ..writeAsStringSync('$index' * 3000000))
+                    .path,
+              ),
+            ),
+          ],
+          password,
+        ),
+    ];
+    await Future.wait([for (final batch in given) batch.ended]);
+    for (final (index, password) in passwords.indexed) {
+      final outcome = fileQueue.state.files[index].outcome! as FileWasLocked;
+      final plain = path.join(dir.path, 'plain $index');
+      final job = _dataOf(
+        await mine.decryptFileWithPassword(
+          password: password,
+          inputPath: outcome.item.lockedFilePath!,
+          outputPath: plain,
+        ),
+      );
+      expect((await job.progressStream.last).errorMessage, isNull);
+      expect(File(plain).readAsStringSync(), '$index' * 3000000);
+    }
+    expect(await store.basicsFiles(), hasLength(2));
   });
 
   test("somebody else's things go on when one person's are held back",

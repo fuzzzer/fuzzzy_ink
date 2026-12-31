@@ -225,7 +225,7 @@ void main() {
         ..resumeAll()
         ..cancelAll();
       await run;
-      expect(a.calls, ['pause', 'cancel']);
+      expect(a.calls, ['cancel'], reason: 'a paused open steps aside');
       expect(
         (listed('a.fuzz').outcome! as FileDidNotOpen).problem,
         OpenProblem.keptInHistory,
@@ -854,10 +854,11 @@ void main() {
     h.runs.reversed.forEach(h.fileQueue.pause);
     UnfinishedFiles.appLocked();
     await cubit.close();
-    expect(a.calls, ['pause', 'resume']);
-    a.complete();
+    // It had stepped aside; now it is opened to its end.
     await until(() => h.receiveQueue.state.processedFiles.isNotEmpty);
     await run;
+    expect(a.calls, ['cancel']);
+    expect(h.openedAgain, ['a.fuzz']);
     final done = h.receiveQueue.state.processedFiles.single;
     expect(done.status, FileProcessingStatus.completed);
     expect(h.fileQueue.state.files, isEmpty, reason: 'nothing left to show');

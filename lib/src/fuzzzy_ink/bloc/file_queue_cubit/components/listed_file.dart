@@ -7,10 +7,13 @@ sealed class FileOutcome {
 
 /// Locked, for [chat] or with a password.
 class FileWasLocked extends FileOutcome {
-  const FileWasLocked(this.item, {this.chat});
+  const FileWasLocked(this.item, {this.chat, this.isShared = false});
 
   final LockedItem item;
   final ChatGeneralData? chat;
+
+  /// This very file went out through the share sheet.
+  final bool isShared;
 }
 
 /// A locked file that opened; [chat] is null for one with a password.
@@ -60,14 +63,16 @@ class FileDidNotOpen extends FileOutcome {
 /// Where a file that was given to the app's queue stands.
 enum FileTurn { waiting, running }
 
-/// One file on the list: on a page that has not used it yet, or in the app's
-/// queue ([FileQueueCubit]) once Lock or Open was pressed for it.
+/// One file the app's queue ([FileQueueCubit]) was given: ready for a button
+/// ([isUnstarted]), in a run once Lock or Open was pressed for it, or done.
 class ListedFile {
   const ListedFile(
     this.file, {
     this.entry,
     this.run,
     this.placedOn,
+    this.lockFor,
+    this.isKept = false,
     this.turn,
     this.outcome,
     this.wasStopped = false,
@@ -79,7 +84,7 @@ class ListedFile {
 
   final IncomingFile file;
 
-  /// Its number in the queue; null while it only waits on a page.
+  /// Its number in the queue; null before the queue has it.
   final int? entry;
 
   /// The run it was given to last.
@@ -87,6 +92,14 @@ class ListedFile {
 
   /// The chat id of the page it was dropped or chosen on; null for Home.
   final String? placedOn;
+
+  /// The person an ordinary file was dropped for, or was to be locked for: it
+  /// is never offered for anybody else. Null when nobody was chosen yet.
+  final ChatGeneralData? lockFor;
+
+  /// It was given while something went on, so the page said it may be left: it
+  /// stays, also without a page, until it is used, removed or the app locks.
+  final bool isKept;
 
   /// Null when nothing happens to it: it waits for a button, or has ended.
   final FileTurn? turn;
@@ -122,6 +135,22 @@ class ListedFile {
   bool get isGoing => turn != null;
 
   bool get isRunning => turn == FileTurn.running;
+
+  /// Lock or Open was never pressed for it.
+  bool get isUnstarted => run == null;
+
+  /// Whose it is: who it is locked for, or who sent it. Null for a file with a
+  /// password, one for nobody yet, an invite and one that cannot be used:
+  /// those belong to the page they were given on ([placedOn]).
+  ChatGeneralData? get person => run == null
+      ? file.isOrdinary
+          ? lockFor
+          : sender
+      : run!.chat;
+
+  /// On the bar of the page of [chatId], or of Home (null) for everybody.
+  bool isOf(String? chatId) =>
+      chatId == null || (person?.chatId ?? placedOn) == chatId;
 
   Recognition? get recognition => file.recognition;
 
@@ -178,12 +207,11 @@ class ListedFile {
 
   bool get isUnusable =>
       _isReady &&
-      !_wasGivenToLock &&
-      (file.setback != null || recognition is RecognisedProblem);
+      (file.setback != null ||
+          (!_wasGivenToLock && recognition is RecognisedProblem));
 
-  /// On a page, with the marks that are the page's to give.
-  ListedFile markedAsRival({required bool isRival}) =>
-      ListedFile(file, placedOn: placedOn, isRivalReply: isRival);
+  /// The result is kept nowhere but here: a file or text that had a password.
+  bool get isOnlyHere => isOpened && person == null;
 
   /// The same file in the queue, somewhere else in its life: every mark that
   /// is not named goes.
@@ -195,18 +223,39 @@ class ListedFile {
     OpenProblem? tryAgain,
     String? heldBackBy,
     bool isPasswordWrong = false,
+    bool isRivalReply = false,
   }) {
     return ListedFile(
       file ?? this.file,
       entry: entry,
       run: run,
       placedOn: placedOn,
+      lockFor: lockFor,
+      isKept: isKept,
       turn: turn,
       outcome: outcome,
       wasStopped: wasStopped,
       tryAgain: tryAgain,
       heldBackBy: heldBackBy,
       isPasswordWrong: isPasswordWrong,
+      isRivalReply: isRivalReply,
     );
   }
+
+  /// The same file, in the same state, under another roof.
+  ListedFile placed({required String? on, required bool isKept}) => ListedFile(
+        file,
+        entry: entry,
+        run: run,
+        placedOn: on,
+        lockFor: lockFor,
+        isKept: isKept,
+        turn: turn,
+        outcome: outcome,
+        wasStopped: wasStopped,
+        tryAgain: tryAgain,
+        heldBackBy: heldBackBy,
+        isPasswordWrong: isPasswordWrong,
+        isRivalReply: isRivalReply,
+      );
 }

@@ -209,18 +209,20 @@ class LockedFilesView extends StatelessWidget {
   const LockedFilesView({
     super.key,
     required this.chat,
-    required this.items,
+    required this.locked,
     required this.notLocked,
-    required this.isShared,
     required this.onShared,
+    required this.onLockAgain,
     required this.onDone,
   });
 
   final ChatGeneralData? chat;
-  final List<LockedItem> items;
+  final List<ListedFile> locked;
   final List<ListedFile> notLocked;
-  final bool isShared;
-  final VoidCallback onShared;
+
+  /// Exactly these went out.
+  final void Function(Iterable<String> ids) onShared;
+  final VoidCallback onLockAgain;
   final VoidCallback onDone;
 
   /// Of more files than this, someone who opens the last one first loses the
@@ -234,7 +236,9 @@ class LockedFilesView extends StatelessWidget {
     final l = context.fuzzzyInkLocalizations;
     final space = context.fuzzzySpace;
     final chat = this.chat;
-    final count = items.length;
+    final count = locked.length;
+    final toShare = _toShare(locked);
+    final isShared = toShare.isEmpty;
 
     return FlowScaffold(
       qaId: 'locked',
@@ -276,7 +280,7 @@ class LockedFilesView extends StatelessWidget {
                   ? null
                   : isShared
                       ? l.lockedSentToShareMenu
-                      : count == 1
+                      : toShare.length == 1
                           ? l.lockedNowSendIt
                           : l.lockedNowSendThem,
             ),
@@ -284,9 +288,8 @@ class LockedFilesView extends StatelessWidget {
             if (count > 0) ...[
               _ShareButton(
                 isShared: isShared,
-                onPressed: () async {
-                  if (await _shareLockedFiles(context, items, chat)) onShared();
-                },
+                onPressed: () =>
+                    _shareLockedFiles(context, locked, chat, onShared),
               ),
               SizedBox(height: space.l),
             ],
@@ -299,14 +302,14 @@ class LockedFilesView extends StatelessWidget {
               SizedBox(height: space.l),
             ],
             if (notLocked.isNotEmpty) ...[
-              NotLockedFiles(files: notLocked),
+              NotLockedFiles(files: notLocked, onLockAgain: onLockAgain),
               SizedBox(height: space.l),
             ],
             if (count > 0)
               FileListGroup(
                 qaId: 'locked',
                 title: l.fileCardLocked,
-                rows: [for (final item in items) _LockedFileRow(item: item)],
+                rows: _lockedRows(locked),
               ),
             if (chat == null && count > 0) ...[
               SizedBox(height: space.m),
@@ -323,74 +326,92 @@ class LockedFilesView extends StatelessWidget {
   }
 }
 
-/// All of them in one go; answers whether the system says they went out.
-Future<bool> _shareLockedFiles(
+/// What was locked for one target and has not gone out yet.
+List<ListedFile> _toShare(List<ListedFile> locked) => [
+      for (final file in locked)
+        if (file.outcome case FileWasLocked(isShared: false)) file,
+    ];
+
+LockedItem _itemOf(ListedFile file) => (file.outcome! as FileWasLocked).item;
+
+/// The ones that went out say so while others have not.
+List<Widget> _lockedRows(List<ListedFile> locked) {
+  final hasBoth =
+      _toShare(locked).isNotEmpty && _toShare(locked).length < locked.length;
+  return [
+    for (final file in locked)
+      _LockedFileRow(
+        item: _itemOf(file),
+        wasSent: hasBoth && (file.outcome! as FileWasLocked).isShared,
+      ),
+  ];
+}
+
+/// Everything that has not gone out yet, in one go; all of it again once
+/// nothing is left. [onShared] hears which files the share sheet took.
+Future<void> _shareLockedFiles(
   BuildContext context,
-  List<LockedItem> items,
+  List<ListedFile> locked,
   ChatGeneralData? chat,
+  void Function(Iterable<String> ids) onShared,
 ) async {
+  final toShare = _toShare(locked);
+  final files = toShare.isEmpty ? locked : toShare;
   final result = await showSealedShareSheet(
     context,
     content: SealedShareContent.lockedFiles(
-      [for (final item in items) item.lockedFilePath!],
+      [for (final file in files) _itemOf(file).lockedFilePath!],
     ),
     personName: chat?.chatName,
   );
-  return result != null && result.isDone;
+  if (result != null && result.isDone) {
+    onShared([for (final file in files) file.id]);
+  }
 }
 
 /// The same on a list that also has other files: what was locked for [chat],
 /// or with a password (null), with one Share.
-class LockedFilesGroup extends StatefulWidget {
+class LockedFilesGroup extends StatelessWidget {
   const LockedFilesGroup({
     super.key,
     required this.chat,
-    required this.items,
+    required this.files,
+    required this.onShared,
     required this.isNext,
   });
 
   final ChatGeneralData? chat;
-  final List<LockedItem> items;
+  final List<ListedFile> files;
+  final void Function(Iterable<String> ids) onShared;
 
   /// Share is the main thing to do now.
   final bool isNext;
 
   @override
-  State<LockedFilesGroup> createState() => _LockedFilesGroupState();
-}
-
-class _LockedFilesGroupState extends State<LockedFilesGroup> {
-  bool _isShared = false;
-
-  Future<void> _share() async {
-    final isDone = await _shareLockedFiles(context, widget.items, widget.chat);
-    if (isDone && mounted) setState(() => _isShared = true);
-  }
-
-  @override
   Widget build(BuildContext context) {
     final l = context.fuzzzyInkLocalizations;
     final space = context.fuzzzySpace;
-    final chat = widget.chat;
-    final count = widget.items.length;
+    final chat = this.chat;
+    final count = files.length;
+    final isShared = _toShare(files).isEmpty;
     return FileListGroup(
       qaId: 'files.locked',
       title: chat == null
           ? l.lockedFilesWithPassword(count)
           : l.lockedFilesForName(count, chat.chatName),
-      rows: [for (final item in widget.items) _LockedFileRow(item: item)],
+      rows: _lockedRows(files),
       footer: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SizedBox(height: space.xs),
           FuzzzyButton(
-            label: _isShared ? l.lockedShareAgain : l.share,
+            label: isShared ? l.lockedShareAgain : l.share,
             icon: const Icon(Icons.ios_share),
-            variant: widget.isNext && !_isShared
+            variant: isNext && !isShared
                 ? FuzzzyButtonVariant.primary
                 : FuzzzyButtonVariant.secondary,
             qaId: 'locked.share',
-            onPressed: _share,
+            onPressed: () => _shareLockedFiles(context, files, chat, onShared),
           ),
           if (chat != null && count > LockedFilesView.openTogetherAbove) ...[
             SizedBox(height: space.m),
@@ -415,9 +436,10 @@ class _LockedFilesGroupState extends State<LockedFilesGroup> {
 }
 
 class _LockedFileRow extends StatelessWidget {
-  const _LockedFileRow({required this.item});
+  const _LockedFileRow({required this.item, required this.wasSent});
 
   final LockedItem item;
+  final bool wasSent;
 
   @override
   Widget build(BuildContext context) {
@@ -426,7 +448,10 @@ class _LockedFileRow extends StatelessWidget {
       qaId: name,
       name: name,
       mark: FileRowMark.locked,
-      detail: item.fileSize == null ? null : formatFileSize(item.fileSize!),
+      detail: [
+        if (item.fileSize case final size?) formatFileSize(size),
+        if (wasSent) context.fuzzzyInkLocalizations.lockedSentToShareMenu,
+      ].join(' · '),
       trailing: [
         SaveFileButton(
           qaId: name,

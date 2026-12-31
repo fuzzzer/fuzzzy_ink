@@ -77,7 +77,7 @@ class HandJob {
 /// a test tells it: files live in a temporary folder that stands for the
 /// person's own ([own]) or for a phone's picker cache ([picked]).
 class ManyFilesHarness {
-  ManyFilesHarness({bool isPhone = false}) {
+  ManyFilesHarness({bool isPhone = false, this.heldAtOnce = 2}) {
     root = Directory(
       Directory.systemTemp
           .createTempSync('many_files_')
@@ -160,6 +160,29 @@ class ManyFilesHarness {
       ),
     );
     when(
+      () => crypto.openKeptFileForChat(
+        chatId: any(named: 'chatId'),
+        inputPath: any(named: 'inputPath'),
+        keptKey: any(named: 'keptKey'),
+        outputPath: any(named: 'outputPath'),
+      ),
+    ).thenAnswer((call) async {
+      final name = path.basename(call.namedArguments[#inputPath] as String);
+      openedAgain.add(name);
+      final plain = call.namedArguments[#outputPath] as String;
+      File(plain).writeAsStringSync('plain');
+      plainProofs.add(plain);
+      return CryptoCoreSuccess(
+        reopened[name]?.handler ??
+            FileProcessingHandler(
+              progressStream: Stream.value(FileProcessingProgress.completed()),
+              pause: () {},
+              resume: () {},
+              cancel: () {},
+            ),
+      );
+    });
+    when(
       () => crypto.decryptFileForChat(
         chatId: any(named: 'chatId'),
         inputPath: any(named: 'inputPath'),
@@ -190,6 +213,11 @@ class ManyFilesHarness {
       );
     });
   }
+
+  /// Kept containers that were opened again (a paused one that went on), by
+  /// name; run by hand when [reopened] has a job.
+  final openedAgain = <String>[];
+  final reopened = <String, HandJob>{};
 
   late final Directory root;
   late final UserFileStore store;
@@ -265,7 +293,11 @@ class ManyFilesHarness {
     pendingWork: pendingWork,
     sendQueue: sendQueue,
     receiveQueue: receiveQueue,
+    heldAtOnce: heldAtOnce,
   );
+
+  /// [FileQueueCubit.heldAtOnce], the same on every machine.
+  final int heldAtOnce;
 
   LockFlowCubit lockFlow(LockTarget target, {bool ownsFiles = true}) =>
       LockFlowCubit(
@@ -281,7 +313,6 @@ class ManyFilesHarness {
 
   FilesFlowCubit filesFlow({ChatGeneralData? person}) => FilesFlowCubit(
         recognition: recognition,
-        userFileStore: store,
         queue: fileQueue,
         person: person,
       );

@@ -152,7 +152,15 @@ void main() {
           tester,
           LockedFilesView(
             chat: chat,
-            items: [for (final name in locked) lockedOutcome(name).item],
+            locked: [
+              for (final (index, name) in locked.indexed)
+                queuedFile(
+                  name,
+                  entry: 100 + index,
+                  kind: FileRunKind.locking,
+                  outcome: lockedOutcome(name),
+                ),
+            ],
             notLocked: [
               for (final (index, MapEntry(key: name, value: failure))
                   in notLocked.entries.indexed)
@@ -163,8 +171,8 @@ void main() {
                   outcome: FileWasNotLocked(failure),
                 ),
             ],
-            isShared: false,
-            onShared: () {},
+            onShared: (_) {},
+            onLockAgain: () {},
             onDone: () {},
           ),
           surface: const Size(390, 844),

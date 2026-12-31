@@ -41,6 +41,7 @@ class FileRunStatus {
     this.left = 0,
     this.progress = 0,
     this.isPaused = false,
+    this.isFileGoingOn = false,
   });
 
   final int total;
@@ -52,6 +53,9 @@ class FileRunStatus {
   final double progress;
   final bool isPaused;
 
+  /// Paused, but the file that runs is finished first ([FileQueueCubit.pause]).
+  final bool isFileGoingOn;
+
   /// 0..1 of the whole run, one file counting as much as another.
   double get overall =>
       total == 0 ? 0 : ((total - left + progress) / total).clamp(0, 1);
@@ -62,8 +66,10 @@ class FileRunStatus {
       other.total == total &&
       other.left == left &&
       other.progress == progress &&
-      other.isPaused == isPaused;
+      other.isPaused == isPaused &&
+      other.isFileGoingOn == isFileGoingOn;
 
   @override
-  int get hashCode => Object.hash(total, left, progress, isPaused);
+  int get hashCode =>
+      Object.hash(total, left, progress, isPaused, isFileGoingOn);
 }

@@ -12,9 +12,16 @@ part 'file_queue_state.dart';
 /// What was given to a run: the ids of its files, and when that run is over.
 typedef GivenFiles = ({List<String> ids, Future<void> ended});
 
+/// What became of files a page gave ([FileQueueCubit.add]): how many were
+/// there already, and what has to be asked before some of them join a run.
+typedef AddedFiles = ({int repeated, OlderQuestion? question});
+
 /// The app's one owner of files that are being locked or opened (provided
 /// app-wide). Pages give it files and show it; closing a page stops nothing.
 ///
+/// - Files a page was given are recognised here ([add]; nothing is spent) and
+///   wait for a button, or join a run that goes on. What was given while
+///   something went on is never forgotten with its page.
 /// - One [FileRun] per person and kind, and one per batch with a password.
 ///   Its files go one after another; different runs go side by side, and the
 ///   two core queues ([sendQueue], [receiveQueue]) take their files in turn.
@@ -24,15 +31,18 @@ typedef GivenFiles = ({List<String> ids, Future<void> ended});
 ///   keeps only so many keys of skipped ones ([CryptoCoreLockOrder]). One that
 ///   cannot be opened yet holds back that person's later ones; anything else
 ///   that fails stops nobody.
-/// - Whether opening would put something older out of reach is asked by the
-///   page before it gives the files ([RecognitionRepository.losesOlder]).
+/// - Whether opening would put something older out of reach
+///   ([RecognitionRepository.losesOlder]) is asked before files are given,
+///   before they join, and before one is taken off ([remove]).
+/// - An ordinary file given for a person is only ever locked for that person
+///   ([ListedFile.lockFor]).
 ///
 /// How long it keeps things: a result stays until the person closes the page
-/// that shows it, dismisses it or removes the person, or until the app locks;
-/// it is never written down, so a launch starts empty. Plain copies of files
-/// that had a password go with their result, and the text of a message that
-/// is in the history goes once no page shows the queue. A password lives in
-/// its run and nowhere else.
+/// that shows it, clears it on a bar or removes the person, or until the app
+/// locks; it is never written down, so a launch starts empty. Plain copies and
+/// texts of what had a password are kept nowhere else, so no bar clears them;
+/// they go with their list. The text of a message that is in the history goes
+/// once no page shows the queue. A password lives in its run and nowhere else.
 class FileQueueCubit extends Cubit<FileQueueState> {
   FileQueueCubit({
     required this.cryptoCoreService,
@@ -42,7 +52,9 @@ class FileQueueCubit extends Cubit<FileQueueState> {
     required this.pendingWork,
     required this.sendQueue,
     required this.receiveQueue,
-  }) : super(const FileQueueState()) {
+    int? heldAtOnce,
+  })  : heldAtOnce = heldAtOnce ?? (Platform.numberOfProcessors >= 6 ? 2 : 1),
+        super(const FileQueueState()) {
     _rows = messageDataRepository.newMessageUpdates.listen(_catchRow);
   }
 
@@ -56,6 +68,11 @@ class FileQueueCubit extends Cubit<FileQueueState> {
   final FileProcessingCubit<FileEncryptionOption> sendQueue;
   final FileProcessingCubit<FileDecryptionOption> receiveQueue;
 
+  /// How many files may stand paused in the middle of being locked. Each keeps
+  /// one of the core's threads, and there is one for every processor core: with
+  /// all of them taken no message could be locked or opened any more.
+  final int heldAtOnce;
+
   late final StreamSubscription<NewMessageAdded> _rows;
   final Map<FileRun, _Runner> _runners = {};
   int _lastEntry = 0;
@@ -67,6 +84,218 @@ class FileQueueCubit extends Cubit<FileQueueState> {
 
   /// How many pages show the queue right now.
   int _pages = 0;
+
+  /// What is being recognised, and the last of it for every page: one page's
+  /// files are read in the order they were given.
+  final List<_Intake> _intakes = [];
+  final Map<String?, Future<void>> _lastIntakes = {};
+
+  /// Password jobs go one at a time over all runs: each needs a thread and a
+  /// lot of memory.
+  _Runner? _passwordTurn;
+  Completer<void>? _passwordTurnEnds;
+
+  // -------------------------------------------------------------------------
+  // New files
+  // -------------------------------------------------------------------------
+
+  /// Recognises files that were picked or dropped on the page of [person] (null
+  /// for Home). Those that fit a run that goes on join it, the others wait for
+  /// their button.
+  ///
+  /// Given while something goes on they are kept, whatever happens to the page;
+  /// otherwise they go when [isPageOpen] says that the page has gone.
+  Future<AddedFiles> add(
+    List<String> filePaths, {
+    ChatGeneralData? person,
+    bool Function()? isPageOpen,
+  }) async {
+    if (filePaths.isEmpty) return (repeated: 0, question: null);
+    UnfinishedFiles.onAppLocked(_appLocked);
+    final page = person?.chatId;
+    final intake = _Intake(
+      page,
+      filePaths,
+      runs: _runners.keys.toSet(),
+      isKept: state.on(page).any((file) => file.isGoing) ||
+          _intakes.any((other) => other.page == page && other.isKept),
+    );
+    _intakes.add(intake);
+    _show();
+    final before = _lastIntakes[page] ?? Future<void>.value();
+    final reading = before.then((_) => _recognise(intake, person, isPageOpen));
+    _lastIntakes[page] = reading;
+    final added = await reading;
+    _intakes.remove(intake);
+    _show();
+    return added;
+  }
+
+  Future<AddedFiles> _recognise(
+    _Intake intake,
+    ChatGeneralData? person,
+    bool Function()? isPageOpen,
+  ) async {
+    const nothing = (repeated: 0, question: null);
+    final page = intake.page;
+    bool isInUse(ListedFile file) =>
+        file.isOpened || (file.outcome == null && !file.isUnusable);
+    if (intake.isGone) return nothing;
+    final (:files, :repeated) = await recognition.recogniseFiles(
+      intake.filePaths,
+      known: {
+        // One that did not work out, or was locked, may be added again.
+        for (final listed in state.on(page))
+          if (isInUse(listed)) listed.key,
+        // A locked file opens once, whichever page it was given on.
+        for (final listed in state.files)
+          if (isInUse(listed) && listed.run?.kind == FileRunKind.opening)
+            listed.key,
+      },
+    );
+    if (intake.isGone) return nothing;
+    if (!intake.isKept && isPageOpen != null && !isPageOpen()) {
+      for (final filePath in intake.filePaths) {
+        await userFileStore.discardPickedCopy(filePath);
+      }
+      return nothing;
+    }
+    final keys = {for (final file in files) file.key};
+    // Tried once more: how it ended before does not matter now.
+    final replaced = {
+      for (final file in state.on(page))
+        if (keys.contains(file.key) &&
+            !file.isGoing &&
+            file.outcome is! FileWasLocked)
+          file.id,
+    };
+    final added = [
+      for (final file in files)
+        ListedFile(
+          file,
+          entry: ++_lastEntry,
+          placedOn: page,
+          lockFor: person,
+          isKept: intake.isKept,
+        ),
+    ];
+    intake.isListed = true;
+    _show([
+      for (final file in state.files)
+        if (!replaced.contains(file.id)) file,
+      ...added,
+    ]);
+    await _markRivals();
+    if (intake.isGone) return nothing;
+    final question = await _join(intake, added);
+    return (repeated: repeated.length, question: question);
+  }
+
+  /// New files whose person has a run that goes on belong to it, and the run
+  /// puts them where they have to be. A file only named like a locked one still
+  /// waits for the button, because its name says it was meant for Open; and so
+  /// do files that would put something older out of reach, until the answer.
+  /// A run that was over before they were read goes on with them; one that was
+  /// cancelled meanwhile does not.
+  Future<OlderQuestion?> _join(_Intake intake, List<ListedFile> added) async {
+    bool isWaiting(ListedFile file) =>
+        state.files.any((other) => identical(other, file));
+
+    final person = added.firstOrNull?.lockFor;
+    final toLock = [
+      for (final file in added)
+        if (file.canLock && !file.file.isOnlyNamedLocked) file,
+    ];
+    if (person != null &&
+        _takesMore(intake, FileRun.person(FileRunKind.locking, person))) {
+      lock(person, toLock);
+    }
+
+    final bySender = <String, List<ListedFile>>{};
+    for (final file in added) {
+      final sender = file.sender;
+      if (sender == null ||
+          !_takesMore(intake, FileRun.person(FileRunKind.opening, sender))) {
+        continue;
+      }
+      (bySender[sender.chatId] ??= []).add(file);
+    }
+    final losing = <ListedFile>[];
+    for (final files in bySender.values) {
+      final sender = files.first.sender!;
+      final losesOlder = await recognition.losesOlder(
+        sender,
+        files.map((file) => file.order),
+        alreadyOpening: ordersGoingFrom(sender.chatId),
+      );
+      if (intake.isGone) return null;
+      final waiting = files.where(isWaiting).toList();
+      if (losesOlder) {
+        losing.addAll(waiting);
+      } else {
+        open(waiting);
+      }
+    }
+    if (losing.isEmpty) return null;
+    return OlderQuestion(
+      people: [
+        for (final files in _bySender(losing).values) files.first.sender!,
+      ],
+      ids: {for (final file in losing) file.id},
+    );
+  }
+
+  bool _takesMore(_Intake intake, FileRun run) =>
+      _runners.containsKey(run) || intake.runs.contains(run);
+
+  static Map<String, List<ListedFile>> _bySender(List<ListedFile> files) {
+    final bySender = <String, List<ListedFile>>{};
+    for (final file in files) {
+      final sender = file.sender;
+      if (sender != null) (bySender[sender.chatId] ??= []).add(file);
+    }
+    return bySender;
+  }
+
+  /// The places of what runs or waits to be opened from [chatId]: for the
+  /// question about older things it is as good as opened.
+  List<CryptoCoreLockOrder?> ordersGoingFrom(String chatId) => [
+        for (final file in state.files)
+          if (file.isGoing && file.sender?.chatId == chatId) file.order,
+      ];
+
+  /// Two different replies to one invite are marked, until one is gone.
+  Future<void> _markRivals() async {
+    final rivals = await recognition.rivalReplies([
+      for (final file in state.files)
+        if (file.isUnstarted)
+          if (file.recognition case final RecognisedReply reply) reply,
+    ]);
+    bool isRival(ListedFile file) => rivals.contains(file.recognition);
+    _change(
+      {
+        for (final file in state.files)
+          if (file.isUnstarted && file.isRivalReply != isRival(file)) file.id,
+      },
+      (file) => file.moved(isRivalReply: isRival(file)),
+    );
+  }
+
+  /// What [id] was recognised as when it was looked at once more.
+  void recognisedAgain(String id, IncomingFile file) =>
+      _change({id}, (listed) => listed.moved(file: file));
+
+  /// Lists files that could not be locked as ready once more, for whom they
+  /// were.
+  Future<void> prepareAgain(Iterable<String> ids) async {
+    for (final file in [
+      for (final file in state.files)
+        if (ids.contains(file.id)) file,
+    ]) {
+      final again = await recognition.recogniseIncoming(file.file.filePath);
+      _change({file.id}, (file) => file.moved(file: again));
+    }
+  }
 
   // -------------------------------------------------------------------------
   // Giving files
@@ -143,12 +372,15 @@ class FileQueueCubit extends Cubit<FileQueueState> {
     UnfinishedFiles.onAppLocked(_appLocked);
     final given = <String, ListedFile>{};
     for (final file in files) {
+      final listed = file.entry == null ? _listedAs(file, run) : file;
       final item = ListedFile(
         file.file,
         // One that is here already keeps its number.
-        entry: file.entry ?? ++_lastEntry,
+        entry: listed.entry ?? ++_lastEntry,
         run: run,
-        placedOn: file.entry == null ? placedOn : file.placedOn,
+        placedOn: listed.entry == null ? placedOn : listed.placedOn,
+        lockFor: run.isLocking ? run.chat : null,
+        isKept: listed.isKept,
         turn: FileTurn.waiting,
       );
       given[item.id] = item;
@@ -169,6 +401,19 @@ class FileQueueCubit extends Cubit<FileQueueState> {
     return (ids: given.keys.toList(), ended: runner.ended.future);
   }
 
+  /// The screen that asks for a password reads the files again; for a list
+  /// they are still the ones that wait there for nobody.
+  ListedFile _listedAs(ListedFile file, FileRun run) =>
+      run.isLocking && run.chat == null
+          ? state.files.firstWhereOrNull(
+                (listed) =>
+                    listed.canLock &&
+                    listed.lockFor == null &&
+                    listed.file.filePath == file.file.filePath,
+              ) ??
+              file
+          : file;
+
   // -------------------------------------------------------------------------
   // A run
   // -------------------------------------------------------------------------
@@ -176,6 +421,11 @@ class FileQueueCubit extends Cubit<FileQueueState> {
   Future<void> _drive(_Runner runner) async {
     while (true) {
       await runner.gate?.future;
+      if (runner.run.chat == null && !await _takePasswordTurn(runner)) continue;
+      if (_questionBefore(runner) case final question?) {
+        await question.future;
+        continue;
+      }
       final next = runner.isDetached ? null : _next(runner);
       if (next == null) break;
       runner
@@ -185,8 +435,11 @@ class FileQueueCubit extends Cubit<FileQueueState> {
       await _process(runner, next);
       runner
         ..currentId = null
+        ..isHeld = false
         ..progress = 0;
+      _endPasswordTurn(runner);
     }
+    _endPasswordTurn(runner);
     runner.password = null;
     if (!runner.isDetached) {
       _runners.remove(runner.run);
@@ -195,25 +448,51 @@ class FileQueueCubit extends Cubit<FileQueueState> {
     runner.ended.complete();
   }
 
+  /// False when the run has to look again: it was paused while it waited.
+  Future<bool> _takePasswordTurn(_Runner runner) async {
+    while (_passwordTurn != null && _passwordTurn != runner) {
+      await (_passwordTurnEnds ??= Completer<void>()).future;
+    }
+    if (runner.isPaused) return false;
+    _passwordTurn = runner;
+    return true;
+  }
+
+  void _endPasswordTurn(_Runner runner) {
+    if (_passwordTurn != runner) return;
+    _passwordTurn = null;
+    _passwordTurnEnds?.complete();
+    _passwordTurnEnds = null;
+  }
+
+  List<ListedFile> _waitingIn(_Runner runner) => [
+        for (final file in state.files)
+          if (file.run == runner.run && file.turn == FileTurn.waiting) file,
+      ];
+
+  /// What is next in a person's opening run, also one that cannot be opened.
+  ListedFile? _firstInOrder(_Runner runner) => ListedFile.inLockOrder([
+        ...runner.blockers.values,
+        ..._waitingIn(runner),
+      ]).firstOrNull;
+
+  /// Somebody was asked whether the next file may be taken off: nothing newer
+  /// is opened before the answer.
+  Completer<void>? _questionBefore(_Runner runner) =>
+      runner.asked.isEmpty ? null : runner.asked[_firstInOrder(runner)?.id];
+
   ListedFile? _next(_Runner runner) {
-    final waiting = [
-      for (final file in state.files)
-        if (file.run == runner.run && file.turn == FileTurn.waiting) file,
-    ];
     if (runner.run.isLocking || runner.run.chat == null) {
-      return waiting.firstOrNull;
+      return _waitingIn(runner).firstOrNull;
     }
-    for (final file in ListedFile.inLockOrder([
-      ...runner.blockers.values,
-      ...waiting,
-    ])) {
-      if (!runner.blockers.containsKey(file.id)) return file;
-      // It is this one's turn, and it cannot be opened yet: everything of
-      // this person that comes after it is left alone.
-      final heldBack = {for (final file in waiting) file.id};
-      _change(heldBack, (other) => other.moved(heldBackBy: file.key));
-      return null;
-    }
+    final next = _firstInOrder(runner);
+    if (next == null || !runner.blockers.containsKey(next.id)) return next;
+    // It is this one's turn, and it cannot be opened yet: everything of this
+    // person that comes after it is left alone.
+    _change(
+      {for (final file in _waitingIn(runner)) file.id},
+      (other) => other.moved(heldBackBy: next.key),
+    );
     return null;
   }
 
@@ -365,7 +644,7 @@ class FileQueueCubit extends Cubit<FileQueueState> {
     _isRunning(runner, file.id, 0);
     final String outputPath;
     try {
-      outputPath = await UserFileNames.uniqueOutputPath(
+      outputPath = await UserFileNames.reserveOutputPath(
         path.join(
           await userFileStore.basicsFolder(),
           '${UserFileNames.cleanPickedFileName(path.basename(file.file.filePath))}.$fuzzedFileIdentificator',
@@ -385,8 +664,11 @@ class FileQueueCubit extends Cubit<FileQueueState> {
       CryptoCoreSuccess(:final data) => await _follow(runner, file.id, data),
       CryptoCoreFailure() => null,
     };
+    UserFileNames.releaseOutputPath(outputPath);
     if (runner.isDetached) return _discard(file);
-    if (last?.isCancelled ?? false) return _stopLocking([file]);
+    if (last?.isCancelled ?? false) {
+      return runner.isStopping ? _stopLocking([file]) : _waitAgain(file);
+    }
     // A failure ends with isComplete set too: it must win.
     final isLocked =
         last != null && last.errorMessage == null && last.isComplete;
@@ -399,6 +681,11 @@ class FileQueueCubit extends Cubit<FileQueueState> {
     await _discard(file);
   }
 
+  /// A paused password job stepped aside: it starts over when it is its turn
+  /// again.
+  void _waitAgain(ListedFile file) =>
+      _change({file.id}, (file) => file.moved(turn: FileTurn.waiting));
+
   /// A password job to its last event; null when it ended without one.
   Future<FileProcessingProgress?> _follow(
     _Runner runner,
@@ -407,8 +694,11 @@ class FileQueueCubit extends Cubit<FileQueueState> {
   ) async {
     runner.handler = handler;
     // Pressed while this file was still being prepared.
-    if (runner.isPaused) handler.pause();
-    if (runner.isStopping) handler.cancel();
+    if (runner.isStopping) {
+      handler.cancel();
+    } else if (runner.isPaused) {
+      _holdPasswordJob(runner);
+    }
     try {
       await for (final event in handler.progressStream) {
         if (event.isCancelled ||
@@ -515,14 +805,22 @@ class FileQueueCubit extends Cubit<FileQueueState> {
     _isRunning(runner, file.id, 0);
     final item = (file.recognition! as RecognisedPasswordItem).item;
     final text = item.text;
+    var hasSteppedAside = false;
     final outcome = text != null
         ? await _openPasswordText(text, password)
-        : await _openPasswordFile(runner, file.id, item.filePath!, password);
+        : await _openPasswordFile(
+            runner,
+            file.id,
+            item.filePath!,
+            password,
+            onStopped: () => hasSteppedAside = !runner.isStopping,
+          );
     if (runner.isDetached) {
       // Nobody will look at it.
       if (outcome != null) await _wipePlainCopy(outcome);
       return _discard(file);
     }
+    if (hasSteppedAside) return _waitAgain(file);
     if (outcome == null) {
       return _change(
         {file.id},
@@ -559,8 +857,9 @@ class FileQueueCubit extends Cubit<FileQueueState> {
     _Runner runner,
     String id,
     String filePath,
-    String password,
-  ) async {
+    String password, {
+    required void Function() onStopped,
+  }) async {
     final name = UserFileNames.withoutFuzz(path.basename(filePath));
     final String outputPath;
     try {
@@ -584,9 +883,11 @@ class FileQueueCubit extends Cubit<FileQueueState> {
     }
     await userFileStore.wipe(outputPath);
     if (last == null) return const FileDidNotOpen(OpenProblem.failed);
-    if (last.isCancelled || error == CryptoCoreFailureType.wrongPassword.name) {
+    if (last.isCancelled) {
+      onStopped();
       return null;
     }
+    if (error == CryptoCoreFailureType.wrongPassword.name) return null;
     return FileDidNotOpen(
       error == CryptoCoreFailureType.newerVersion.name
           ? OpenProblem.newerApp
@@ -599,14 +900,40 @@ class FileQueueCubit extends Cubit<FileQueueState> {
   // -------------------------------------------------------------------------
 
   /// Holds one run; the others go on.
+  ///
+  /// A file that is being opened steps aside and starts over later, which
+  /// costs nothing but the time: no thread of the core waits for it, and no
+  /// half-opened plain copy lies there meanwhile. A file that is being locked
+  /// stands where it is, as long as not too many do ([heldAtOnce]): then a file
+  /// for a person is finished first, because a new start would spend another
+  /// key, and one with a password starts over.
   void pause(FileRun run) {
     final runner = _runners[run];
     if (runner == null || runner.isPaused) return;
     // Between two files, and before a message, nothing else can hold it.
     runner.gate = Completer<void>();
-    runner.handler?.pause();
-    if (runner.queuedId case final id?) runner.queue!.pauseFiles([id]);
+    if (runner.handler != null) _holdPasswordJob(runner);
+    if (runner.queuedId case final id?) {
+      final keepsThread = run.isLocking && _isInCore(runner);
+      if (!keepsThread || _canHold) {
+        runner.isHeld = keepsThread;
+        runner.queue!.pauseFiles([id]);
+      }
+    }
     _show();
+  }
+
+  bool get _canHold =>
+      _runners.values.where((runner) => runner.isHeld).length < heldAtOnce;
+
+  void _holdPasswordJob(_Runner runner) {
+    if (runner.run.isLocking && _canHold) {
+      runner.isHeld = true;
+      runner.handler!.pause();
+      _endPasswordTurn(runner);
+    } else {
+      runner.handler!.cancel();
+    }
   }
 
   void resume(FileRun run) {
@@ -618,9 +945,12 @@ class FileQueueCubit extends Cubit<FileQueueState> {
 
   void _goOn(_Runner runner) {
     final gate = runner.gate;
-    runner.gate = null;
+    final wasHeld = runner.isHeld;
+    runner
+      ..gate = null
+      ..isHeld = false;
     gate?.complete();
-    runner.handler?.resume();
+    if (wasHeld) runner.handler?.resume();
     if (runner.queuedId case final id?) runner.queue!.resumeFiles([id]);
   }
 
@@ -628,6 +958,9 @@ class FileQueueCubit extends Cubit<FileQueueState> {
   /// opens from the history) and leaves the waiting ones as they are. What is
   /// done stays done.
   void cancel(FileRun run) {
+    for (final intake in _intakes) {
+      intake.runs.remove(run);
+    }
     final runner = _runners[run];
     if (runner == null) return;
     final waiting = [
@@ -645,6 +978,7 @@ class FileQueueCubit extends Cubit<FileQueueState> {
     }
     runner.isStopping = true;
     runner.handler?.cancel();
+    runner.forgetQuestions();
     _leaveCoreQueue(runner);
     if (runner.isPaused) _goOn(runner);
     _show();
@@ -661,16 +995,124 @@ class FileQueueCubit extends Cubit<FileQueueState> {
 
   /// Takes a file that is not running off the list; the person's own file
   /// stays where it is.
-  Future<void> remove(String id) => _drop({id});
+  ///
+  /// When the rest of its run would put it out of reach for good, it stays, and
+  /// so does the run before it, until [answerRemoving]: the answer names whom
+  /// to ask about.
+  Future<OlderQuestion?> remove(String id) async {
+    final file = state.files.firstWhereOrNull((file) => file.id == id);
+    if (file == null || file.isRunning || _hasStarted(file)) return null;
+    final runner = _runners[file.run];
+    final sender = file.sender;
+    final isInOrder = runner != null &&
+        sender != null &&
+        !runner.run.isLocking &&
+        (file.isGoing || runner.blockers.containsKey(id));
+    if (isInOrder) {
+      if (runner.asked.containsKey(id)) return null;
+      runner.asked[id] = Completer<void>();
+      // It may stand in the core queue already, behind somebody else's.
+      if (runner.currentId == id) _holdTurn(runner);
+      final losesOlder = await recognition.losesOlder(sender, [
+        for (final other in {
+          ...runner.blockers,
+          for (final file in state.files)
+            if (file.run == runner.run && file.isGoing) file.id: file,
+        }.values)
+          if (other.id != id) other.order,
+      ]);
+      if (runner.asked.containsKey(id) && losesOlder) {
+        return OlderQuestion(
+          people: [sender],
+          ids: {id},
+          isAboutRemoving: true,
+        );
+      }
+    }
+    await answerRemoving(id, isTakenOff: true);
+    return null;
+  }
 
-  /// The person has seen how these ended, or does not want them any more.
+  /// Kept, it stays exactly where it was; either way its run goes on.
+  Future<void> answerRemoving(String id, {required bool isTakenOff}) async {
+    final runner = _runners.values
+        .firstWhereOrNull((runner) => runner.asked.containsKey(id));
+    final dropped = isTakenOff ? _drop({id}) : null;
+    runner?.asked.remove(id)?.complete();
+    if (runner != null && runner.currentId == id && !runner.isPaused) {
+      if (runner.queuedId case final id?) runner.queue!.resumeFiles([id]);
+    }
+    await dropped;
+    if (isTakenOff) await _markRivals();
+  }
+
+  void _holdTurn(_Runner runner) {
+    if (runner.queuedId case final id?) runner.queue!.pauseFiles([id]);
+  }
+
+  /// The page that gave these shows how they ended.
   Future<void> dismiss(Iterable<String> ids) => _drop(ids.toSet());
 
-  /// Everything the page of [chatId] shows (all for Home) that does not go on.
-  Future<void> dismissEnded(String? chatId) => _drop({
-        for (final file in state.on(chatId))
-          if (!file.isGoing) file.id,
+  /// The cross on the bar of [chatId]'s page (null for Home): what has ended
+  /// goes. What still waits for a button stays, and so does what had a password
+  /// and was opened: it is kept nowhere else, so its list has to be seen first.
+  Future<void> clear(String? chatId) => _drop({
+        for (final file in state.of(chatId))
+          if (canClear(file)) file.id,
       });
+
+  static bool canClear(ListedFile file) =>
+      !file.isGoing && !file.isUnstarted && !file.isOnlyHere;
+
+  /// The list of [chatId]'s page closes. When [staysWhole] (something it shows
+  /// goes on, or was still being read) everything on it is kept. Otherwise the
+  /// person has seen how things ended, and what waited for a button there goes
+  /// too, unless it was given while something went on.
+  Future<void> leavePage(String? chatId, {required bool staysWhole}) async {
+    final shown = {for (final file in state.on(chatId)) file.id};
+    if (staysWhole) {
+      return _change(
+        {
+          for (final file in state.files)
+            if (shown.contains(file.id) && file.isUnstarted) file.id,
+        },
+        (file) => file.placed(on: file.placedOn, isKept: true),
+      );
+    }
+    final leaving = {
+      for (final file in state.files)
+        if (shown.contains(file.id) &&
+            !file.isGoing &&
+            (file.isUnstarted
+                ? file.placedOn == chatId && !file.isKept
+                : file.isOf(chatId)))
+          file.id,
+    };
+    // Somebody else's, dropped here: seen on this page, still on theirs.
+    _change(
+      {
+        for (final file in state.files)
+          if (chatId != null &&
+              file.placedOn == chatId &&
+              !file.isUnstarted &&
+              !file.isOf(chatId))
+            file.id,
+      },
+      (file) => file.placed(on: file.person!.chatId, isKept: file.isKept),
+    );
+    await _drop(leaving);
+  }
+
+  /// The share sheet took these.
+  void markShared(Iterable<String> ids) => _change(
+        ids.toSet(),
+        (file) => switch (file.outcome) {
+          FileWasLocked(:final item, :final chat) => file.moved(
+              outcome: FileWasLocked(item, chat: chat, isShared: true),
+            ),
+          _ => file,
+        },
+      );
 
   Future<void> _drop(Set<String> ids) async {
     final dropped = [
@@ -738,7 +1180,8 @@ class FileQueueCubit extends Cubit<FileQueueState> {
     await Future.wait([for (final runner in theirs) runner.ended.future]);
     await _drop({
       for (final file in state.files)
-        if (file.run?.chat?.chatId == chatId) file.id,
+        if (file.person?.chatId == chatId || file.lockFor?.chatId == chatId)
+          file.id,
     });
   }
 
@@ -774,8 +1217,9 @@ class FileQueueCubit extends Cubit<FileQueueState> {
 
   /// Nothing more is started, and nothing is left to show: names, results,
   /// plain copies and passwords go. What was asked for and is not done is
-  /// counted here, each once; [countedElsewhere] and what is still on its way
-  /// is counted when it comes back.
+  /// counted here, each once: also files given while something went on, which
+  /// the page said would be looked after. [countedElsewhere] and what is still
+  /// on its way is counted when it comes back.
   void _lockDown({int countedElsewhere = 0}) {
     final files = state.files;
     var onTheirWay = countedElsewhere;
@@ -785,7 +1229,8 @@ class FileQueueCubit extends Cubit<FileQueueState> {
         ..isDetached = true
         ..isStopping = true
         ..password = null
-        ..handler?.cancel();
+        ..handler?.cancel()
+        ..forgetQuestions();
       if (_isInCore(runner) || runner.isMessageOpening) {
         onTheirWay++;
         started.add(runner.currentId!);
@@ -796,8 +1241,23 @@ class FileQueueCubit extends Cubit<FileQueueState> {
     }
     _runners.clear();
     _samples.clear();
-    final notDone =
-        files.where((file) => file.outcome == null && !file.wasStopped).length;
+    var notDone = files
+        .where(
+          (file) =>
+              file.outcome == null &&
+              !file.wasStopped &&
+              (!file.isUnstarted || file.isKept),
+        )
+        .length;
+    for (final intake in _intakes) {
+      intake.isGone = true;
+      if (intake.isListed) continue;
+      if (intake.isKept) notDone += intake.filePaths.length;
+      for (final filePath in intake.filePaths) {
+        unawaited(userFileStore.discardPickedCopy(filePath));
+      }
+    }
+    _intakes.clear();
     UnfinishedFiles.add(notDone - onTheirWay);
     if (!isClosed) emit(const FileQueueState());
     for (final file in files) {
@@ -825,9 +1285,13 @@ class FileQueueCubit extends Cubit<FileQueueState> {
         row.isSent ? userFileStore.resolve(row.encryptedMessage) : null;
     for (final file in state.files) {
       final outcome = switch (file.outcome) {
-        FileWasLocked(:final item, :final chat)
+        FileWasLocked(:final item, :final chat, :final isShared)
             when item.lockedFilePath == sentPath =>
-          FileWasLocked(item.withHistoryRow(row.id), chat: chat),
+          FileWasLocked(
+            item.withHistoryRow(row.id),
+            chat: chat,
+            isShared: isShared,
+          ),
         FileWasOpened(:final opened, :final chat, historyRowId: null)
             when !row.isSent &&
                 opened.keptRow?.encryptedMessage == row.encryptedMessage =>
@@ -874,6 +1338,7 @@ class FileQueueCubit extends Cubit<FileQueueState> {
     emit(
       FileQueueState(
         files: shown,
+        readingOn: [for (final intake in _intakes) intake.page],
         runs: {
           for (final runner in _runners.values)
             runner.run: FileRunStatus(
@@ -885,6 +1350,10 @@ class FileQueueCubit extends Cubit<FileQueueState> {
                   .length,
               progress: runner.progress,
               isPaused: runner.isPaused,
+              isFileGoingOn: runner.isPaused &&
+                  runner.run.isLocking &&
+                  !runner.isHeld &&
+                  _isInCore(runner),
             ),
         },
       ),
@@ -954,9 +1423,48 @@ class _Runner {
   Completer<void>? gate;
   bool get isPaused => gate != null;
 
+  /// Its running file stands paused and keeps a thread of the core.
+  bool isHeld = false;
+
+  /// The files somebody was asked about before they are taken off, each until
+  /// its answer ([FileQueueCubit.remove]).
+  final Map<String, Completer<void>> asked = {};
+
+  void forgetQuestions() {
+    for (final question in asked.values) {
+      question.complete();
+    }
+    asked.clear();
+  }
+
   /// The running file's place in a core queue, or its password job.
   FileProcessingCubit<FileProcessingOption>? queue;
   int? queuedId;
   Completer<FileProcessingData?>? ending;
   FileProcessingHandler? handler;
+}
+
+/// Files a page has just given, until they are recognised.
+class _Intake {
+  _Intake(
+    this.page,
+    this.filePaths, {
+    required this.runs,
+    required this.isKept,
+  });
+
+  final String? page;
+  final List<String> filePaths;
+
+  /// What went on when they came, and was not cancelled since.
+  final Set<FileRun> runs;
+
+  /// Something went on when they came: they outlive their page.
+  final bool isKept;
+
+  /// They are on the list now.
+  bool isListed = false;
+
+  /// The app locked: they are nobody's any more.
+  bool isGone = false;
 }

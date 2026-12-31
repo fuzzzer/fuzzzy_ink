@@ -213,7 +213,9 @@ void main() {
         Size size,
       ) async {
         final cubit = _MockFiles();
-        when(() => cubit.state).thenReturn(state);
+        when(() => cubit.state).thenReturn(
+          state.copyWith(files: givenOn(person, state.files)),
+        );
         when(cubit.openAll).thenAnswer((_) async {});
         final files = MockChatFileCubit();
         when(() => files.state).thenReturn(const ChatFileState());
@@ -291,7 +293,7 @@ void main() {
         final ask = FilesFlowState(
           files: [from('a.fuzz')],
           missingOlderFrom: [tamar],
-          asksAboutOlder: true,
+          question: OlderQuestion(people: [tamar], ids: const {}),
         );
         whenListen(
           cubit,
@@ -410,9 +412,16 @@ void main() {
             tester,
             LockedFilesView(
               chat: chat,
-              items: [
+              locked: [
                 for (var i = 0; i < locked; i++)
-                  lockedOutcome('photo-$i.jpg').item,
+                  queuedFile(
+                    'photo-$i.jpg',
+                    entry: i,
+                    kind: FileRunKind.locking,
+                    // One went out already, the rest have not.
+                    outcome:
+                        lockedOutcome('photo-$i.jpg', isShared: i == 0),
+                  ),
               ],
               notLocked: [
                 for (var i = locked; i < locked + failed; i++)
@@ -420,11 +429,14 @@ void main() {
                     'photo-$i.jpg',
                     entry: i,
                     kind: FileRunKind.locking,
-                    outcome: const FileWasNotLocked(LockFailure.failed),
+                    outcome: const FileWasNotLocked(
+                      LockFailure.failed,
+                      canTryAgain: true,
+                    ),
                   ),
               ],
-              isShared: false,
-              onShared: () {},
+              onShared: (_) {},
+              onLockAgain: () {},
               onDone: () {},
             ),
             locale: locale,

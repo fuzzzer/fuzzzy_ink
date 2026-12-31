@@ -31,7 +31,6 @@ class FilesPage extends StatelessWidget {
           create: (context) {
             final cubit = FilesFlowCubit(
               recognition: sl.get<RecognitionRepository>(),
-              userFileStore: sl.get<UserFileStore>(),
               queue: context.read<FileQueueCubit>(),
               person: payload.person,
             );
@@ -74,8 +73,8 @@ class _FilesFlowViewState extends State<FilesFlowView> {
   String? _readingKey;
   bool _isPicking = false;
 
-  /// The locked files went out, last by "Copy as text" or not.
-  ({bool copied})? _shared;
+  /// The question that was shown last; each is shown once.
+  OlderQuestion? _asked;
 
   FilesFlowCubit get _cubit => context.read<FilesFlowCubit>();
 
@@ -103,12 +102,6 @@ class _FilesFlowViewState extends State<FilesFlowView> {
     setState(() => _pathsForPassword = _cubit.pathsToLock);
   }
 
-  void _lockAgain(FilesFlowState state) => _cubit.addFiles([
-        for (final file in state.notLocked)
-          if ((file.outcome! as FileWasNotLocked).canTryAgain)
-            file.file.filePath,
-      ]);
-
   // -------------------------------------------------------------------------
   // Open
   // -------------------------------------------------------------------------
@@ -123,14 +116,14 @@ class _FilesFlowViewState extends State<FilesFlowView> {
 
   /// Opening would lose something older that is not here: once lost it cannot
   /// be opened any more, so the person decides, and nothing is opened yet.
-  Future<void> _askAboutOlder(List<ChatGeneralData> people) async {
+  Future<void> _askAboutOlder(OlderQuestion question) async {
     final l = context.fuzzzyInkLocalizations;
     final goesOn = await FuzzzyDialog.show<bool>(
       context,
       qaId: 'files.older',
       title: l.openOlderTitle,
       content: Text(
-        [for (final chat in people) l.openOlderMissing(chat.chatName)]
+        [for (final chat in question.people) l.openOlderMissing(chat.chatName)]
             .join('\n\n'),
       ),
       actions: [
@@ -276,10 +269,11 @@ class _FilesFlowViewState extends State<FilesFlowView> {
       listenWhen: (previous, current) =>
           (previous.isGoing && !current.isGoing) ||
           (!previous.isPasswordWrong && current.isPasswordWrong) ||
-          (!previous.asksAboutOlder && current.asksAboutOlder),
+          _isNewQuestion(previous, current),
       listener: (context, state) {
-        if (state.asksAboutOlder) {
-          unawaited(_askAboutOlder(state.missingOlderFrom));
+        if (state.question case final question? when question != _asked) {
+          _asked = question;
+          unawaited(_askAboutOlder(question));
         } else if (state.isPasswordWrong) {
           InkHaptics.heavy();
         } else if (state.opened.isNotEmpty) {
@@ -321,7 +315,9 @@ class _FilesFlowViewState extends State<FilesFlowView> {
               onDropped: cubit.addFiles,
               onRemove: cubit.removeFile,
               onLock: _lock,
-              onLockAgain: () => _lockAgain(state),
+              onLockWaitingFor: cubit.lockWaitingFor,
+              onLockAgain: cubit.prepareAgain,
+              onShared: context.read<FileQueueCubit>().markShared,
               onOpen: _open,
               onOpenPairing: _openPairing,
               onRead: (file) => setState(() => _readingKey = file.id),
@@ -332,6 +328,9 @@ class _FilesFlowViewState extends State<FilesFlowView> {
       },
     );
   }
+
+  static bool _isNewQuestion(FilesFlowState previous, FilesFlowState current) =>
+      current.question != null && previous.question != current.question;
 
   /// Several files locked for one person, or with one password, and nothing
   /// else on the list: the screen Lock always ended on, with Share.
@@ -348,21 +347,15 @@ class _FilesFlowViewState extends State<FilesFlowView> {
         onDropped: _cubit.addFiles,
         child: LockedFilesView(
           chat: state.files.first.run?.chat,
-          items: [
-            for (final file in state.locked)
-              (file.outcome! as FileWasLocked).item,
-          ],
+          locked: state.locked,
           notLocked: state.notLocked,
-          isShared: _shared != null,
-          onShared: _markShared,
+          onShared: context.read<FileQueueCubit>().markShared,
+          onLockAgain: _cubit.prepareAgain,
           onDone: _leave,
         ),
       ),
     );
   }
-
-  void _markShared({bool copied = false}) =>
-      setState(() => _shared = (copied: copied));
 
   /// The system's back goes to [onBack]; null lets it close the page.
   Widget _backTo(VoidCallback? onBack, Widget child) => PopScope(
@@ -410,7 +403,7 @@ class _FilesFlowViewState extends State<FilesFlowView> {
     final run = file.run;
     if (file.isGoing && run != null) return _working(file, run);
     switch (outcome) {
-      case FileWasLocked(:final item, :final chat):
+      case FileWasLocked(:final item, :final chat, :final isShared):
         return _backTo(
           _leave,
           LockedView(
@@ -418,10 +411,11 @@ class _FilesFlowViewState extends State<FilesFlowView> {
             state: LockFlowState(
               phase: LockPhase.locked,
               item: item,
-              isShared: _shared != null,
-              sharedByCopy: _shared?.copied ?? false,
+              isShared: isShared,
             ),
-            onShared: _markShared,
+            // A file never goes out as text.
+            onShared: ({copied = false}) =>
+                context.read<FileQueueCubit>().markShared([file.id]),
             onDone: _leave,
           ),
         );

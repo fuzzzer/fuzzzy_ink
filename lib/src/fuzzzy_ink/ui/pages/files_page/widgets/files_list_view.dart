@@ -14,10 +14,12 @@ class FilesListView extends StatelessWidget {
     required this.onDropped,
     required this.onRemove,
     required this.onLock,
+    required this.onLockWaitingFor,
     required this.onLockAgain,
     required this.onOpen,
     required this.onOpenPairing,
     required this.onRead,
+    required this.onShared,
     required this.onClose,
   });
 
@@ -29,22 +31,29 @@ class FilesListView extends StatelessWidget {
   final void Function(String id) onRemove;
   final VoidCallback onLock;
 
+  /// Locks what was meant for somebody whose page this is not.
+  final void Function(ChatGeneralData chat) onLockWaitingFor;
+
   /// Lists the files that could not be locked as ready once more.
   final VoidCallback onLockAgain;
   final VoidCallback onOpen;
   final void Function(ListedFile file) onOpenPairing;
   final void Function(ListedFile file) onRead;
+  final void Function(Iterable<String> ids) onShared;
   final VoidCallback onClose;
 
   /// Nobody can lock for a person who has not accepted yet.
-  bool get _isPersonWaiting =>
-      person != null && person!.setupStatus != ChatSetupStatus.connected;
+  static bool _isWaiting(ChatGeneralData? person) =>
+      person != null && person.setupStatus != ChatSetupStatus.connected;
 
   @override
   Widget build(BuildContext context) {
     final l = context.fuzzzyInkLocalizations;
     final space = context.fuzzzySpace;
-    final canLock = state.toLock.isNotEmpty && !_isPersonWaiting;
+    // The main button is for the files of this page; what waits for somebody
+    // else has a button of its own, so nobody gets another person's files.
+    final canLock =
+        state.toLockFor(person?.chatId).isNotEmpty && !_isWaiting(person);
     final canOpen = state.toOpen.isNotEmpty;
     // Alone on the list, an invite or a reply gets the main button.
     final onlyPairing = !canLock && !canOpen && state.pairings.length == 1
@@ -66,7 +75,7 @@ class FilesListView extends StatelessWidget {
           onRemove: (file) => onRemove(file.id),
         ),
       if (state.isGoing) TipLine(qaId: 'files.goesOn', text: l.queueGoesOn),
-      if (state.toLock.isNotEmpty) _toLock(context),
+      for (final chat in _toLockFor) _toLock(context, chat),
       if (state.toOpen.isNotEmpty) _toOpen(context),
       if (state.pairings.isNotEmpty)
         _pairings(context, isBlocked: canLock || canOpen, only: onlyPairing),
@@ -159,16 +168,29 @@ class FilesListView extends StatelessWidget {
   Widget _remove(ListedFile file) => RemoveFileButton(
         qaId: file.file.name,
         name: file.file.name,
-        onPressed: state.isReading ? null : () => onRemove(file.id),
+        onPressed: () => onRemove(file.id),
       );
 
-  Widget _toLock(BuildContext context) {
+  /// Everybody files wait here for: first the people, then nobody yet.
+  Iterable<ChatGeneralData?> get _toLockFor {
+    final chats = {
+      for (final file in state.toLock) file.lockFor?.chatId: file.lockFor,
+    };
+    return [
+      ...chats.values.whereType<ChatGeneralData>(),
+      if (chats.containsKey(null)) null,
+    ];
+  }
+
+  Widget _toLock(BuildContext context, ChatGeneralData? chat) {
     final l = context.fuzzzyInkLocalizations;
+    final files = state.toLockFor(chat?.chatId);
+    final isElsewhere = chat != null && chat.chatId != person?.chatId;
     return FileListGroup(
-      qaId: 'files.toLock',
-      title: l.filesToLock(state.toLock.length),
+      qaId: isElsewhere ? 'files.toLock.${chat.chatName}' : 'files.toLock',
+      title: l.filesToLock(files.length),
       rows: [
-        for (final file in state.toLock)
+        for (final file in files)
           FileListRow(
             qaId: file.file.name,
             name: file.file.name,
@@ -180,12 +202,26 @@ class FilesListView extends StatelessWidget {
             trailing: [_remove(file)],
           ),
       ],
-      footer: _isPersonWaiting
+      footer: _isWaiting(chat)
           ? TipLine(
               qaId: 'files.waiting',
-              text: l.filesLockWhenConnected(person!.chatName),
+              text: l.filesLockWhenConnected(chat!.chatName),
             )
-          : null,
+          : isElsewhere
+              ? Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: IntrinsicWidth(
+                    child: FuzzzyButton(
+                      label: l.lockForName(_short(context, chat.chatName)),
+                      icon: const Icon(Icons.lock_outline),
+                      variant: FuzzzyButtonVariant.secondary,
+                      qaId: 'files.lock.${chat.chatName}',
+                      onPressed:
+                          state.isReading ? null : () => onLockWaitingFor(chat),
+                    ),
+                  ),
+                )
+              : null,
     );
   }
 
@@ -198,7 +234,8 @@ class FilesListView extends StatelessWidget {
         for (final file in state.toOpen)
           FileListRow(
             qaId: file.file.name,
-            name: file.file.name,
+            name: listedName(l, file).name,
+            isFileName: listedName(l, file).isFileName,
             mark: file.tryAgain == null
                 ? FileRowMark.locked
                 : FileRowMark.attention,
@@ -294,7 +331,8 @@ class FilesListView extends StatelessWidget {
           if (file.outcome case FileDidNotOpen(:final problem, :final chat))
             FileListRow(
               qaId: file.file.name,
-              name: file.file.name,
+              name: listedName(l, file).name,
+              isFileName: listedName(l, file).isFileName,
               mark: FileRowMark.attention,
               detail: problemRowWords(l, problem, name: chat?.chatName ?? ''),
             ),
@@ -354,16 +392,17 @@ class FilesListView extends StatelessWidget {
 
   /// What was locked for one person, or with a password, is shared together.
   Iterable<Widget> _locked() {
-    final byTarget = <FileRun?, List<LockedItem>>{};
+    final byTarget = <FileRun?, List<ListedFile>>{};
     for (final file in state.locked) {
-      (byTarget[file.run] ??= []).add((file.outcome! as FileWasLocked).item);
+      (byTarget[file.run] ??= []).add(file);
     }
     return [
-      for (final MapEntry(key: run, value: items) in byTarget.entries)
+      for (final MapEntry(key: run, value: files) in byTarget.entries)
         LockedFilesGroup(
           key: ValueKey(run),
           chat: run?.chat,
-          items: items,
+          files: files,
+          onShared: onShared,
           // The main thing to do next, once nothing else is left to do.
           isNext: byTarget.length == 1 &&
               !state.isGoing &&
@@ -374,24 +413,9 @@ class FilesListView extends StatelessWidget {
   }
 
   Widget _notLocked(BuildContext context) {
-    final l = context.fuzzzyInkLocalizations;
     return NotLockedFiles(
       files: state.notLocked,
-      footer: state.notLocked.any(
-        (file) => (file.outcome! as FileWasNotLocked).canTryAgain,
-      )
-          ? Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: IntrinsicWidth(
-                child: FuzzzyButton(
-                  label: l.tryAgain,
-                  variant: FuzzzyButtonVariant.secondary,
-                  qaId: 'files.lockAgain',
-                  onPressed: state.isReading ? null : onLockAgain,
-                ),
-              ),
-            )
-          : null,
+      onLockAgain: state.isReading ? null : onLockAgain,
     );
   }
 }

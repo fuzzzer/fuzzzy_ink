@@ -18,13 +18,12 @@ class FilesFlowState {
     this.isPasswordWrong = false,
     this.didPasswordFitSome = false,
     this.missingOlderFrom = const [],
-    this.asksAboutOlder = false,
+    this.question,
   });
 
   final FilesPhase phase;
 
-  /// The page's own files and what the app's queue has for this page
-  /// ([FileQueueState.on]), by name.
+  /// What the app's queue has for this page ([FileQueueState.on]), by name.
   final List<ListedFile> files;
 
   /// New files are still being recognised.
@@ -43,12 +42,17 @@ class FilesFlowState {
   /// would put out of reach for good.
   final List<ChatGeneralData> missingOlderFrom;
 
-  /// Open was pressed all the same, or files came for a run that goes on: ask
-  /// first, nothing was opened.
-  final bool asksAboutOlder;
+  /// To be asked now; nothing was opened or taken off yet.
+  final OlderQuestion? question;
 
-  /// Ready for the Lock button.
+  bool get asksAboutOlder => question != null;
+
+  /// Ready for a Lock button.
   List<ListedFile> get toLock => files.where((file) => file.canLock).toList();
+
+  /// The ones of [toLock] that are for [chatId], or for nobody yet (null).
+  List<ListedFile> toLockFor(String? chatId) =>
+      toLock.where((file) => file.lockFor?.chatId == chatId).toList();
 
   /// Ready for the Open button.
   List<ListedFile> get toOpen => files.where((file) => file.canOpen).toList();
@@ -113,7 +117,6 @@ class FilesFlowState {
     bool? isPasswordWrong,
     bool? didPasswordFitSome,
     List<ChatGeneralData>? missingOlderFrom,
-    bool? asksAboutOlder,
   }) {
     return FilesFlowState(
       phase: phase ?? this.phase,
@@ -123,9 +126,25 @@ class FilesFlowState {
       isPasswordWrong: isPasswordWrong ?? this.isPasswordWrong,
       didPasswordFitSome: didPasswordFitSome ?? this.didPasswordFitSome,
       missingOlderFrom: missingOlderFrom ?? this.missingOlderFrom,
-      asksAboutOlder: asksAboutOlder ?? this.asksAboutOlder,
+      question: question,
     );
   }
+
+  /// Null when nothing is to be asked any more.
+  FilesFlowState withQuestion(
+    OlderQuestion? question, {
+    List<ChatGeneralData>? missingOlderFrom,
+  }) =>
+      FilesFlowState(
+        phase: phase,
+        files: files,
+        isReading: isReading,
+        repeatedCount: repeatedCount,
+        isPasswordWrong: isPasswordWrong,
+        didPasswordFitSome: didPasswordFitSome,
+        missingOlderFrom: missingOlderFrom ?? this.missingOlderFrom,
+        question: question,
+      );
 
   // Never a name or an opened text: states end up in logs.
   @override

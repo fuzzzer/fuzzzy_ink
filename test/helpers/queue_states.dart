@@ -33,6 +33,7 @@ ListedFile queuedFile(
         ? FileRun.password(kind, batch)
         : FileRun.person(kind, chat),
     placedOn: placedOn ?? chat?.chatId,
+    lockFor: isLocking ? chat : null,
     turn: turn,
     outcome: outcome,
     wasStopped: wasStopped,
@@ -41,7 +42,11 @@ ListedFile queuedFile(
 }
 
 /// The file [name] was locked for [chat], or with a password.
-FileWasLocked lockedOutcome(String name, {ChatGeneralData? chat}) =>
+FileWasLocked lockedOutcome(
+  String name, {
+  ChatGeneralData? chat,
+  bool isShared = false,
+}) =>
     FileWasLocked(
       LockedItem(
         lockedFilePath: '/sealed/$name.fuzz',
@@ -49,6 +54,7 @@ FileWasLocked lockedOutcome(String name, {ChatGeneralData? chat}) =>
         fileSize: 2400000,
       ),
       chat: chat,
+      isShared: isShared,
     );
 
 /// The queue with [files]; every run in them counts all of its files, and
@@ -75,3 +81,20 @@ FileQueueState queueOf(
     },
   );
 }
+
+/// [files] as [person]'s page gives them to the queue: the ordinary ones are
+/// for that person.
+List<ListedFile> givenOn(ChatGeneralData? person, List<ListedFile> files) => [
+      for (final file in files)
+        if (file.run == null && file.file.isOrdinary && person != null)
+          ListedFile(
+            file.file,
+            entry: file.entry,
+            placedOn: person.chatId,
+            lockFor: person,
+            outcome: file.outcome,
+            wasStopped: file.wasStopped,
+          )
+        else
+          file,
+    ];

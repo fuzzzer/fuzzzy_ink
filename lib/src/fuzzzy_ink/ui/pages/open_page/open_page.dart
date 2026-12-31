@@ -31,6 +31,7 @@ class OpenPage extends StatelessWidget {
               chatRepository: sl.get<ChatGeneralDataListRepository>(),
               userFileStore: sl.get<UserFileStore>(),
               queue: context.read<FileQueueCubit>(),
+              pageChatId: payload.person?.chatId,
               pendingWork: sl.get<PendingWorkRepository>(),
               recognition: sl.get<RecognitionRepository>(),
             );

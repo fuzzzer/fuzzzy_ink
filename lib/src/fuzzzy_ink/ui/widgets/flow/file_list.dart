@@ -324,12 +324,19 @@ class UnusableFiles extends StatelessWidget {
   }
 }
 
-/// Files that could not be locked, or were stopped, each with why.
+/// Files that could not be locked, or were stopped, each with why, and Try
+/// again for those that are still there.
 class NotLockedFiles extends StatelessWidget {
-  const NotLockedFiles({super.key, required this.files, this.footer});
+  const NotLockedFiles({
+    super.key,
+    required this.files,
+    required this.onLockAgain,
+  });
 
   final List<ListedFile> files;
-  final Widget? footer;
+
+  /// Lists them as ready once more.
+  final VoidCallback? onLockAgain;
 
   @override
   Widget build(BuildContext context) {
@@ -351,7 +358,24 @@ class NotLockedFiles extends StatelessWidget {
               },
             ),
       ],
-      footer: footer,
+      footer: files.any(
+        (file) => switch (file.outcome) {
+          FileWasNotLocked(:final canTryAgain) => canTryAgain,
+          _ => false,
+        },
+      )
+          ? Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: IntrinsicWidth(
+                child: FuzzzyButton(
+                  label: l.tryAgain,
+                  variant: FuzzzyButtonVariant.secondary,
+                  qaId: 'files.lockAgain',
+                  onPressed: onLockAgain,
+                ),
+              ),
+            )
+          : null,
     );
   }
 }
@@ -400,6 +424,17 @@ Future<List<String>> pickFilePaths(BuildContext context) async {
     );
   }
   return adopted;
+}
+
+/// What a row calls [file]: its name, or whom a pasted message is from.
+({String name, bool isFileName}) listedName(
+  FuzzzyInkLocalizations l,
+  ListedFile file,
+) {
+  final sender = file.sender;
+  return file.file.filePath.isEmpty && sender != null
+      ? (name: l.fileMessageFrom(sender.chatName), isFileName: false)
+      : (name: file.file.name, isFileName: true);
 }
 
 String fileSetbackWords(FuzzzyInkLocalizations l, FileSetback setback) =>

@@ -62,6 +62,7 @@ void main() {
       chatFiles = _MockChatFiles();
       when(() => chatFiles.state).thenReturn(const ChatFileState());
       when(cubit.openAll).thenAnswer((_) async {});
+      when(cubit.prepareAgain).thenAnswer((_) async {});
       when(() => cubit.addFiles(any())).thenAnswer((_) async {});
       when(() => cubit.removeFile(any())).thenAnswer((_) async {});
       when(() => cubit.openWithPassword(any())).thenAnswer((_) async {});
@@ -77,7 +78,9 @@ void main() {
       Widget Function(ChatInvitationPagePayload payload)? invitationPage,
       FileQueueCubit? queue,
     }) async {
-      when(() => cubit.state).thenReturn(state);
+      when(() => cubit.state).thenReturn(
+        state.copyWith(files: givenOn(person, state.files)),
+      );
       tester.view.physicalSize = const Size(390, 844) * 3;
       tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.reset);
@@ -378,7 +381,9 @@ void main() {
         when(() => cubit.state).thenReturn(ready);
         states.add(ready);
         await tester.pump();
-        states.add(ready.copyWith(asksAboutOlder: true));
+        states.add(
+          ready.withQuestion(OlderQuestion(people: [nino], ids: const {})),
+        );
         await tester.pumpAndSettle();
         expect(find.text('Something older is missing'), findsOneWidget);
         expect(
@@ -540,7 +545,7 @@ void main() {
       expect(find.text('2 files locked for Nino'), findsOneWidget);
       expect(find.byKey(const Key('iconbtn.save.a.jpg.fuzz')), findsOne);
       await tester.tap(find.byKey(const Key('btn.files.lockAgain')));
-      verify(() => cubit.addFiles(['/x/d.jpg'])).called(1);
+      verify(cubit.prepareAgain).called(1);
       await tester.scrollUntilVisible(
         find.text('1 file locked for Mom'),
         100,
@@ -947,6 +952,89 @@ void main() {
       await tester.pumpAndSettle();
       expect(bar, findsNothing, reason: 'the person has seen it');
       expect(h.fileQueue.state.files, isEmpty);
+    });
+
+    Future<void> dropAndLock(WidgetTester tester, List<String> names) async {
+      await drop(tester, [for (final name in names) h.own(name)]);
+      await show(tester, find.byKey(const Key('btn.files.lock')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('btn.files.lock')));
+      await show(tester, find.byType(LockedFilesView));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets(
+        '"Sent to your share menu" stands only for what was shared: files '
+        'locked later have their own Share (review 3)', (tester) async {
+      await pumpPerson(tester);
+      await dropAndLock(tester, ['a.jpg', 'b.jpg']);
+      LockedFilesView view() =>
+          tester.widget<LockedFilesView>(find.byType(LockedFilesView));
+      view().onShared([for (final file in view().locked) file.id]);
+      await tester.pumpAndSettle();
+      expect(find.text('Sent to your share menu.'), findsOneWidget);
+      expect(find.text('Share again'), findsOneWidget);
+
+      await dropAndLock(tester, ['c.jpg', 'd.jpg']);
+      expect(find.text('4 files locked for Nino'), findsOneWidget);
+      expect(find.text('Now send them.'), findsOneWidget);
+      expect(find.text('Share again'), findsNothing);
+      expect(find.text('Share'), findsOneWidget);
+      // The first two say it themselves.
+      expect(
+        find.textContaining('Sent to your share menu.', skipOffstage: false),
+        findsNWidgets(2),
+      );
+      await tester.tap(find.byKey(const Key('btn.locked.share')));
+      await tester.pumpAndSettle();
+      expect(find.text('Share 2 locked files'), findsOneWidget);
+    });
+
+    testWidgets(
+        'several files, one fails: Try again brings it back, ready for the '
+        'same person (review 9)', (tester) async {
+      h.refusals['b.jpg'] = CryptoCoreFailureType.io;
+      await pumpPerson(tester);
+      await dropAndLock(tester, ['a.jpg', 'b.jpg']);
+      expect(find.text('Not locked'), findsOneWidget);
+      h.refusals.clear();
+      await tester.ensureVisible(find.byKey(const Key('btn.files.lockAgain')));
+      await tester.tap(find.byKey(const Key('btn.files.lockAgain')));
+      await show(tester, find.text('Lock for Nino'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('btn.files.lock')));
+      await show(tester, find.text('2 files locked for Nino'));
+      await tester.pumpAndSettle();
+      expect(h.entry('b.jpg').outcome, isA<FileWasLocked>());
+    });
+
+    testWidgets(
+        'dropped during a run, then Back while they are still being read: the '
+        'bar has them all (review 2)', (tester) async {
+      final a = h.jobs['a.jpg'] = HandJob();
+      h.jobs['a 2.jpg'] = HandJob();
+      await pumpPerson(tester);
+      await drop(tester, [h.own('a.jpg'), h.own('a 2.jpg')]);
+      await show(tester, find.byKey(const Key('btn.files.lock')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('btn.files.lock')));
+      await show(
+        tester,
+        find.text('You can leave this page. The files go on.'),
+      );
+      h.isFrom(nino, 'x.fuzz');
+      await drop(tester, [
+        for (var i = 0; i < 30; i++) h.own('b $i.jpg'),
+        h.own('x.fuzz'),
+      ]);
+      await tester.pump();
+      expect(h.fileQueue.state.isReading(ninoId), isTrue);
+      await tester.binding.handlePopRoute();
+      await show(tester, find.text('32 left'));
+      expect(find.text('1 file to open'), findsOneWidget);
+      expect(a.calls, isEmpty);
+      h.cancelAll();
+      await show(tester, find.textContaining('32 not done'));
     });
 
     testWidgets(

@@ -4896,7 +4896,7 @@ abstract class FuzzzyInkLocalizations {
   /// **'{count, plural, one{1 not done} other{{count} not done}}'**
   String queueNotDone(int count);
 
-  /// File queue. Read out by screen readers for the cross on the bar. It clears the list of finished files from the bar; the files stay in the history.
+  /// File queue. Read out by screen readers for the cross on the bar. It clears how files ended from the bar. What a person sent or got stays in their history. Opened files that had a password are kept nowhere else, so the cross never clears those.
   ///
   /// In en, this message translates to:
   /// **'Clear these results'**
