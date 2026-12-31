@@ -357,6 +357,7 @@ void main() {
       final files = await lockFiles('scan', 60);
       await list.addFiles(files.sublist(0, 5));
       final opening = list.openAll();
+      await harness.until(() => fileQueue.state.runs.isNotEmpty);
       await list.addFiles([files.last]);
       expect(list.state.asksAboutOlder, isTrue);
       expect(list.state.missingOlderFrom, [nino]);
