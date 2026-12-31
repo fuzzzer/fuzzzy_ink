@@ -33,14 +33,6 @@ class GlobalBlocProviders extends StatelessWidget {
             preferencesService: sl.get<PreferencesService>(),
           ),
         ),
-        BlocProvider<ChatGeneralDataListCubit>(
-          create: (context) => ChatGeneralDataListCubit(
-            chatRepository: sl.get<ChatGeneralDataListRepository>(),
-            cryptoCoreService: sl.get<CryptoCoreService>(),
-            messageDataRepository: sl.get<MessageDataRepository>(),
-            userFileStore: sl.get<UserFileStore>(),
-          )..fetchChats(),
-        ),
         BlocProvider<FileProcessingCubit<FileEncryptionOption>>(
           create: (_) => FileProcessingCubit<FileEncryptionOption>(
             processingOption: const FileEncryptionOption(),
@@ -55,6 +47,28 @@ class GlobalBlocProviders extends StatelessWidget {
             userFileStore: sl.get<UserFileStore>(),
             pendingWork: sl.get<PendingWorkRepository>(),
           ),
+        ),
+        BlocProvider<FileQueueCubit>(
+          create: (context) => FileQueueCubit(
+            cryptoCoreService: sl.get<CryptoCoreService>(),
+            userFileStore: sl.get<UserFileStore>(),
+            messageDataRepository: sl.get<MessageDataRepository>(),
+            recognition: sl.get<RecognitionRepository>(),
+            pendingWork: sl.get<PendingWorkRepository>(),
+            sendQueue:
+                context.read<FileProcessingCubit<FileEncryptionOption>>(),
+            receiveQueue:
+                context.read<FileProcessingCubit<FileDecryptionOption>>(),
+          ),
+        ),
+        BlocProvider<ChatGeneralDataListCubit>(
+          create: (context) => ChatGeneralDataListCubit(
+            chatRepository: sl.get<ChatGeneralDataListRepository>(),
+            cryptoCoreService: sl.get<CryptoCoreService>(),
+            messageDataRepository: sl.get<MessageDataRepository>(),
+            userFileStore: sl.get<UserFileStore>(),
+            stopFilesOf: context.read<FileQueueCubit>().forgetChat,
+          )..fetchChats(),
         ),
         BlocProvider<ChatFileInjectorCubit>(
           create: (_) => ChatFileInjectorCubit(

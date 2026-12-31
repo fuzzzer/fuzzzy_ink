@@ -1,153 +1,12 @@
 part of 'files_flow_cubit.dart';
 
 enum FilesPhase {
-  /// The list: what each file is, what can be done with it, how it ended.
+  /// The list: what each file is, what can be done with it, what happens to it
+  /// now, how it ended.
   list,
 
-  /// Opening, one file after another.
-  opening,
-
   /// The password for the files locked with one.
-  password;
-
-  bool get isOpening => this == opening;
-}
-
-/// How a file on the list ended.
-sealed class FileOutcome {
-  const FileOutcome();
-}
-
-/// Locked by the Lock flow; for [chat], or with a password.
-class FileWasLocked extends FileOutcome {
-  const FileWasLocked({this.chat});
-
-  final ChatGeneralData? chat;
-}
-
-/// A locked file that opened; [chat] is null for one with a password.
-class FileWasOpened extends FileOutcome {
-  const FileWasOpened(this.opened, {this.chat, this.historyRowId});
-
-  final OpenedFile opened;
-  final ChatGeneralData? chat;
-  final int? historyRowId;
-}
-
-/// A locked message (or a text with a password) that opened.
-class MessageWasOpened extends FileOutcome {
-  const MessageWasOpened(this.text, {this.chat, this.historyRowId});
-
-  final String text;
-  final ChatGeneralData? chat;
-  final int? historyRowId;
-}
-
-/// It did not open, and why.
-class FileDidNotOpen extends FileOutcome {
-  const FileDidNotOpen(this.problem, {this.chat});
-
-  final OpenProblem problem;
-  final ChatGeneralData? chat;
-}
-
-/// One file on the list.
-class ListedFile {
-  const ListedFile(
-    this.file, {
-    this.outcome,
-    this.wasStopped = false,
-    this.tryAgain,
-    this.heldBackBy,
-    this.isRivalReply = false,
-  });
-
-  final IncomingFile file;
-  final FileOutcome? outcome;
-
-  /// Cancel came before its turn: nothing was spent, it can still be opened.
-  final bool wasStopped;
-
-  /// Why it did not open this time; that passes, and its key is not spent.
-  final OpenProblem? tryAgain;
-
-  /// The [key] of an older one from the same person that could not be opened
-  /// yet ([tryAgain]). This one was left alone, its key unspent, because
-  /// opening it might have put the older one out of reach.
-  final String? heldBackBy;
-
-  bool get isHeldBack => heldBackBy != null;
-
-  /// Another, different reply to the same invite is on the list
-  /// ([RecognitionRepository.rivalReplies]).
-  final bool isRivalReply;
-
-  String get key => file.key;
-
-  Recognition? get recognition => file.recognition;
-
-  /// Who a locked file or message is from.
-  ChatGeneralData? get sender => switch (recognition) {
-        RecognisedChatFile(:final chat) => chat,
-        RecognisedMessage(:final chat) => chat,
-        _ => null,
-      };
-
-  /// Its place among what [sender] locked; a hint for sorting only.
-  CryptoCoreLockOrder? get order => switch (recognition) {
-        RecognisedChatFile(:final order) => order,
-        RecognisedMessage(:final order) => order,
-        _ => null,
-      };
-
-  /// One person's things in the order they are opened: as they were locked,
-  /// and by name where nothing says it.
-  static List<ListedFile> inLockOrder(Iterable<ListedFile> files) =>
-      CryptoCoreLockOrder.sorted(
-        files,
-        orderOf: (file) => file.order,
-        otherwise: (a, b) => UserFileNames.compare(a.file.name, b.file.name),
-      );
-
-  bool get canLock => outcome == null && file.isOrdinary;
-
-  bool get needsPassword =>
-      outcome == null && recognition is RecognisedPasswordItem;
-
-  /// Opens with the others.
-  bool get canOpen =>
-      outcome == null &&
-      (recognition is RecognisedChatFile ||
-          recognition is RecognisedMessage ||
-          recognition is RecognisedPasswordItem);
-
-  /// An invite or a reply: opened on its own, on the screens that ask first.
-  bool get isPairing =>
-      outcome == null &&
-      (recognition is RecognisedInvite ||
-          recognition is RecognisedReply ||
-          recognition is RecognisedSecondReply);
-
-  bool get isOpened => outcome is FileWasOpened || outcome is MessageWasOpened;
-
-  bool get isUnusable =>
-      outcome == null &&
-      (file.setback != null || recognition is RecognisedProblem);
-
-  ListedFile copyWith({
-    IncomingFile? file,
-    FileOutcome? outcome,
-    bool? isRivalReply,
-  }) {
-    return ListedFile(
-      file ?? this.file,
-      outcome: outcome ?? this.outcome,
-      wasStopped: wasStopped,
-      tryAgain: tryAgain,
-      heldBackBy: heldBackBy,
-      isRivalReply: isRivalReply ?? this.isRivalReply,
-    );
-  }
+  password,
 }
 
 class FilesFlowState {
@@ -156,11 +15,6 @@ class FilesFlowState {
     this.files = const [],
     this.isReading = false,
     this.repeatedCount = 0,
-    this.position = 1,
-    this.total = 0,
-    this.progress = 0,
-    this.workingName,
-    this.isPaused = false,
     this.isPasswordWrong = false,
     this.didPasswordFitSome = false,
     this.missingOlderFrom = const [],
@@ -168,6 +22,9 @@ class FilesFlowState {
   });
 
   final FilesPhase phase;
+
+  /// The page's own files and what the app's queue has for this page
+  /// ([FileQueueState.on]), by name.
   final List<ListedFile> files;
 
   /// New files are still being recognised.
@@ -175,15 +32,6 @@ class FilesFlowState {
 
   /// How many of the last files added were on the list already.
   final int repeatedCount;
-
-  /// Which file is opening, from 1, of how many.
-  final int position;
-  final int total;
-
-  /// 0..1 of the file that is opening.
-  final double progress;
-  final String? workingName;
-  final bool isPaused;
 
   /// The last password fitted none of the files.
   final bool isPasswordWrong;
@@ -195,11 +43,14 @@ class FilesFlowState {
   /// would put out of reach for good.
   final List<ChatGeneralData> missingOlderFrom;
 
-  /// Open was pressed all the same: ask first, nothing was opened.
+  /// Open was pressed all the same, or files came for a run that goes on: ask
+  /// first, nothing was opened.
   final bool asksAboutOlder;
 
+  /// Ready for the Lock button.
   List<ListedFile> get toLock => files.where((file) => file.canLock).toList();
 
+  /// Ready for the Open button.
   List<ListedFile> get toOpen => files.where((file) => file.canOpen).toList();
 
   List<ListedFile> get needingPassword =>
@@ -211,18 +62,46 @@ class FilesFlowState {
   List<ListedFile> get unusable =>
       files.where((file) => file.isUnusable).toList();
 
+  /// The runs that go on: the running file first, then the waiting ones in the
+  /// order they will have their turn.
+  Map<FileRun, List<ListedFile>> get going {
+    final runs = <FileRun, List<ListedFile>>{};
+    for (final file in files) {
+      final run = file.run;
+      if (run != null && file.isGoing) (runs[run] ??= []).add(file);
+    }
+    return {
+      for (final MapEntry(key: run, value: files) in runs.entries)
+        run: [
+          ...files.where((file) => file.isRunning),
+          ..._inTurn(run, files.where((file) => !file.isRunning)),
+        ],
+    };
+  }
+
+  static List<ListedFile> _inTurn(FileRun run, Iterable<ListedFile> files) =>
+      !run.isLocking && run.chat != null
+          ? ListedFile.inLockOrder(files)
+          : (files.toList()..sort((a, b) => a.entry!.compareTo(b.entry!)));
+
   List<ListedFile> get locked =>
       files.where((file) => file.outcome is FileWasLocked).toList();
+
+  List<ListedFile> get notLocked =>
+      files.where((file) => file.outcome is FileWasNotLocked).toList();
 
   List<ListedFile> get opened => files.where((file) => file.isOpened).toList();
 
   List<ListedFile> get notOpened =>
       files.where((file) => file.outcome is FileDidNotOpen).toList();
 
+  /// Something is being locked or opened, or waits for its turn.
+  bool get isGoing => files.any((file) => file.isGoing);
+
   /// Something was locked or opened (or tried) here.
   bool get hasOutcomes => files.any((file) => file.outcome != null);
 
-  /// Nothing on the list waits for the person any more.
+  /// Nothing on the list goes on or waits for the person any more.
   bool get isFinished =>
       !isReading && files.every((file) => file.outcome != null);
 
@@ -231,11 +110,6 @@ class FilesFlowState {
     List<ListedFile>? files,
     bool? isReading,
     int? repeatedCount,
-    int? position,
-    int? total,
-    double? progress,
-    String? workingName,
-    bool? isPaused,
     bool? isPasswordWrong,
     bool? didPasswordFitSome,
     List<ChatGeneralData>? missingOlderFrom,
@@ -246,11 +120,6 @@ class FilesFlowState {
       files: files ?? this.files,
       isReading: isReading ?? this.isReading,
       repeatedCount: repeatedCount ?? this.repeatedCount,
-      position: position ?? this.position,
-      total: total ?? this.total,
-      progress: progress ?? this.progress,
-      workingName: workingName ?? this.workingName,
-      isPaused: isPaused ?? this.isPaused,
       isPasswordWrong: isPasswordWrong ?? this.isPasswordWrong,
       didPasswordFitSome: didPasswordFitSome ?? this.didPasswordFitSome,
       missingOlderFrom: missingOlderFrom ?? this.missingOlderFrom,
@@ -262,5 +131,5 @@ class FilesFlowState {
   @override
   String toString() =>
       'FilesFlowState($phase, files: ${files.length}, reading: $isReading, '
-      'at: $position of $total, progress: $progress, paused: $isPaused)';
+      'going: $isGoing)';
 }

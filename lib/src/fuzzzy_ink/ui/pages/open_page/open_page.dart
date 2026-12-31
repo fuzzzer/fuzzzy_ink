@@ -29,10 +29,8 @@ class OpenPage extends StatelessWidget {
             final cubit = OpenFlowCubit(
               cryptoCoreService: sl.get<CryptoCoreService>(),
               chatRepository: sl.get<ChatGeneralDataListRepository>(),
-              messageDataRepository: sl.get<MessageDataRepository>(),
               userFileStore: sl.get<UserFileStore>(),
-              receiveQueue:
-                  context.read<FileProcessingCubit<FileDecryptionOption>>(),
+              queue: context.read<FileQueueCubit>(),
               pendingWork: sl.get<PendingWorkRepository>(),
               recognition: sl.get<RecognitionRepository>(),
             );
@@ -162,15 +160,22 @@ class OpenFlowView extends StatelessWidget {
             case OpenPhase.reading:
               return const OpenReadingView();
             case OpenPhase.working:
+              // Back leaves the file to the queue.
               return PopScope(
-                canPop: false,
-                child: FlowWorkingView(
-                  qaId: 'open.working',
-                  title: localizations.workingOpening,
-                  icon: CupertinoIcons.lock_open,
-                  fileName: state.workingName ?? '',
-                  progress: state.progress,
-                  onCancel: cubit.cancel,
+                onPopInvokedWithResult: (didPop, _) {
+                  if (didPop) cubit.leaveToQueue();
+                },
+                child: FileDropArea(
+                  onDropped: cubit.addMeanwhile,
+                  child: FlowWorkingView(
+                    qaId: 'open.working',
+                    title: localizations.workingOpening,
+                    icon: CupertinoIcons.lock_open,
+                    fileName: state.workingName ?? '',
+                    progress: state.progress,
+                    onLeave: context.goBack,
+                    onCancel: cubit.cancel,
+                  ),
                 ),
               );
             case OpenPhase.password:

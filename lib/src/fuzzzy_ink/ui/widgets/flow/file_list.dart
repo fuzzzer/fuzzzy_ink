@@ -19,6 +19,10 @@ enum FileRowMark {
   /// An invite or an acceptance.
   person,
 
+  /// Being locked or opened now.
+  locking,
+  opening,
+
   /// It cannot be used, or it went wrong.
   attention;
 
@@ -27,6 +31,8 @@ enum FileRowMark {
         locked => Icons.lock_outline,
         opened => Icons.check,
         person => Icons.person_add_alt,
+        locking => Icons.lock_outline,
+        opening => Icons.lock_open,
         attention => Icons.priority_high,
       };
 }
@@ -41,6 +47,7 @@ class FileListRow extends StatelessWidget {
     required this.mark,
     this.isFileName = true,
     this.detail,
+    this.below,
     this.trailing = const [],
   });
 
@@ -52,6 +59,9 @@ class FileListRow extends StatelessWidget {
   /// sentence ([name] is "A message from Nino") shows in full instead.
   final bool isFileName;
   final String? detail;
+
+  /// Under the name instead of [detail]: the progress of a running file.
+  final Widget? below;
   final List<Widget> trailing;
 
   @override
@@ -60,6 +70,7 @@ class FileListRow extends StatelessWidget {
     final type = context.fuzzzyTextStyles;
     final space = context.fuzzzySpace;
     final detail = this.detail;
+    final below = this.below;
 
     return Container(
       key: Key('row.$qaId'),
@@ -92,6 +103,7 @@ class FileListRow extends StatelessWidget {
                     detail,
                     style: type.bodyS.copyWith(color: colors.inkMute),
                   ),
+                if (below != null) below,
               ],
             ),
           ),
@@ -110,11 +122,15 @@ class FileListGroup extends StatelessWidget {
     required this.qaId,
     required this.rows,
     this.title,
+    this.header,
     this.footer,
   });
 
   final String qaId;
   final String? title;
+
+  /// Buttons for all of these files, between the heading and the box.
+  final Widget? header;
   final List<Widget> rows;
 
   /// A line or buttons that belong to these files.
@@ -125,6 +141,7 @@ class FileListGroup extends StatelessWidget {
     final colors = context.fuzzzyColors;
     final space = context.fuzzzySpace;
     final title = this.title;
+    final header = this.header;
     final footer = this.footer;
     return Column(
       key: Key('group.$qaId'),
@@ -140,8 +157,9 @@ class FileListGroup extends StatelessWidget {
               ),
             ),
           ),
-          SizedBox(height: space.s),
+          SizedBox(height: header == null ? space.s : space.xs / 2),
         ],
+        if (header != null) ...[header, SizedBox(height: space.m)],
         DecoratedBox(
           decoration: BoxDecoration(
             color: colors.surface,
@@ -302,6 +320,38 @@ class UnusableFiles extends StatelessWidget {
             detail: fileSetbackWords(l, file.setback!),
           ),
       ],
+    );
+  }
+}
+
+/// Files that could not be locked, or were stopped, each with why.
+class NotLockedFiles extends StatelessWidget {
+  const NotLockedFiles({super.key, required this.files, this.footer});
+
+  final List<ListedFile> files;
+  final Widget? footer;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.fuzzzyInkLocalizations;
+    return FileListGroup(
+      qaId: 'notLocked',
+      title: l.filesNotLocked,
+      rows: [
+        for (final file in files)
+          if (file.outcome case FileWasNotLocked(:final failure))
+            FileListRow(
+              qaId: file.file.name,
+              name: file.file.name,
+              mark: FileRowMark.attention,
+              detail: switch (failure) {
+                LockFailure.stopped => l.lockStoppedNothingKept,
+                LockFailure.missing => l.fileMissing,
+                _ => l.fileNotLocked,
+              },
+            ),
+      ],
+      footer: footer,
     );
   }
 }

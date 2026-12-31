@@ -40,6 +40,9 @@ MessageData _row() => MessageData(
       isSent: true,
     );
 
+class _MockReceiveQueue extends MockCubit<FileProcessingState>
+    implements FileProcessingCubit<FileDecryptionOption> {}
+
 void main() {
   late _MockCrypto crypto;
   late _MockMessages messages;
@@ -49,6 +52,9 @@ void main() {
   late StreamController<NewMessageAdded> added;
   late Directory dir;
   late String picked;
+  late PendingWorkRepository pendingWork;
+  late RecognitionRepository recognition;
+  late FileQueueCubit fileQueue;
 
   setUpAll(() => registerFallbackValue(_row()));
 
@@ -68,6 +74,7 @@ void main() {
         chatName: any(named: 'chatName'),
         filePaths: any(named: 'filePaths'),
         isFollowed: any(named: 'isFollowed'),
+        sizeSample: any(named: 'sizeSample'),
       ),
     ).thenAnswer((call) {
       final paths = call.namedArguments[#filePaths] as List<String>;
@@ -94,9 +101,32 @@ void main() {
     );
     when(() => store.discardPickedCopy(any())).thenAnswer((_) async {});
     when(() => store.isPickedCopy(any())).thenReturn(true);
+    pendingWork = PendingWorkRepository(
+      cryptoCoreService: crypto,
+      messageDataRepository: messages,
+      chatRepository: chats,
+      userFileStore: store,
+    );
+    recognition = RecognitionRepository(
+      cryptoCoreService: crypto,
+      chatRepository: chats,
+      messageDataRepository: messages,
+      userFileStore: store,
+    );
+    // The real queue of the app, over stand-ins for the core's.
+    fileQueue = FileQueueCubit(
+      cryptoCoreService: crypto,
+      userFileStore: store,
+      messageDataRepository: messages,
+      recognition: recognition,
+      pendingWork: pendingWork,
+      sendQueue: queue,
+      receiveQueue: _MockReceiveQueue(),
+    );
   });
 
   tearDown(() async {
+    await fileQueue.close();
     await added.close();
     dir.deleteSync(recursive: true);
   });
@@ -104,22 +134,11 @@ void main() {
   LockFlowCubit cubitFor(LockTarget target) => LockFlowCubit(
         target: target,
         cryptoCoreService: crypto,
-        messageDataRepository: messages,
         userFileStore: store,
         passwordStrengthService: PasswordStrengthService(),
-        chatFileQueue: queue,
-        pendingWork: PendingWorkRepository(
-          cryptoCoreService: crypto,
-          messageDataRepository: messages,
-          chatRepository: chats,
-          userFileStore: store,
-        ),
-        recognition: RecognitionRepository(
-          cryptoCoreService: crypto,
-          chatRepository: chats,
-          messageDataRepository: messages,
-          userFileStore: store,
-        ),
+        queue: fileQueue,
+        pendingWork: pendingWork,
+        recognition: recognition,
       );
 
   group('a message for a person', () {
@@ -428,6 +447,7 @@ void main() {
       expect(cubit.state.files.single.size, 2048);
       await cubit.lock(password: _goodPassword);
       expect(cubit.state.phase, LockPhase.working);
+      await pumpEventQueue();
 
       events.add(FileProcessingProgress(progress: 0.4));
       await pumpEventQueue();
@@ -473,6 +493,7 @@ void main() {
       final cubit = cubitFor(const LockTarget.password());
       await cubit.chooseFiles([picked]);
       await cubit.lock(password: _goodPassword);
+      await pumpEventQueue();
       cubit.cancel();
       await pumpEventQueue();
       expect(cubit.state.phase, LockPhase.what);
@@ -515,11 +536,13 @@ void main() {
       await cubit.chooseFiles([picked]);
       await cubit.lock();
       expect(cubit.state.phase, LockPhase.working);
+      await pumpEventQueue();
       verify(
         () => queue.addFilesToProcess(
           chatId: _chatId,
           chatName: 'Nino',
           filePaths: [picked],
+          isFollowed: true,
         ),
       ).called(1);
 
@@ -570,6 +593,7 @@ void main() {
       final cubit = cubitFor(LockTarget.person(_nino));
       await cubit.chooseFiles([picked]);
       await cubit.lock();
+      await pumpEventQueue();
       cubit.cancel();
       verify(() => queue.cancelFiles(any(that: orderedEquals([1])))).called(1);
       queueStates.add(

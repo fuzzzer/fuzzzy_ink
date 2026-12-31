@@ -4,7 +4,8 @@ import 'package:fuzzzy_ui_kit/fuzzzy_ui_kit.dart';
 
 /// Locking / Opening a file (DESIGN.md section 5): the picture (Fuzzz keeps
 /// watch when Fuzzzy Cast is on), the file's name, the real progress from
-/// the file job, then Pause / Go on and Cancel.
+/// the file job, then Pause / Go on and Cancel. For one file; the queue's list
+/// shows several.
 class FlowWorkingView extends StatelessWidget {
   const FlowWorkingView({
     super.key,
@@ -14,7 +15,7 @@ class FlowWorkingView extends StatelessWidget {
     required this.fileName,
     required this.progress,
     required this.onCancel,
-    this.step,
+    this.onLeave,
     this.isPaused = false,
     this.onPause,
     this.onResume,
@@ -28,8 +29,9 @@ class FlowWorkingView extends StatelessWidget {
   /// 0..1 from the file job.
   final double progress;
 
-  /// "File 2 of 5"; null for a single file.
-  final String? step;
+  /// Back, while the file goes on in the app's queue; null when the screen
+  /// cannot be left.
+  final VoidCallback? onLeave;
   final bool isPaused;
 
   /// Null hides Pause (opening one file of a person runs to the end or
@@ -52,7 +54,8 @@ class FlowWorkingView extends StatelessWidget {
             : '';
 
     return FlowScaffold(
-      leading: FlowLeading.none,
+      leading: onLeave == null ? FlowLeading.none : FlowLeading.back,
+      onLeading: onLeave,
       qaId: qaId,
       title: title,
       children: [
@@ -63,15 +66,6 @@ class FlowWorkingView extends StatelessWidget {
               castMoment: FuzzzyCastMoment.working,
               glyph: HeroGlyph(icon: icon, qaId: '$qaId.glyph'),
             ),
-            if (step case final step?) ...[
-              Text(
-                step,
-                key: Key('$qaId.step'),
-                textAlign: TextAlign.center,
-                style: type.bodyS.copyWith(color: colors.inkMute),
-              ),
-              SizedBox(height: space.xs),
-            ],
             Text(
               UserFileNames.forDisplay(fileName),
               textAlign: TextAlign.center,

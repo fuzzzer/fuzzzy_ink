@@ -44,6 +44,18 @@ class HomePage extends StatelessWidget {
                       onOpen: () => context.push(AppRouter.open),
                     ),
                   ),
+                  // Whoever they are for: also files with a password, which
+                  // are on nobody's page.
+                  SliverToBoxAdapter(
+                    child: FileQueueBar(
+                      margin: EdgeInsets.fromLTRB(
+                        context.fuzzzySpace.l + context.fuzzzySpace.xs,
+                        context.fuzzzySpace.m,
+                        context.fuzzzySpace.l + context.fuzzzySpace.xs,
+                        0,
+                      ),
+                    ),
+                  ),
                   SliverToBoxAdapter(
                     child: HomeSectionHeader(
                       count: isLoaded ? people.length : null,

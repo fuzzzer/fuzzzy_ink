@@ -13,11 +13,13 @@ class LockTarget {
 
 enum LockKind { message, file }
 
-/// What, then Locking (files only), then Locked.
+/// What, then Locking (one file), then Locked. Several files go on in the
+/// app's queue, which has a screen of its own ([queued]).
 enum LockPhase {
   what,
   working,
-  locked;
+  locked,
+  queued;
 
   bool get isWorking => this == working;
 }
@@ -41,21 +43,19 @@ enum LockFailure {
 
 /// A file picked or dropped for locking.
 class LockFileChoice {
-  const LockFileChoice({required this.filePath, required this.size});
+  const LockFileChoice({
+    required this.filePath,
+    required this.size,
+    String? key,
+  }) : key = key ?? filePath;
 
   final String filePath;
   final int size;
 
+  /// [IncomingFile.key].
+  final String key;
+
   String get name => path.basename(filePath);
-}
-
-/// How one of several files ended: its locked [item], or the [failure].
-class LockFileResult {
-  const LockFileResult(this.file, {this.item, this.failure});
-
-  final LockFileChoice file;
-  final LockedItem? item;
-  final LockFailure? failure;
 }
 
 /// The locked result: the locked text (`Fuzz/…`) of a message, or the
@@ -100,9 +100,8 @@ class LockFlowState {
     this.progress = 0,
     this.isPaused = false,
     this.failure,
-    this.position = 1,
     this.item,
-    this.results = const [],
+    this.addedMeanwhile = const [],
     this.isShared = false,
     this.sharedByCopy = false,
   });
@@ -132,41 +131,14 @@ class LockFlowState {
   final bool isPaused;
   final LockFailure? failure;
 
-  /// Which of [files] is locking, from 1.
-  final int position;
-
-  /// The one thing that was locked; null when there were several files.
+  /// What was locked.
   final LockedItem? item;
 
-  /// How each of several files ended; empty for one file or a message.
-  final List<LockFileResult> results;
+  /// Dropped while one file was locking: the queue's screen takes them in
+  /// ([LockPhase.queued]).
+  final List<String> addedMeanwhile;
 
   bool get isBatch => files.length > 1;
-
-  /// The file [position] stands for.
-  LockFileChoice? get currentFile =>
-      files.isEmpty ? null : files[(position - 1).clamp(0, files.length - 1)];
-
-  /// Everything that was locked.
-  List<LockedItem> get lockedItems => [
-        if (item != null) item!,
-        for (final result in results)
-          if (result.item != null) result.item!,
-      ];
-
-  /// Which of [files] were locked.
-  Set<String> get lockedPaths => {
-        if (item != null && files.isNotEmpty) files.first.filePath,
-        for (final result in results)
-          if (result.item != null) result.file.filePath,
-      };
-
-  /// The newest of the new history rows.
-  int? get historyRowId => lockedItems.map((item) => item.historyRowId).fold(
-        null,
-        (newest, id) =>
-            id != null && (newest == null || id > newest) ? id : newest,
-      );
 
   /// The system share reported it finished.
   final bool isShared;
@@ -187,9 +159,8 @@ class LockFlowState {
     bool? isPaused,
     LockFailure? failure,
     bool clearFailure = false,
-    int? position,
     LockedItem? item,
-    List<LockFileResult>? results,
+    List<String>? addedMeanwhile,
     bool? isShared,
     bool? sharedByCopy,
   }) {
@@ -205,9 +176,8 @@ class LockFlowState {
       progress: progress ?? this.progress,
       isPaused: isPaused ?? this.isPaused,
       failure: clearFailure ? null : failure ?? this.failure,
-      position: position ?? this.position,
       item: item ?? this.item,
-      results: results ?? this.results,
+      addedMeanwhile: addedMeanwhile ?? this.addedMeanwhile,
       isShared: isShared ?? this.isShared,
       sharedByCopy: sharedByCopy ?? this.sharedByCopy,
     );
@@ -215,6 +185,6 @@ class LockFlowState {
 
   @override
   String toString() => 'LockFlowState($phase, $kind, files: ${files.length}, '
-      'at: $position, busy: $isBusy, progress: $progress, '
+      'busy: $isBusy, progress: $progress, '
       'paused: $isPaused, failure: $failure, shared: $isShared)';
 }

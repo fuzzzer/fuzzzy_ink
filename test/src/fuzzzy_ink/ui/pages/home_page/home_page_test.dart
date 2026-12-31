@@ -9,6 +9,8 @@ import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../../helpers/people_harness.dart' show fileQueueWith;
+
 class _MockChatList extends MockCubit<ChatGeneralDataListState>
     implements ChatGeneralDataListCubit {}
 
@@ -100,6 +102,7 @@ void main() {
       MultiBlocProvider(
         providers: [
           BlocProvider<ChatGeneralDataListCubit>.value(value: chatList),
+          BlocProvider<FileQueueCubit>.value(value: fileQueueWith()),
           BlocProvider(
             create: (_) =>
                 FuzzzyCastSettingsCubit(preferencesService: preferences),

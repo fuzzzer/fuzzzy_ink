@@ -256,27 +256,52 @@ class ManyFilesHarness {
     pendingWork: pendingWork,
   );
 
+  /// The app's owner of runs: the pages below only show it.
+  late final fileQueue = FileQueueCubit(
+    cryptoCoreService: crypto,
+    userFileStore: store,
+    messageDataRepository: messages,
+    recognition: recognition,
+    pendingWork: pendingWork,
+    sendQueue: sendQueue,
+    receiveQueue: receiveQueue,
+  );
+
   LockFlowCubit lockFlow(LockTarget target, {bool ownsFiles = true}) =>
       LockFlowCubit(
         target: target,
         cryptoCoreService: crypto,
-        messageDataRepository: messages,
         userFileStore: store,
         passwordStrengthService: PasswordStrengthService(),
-        chatFileQueue: sendQueue,
+        queue: fileQueue,
         pendingWork: pendingWork,
         recognition: recognition,
         ownsFiles: ownsFiles,
       );
 
-  FilesFlowCubit filesFlow() => FilesFlowCubit(
+  FilesFlowCubit filesFlow({ChatGeneralData? person}) => FilesFlowCubit(
         recognition: recognition,
-        cryptoCoreService: crypto,
         userFileStore: store,
-        receiveQueue: receiveQueue,
-        sendQueue: sendQueue,
-        pendingWork: pendingWork,
+        queue: fileQueue,
+        person: person,
       );
+
+  /// The runs that go on, one for each kind and person.
+  List<FileRun> get runs => fileQueue.state.runs.keys.toList();
+
+  /// The names of the queue's files that pass [test].
+  List<String> queued([bool Function(ListedFile file)? test]) => [
+        for (final file in fileQueue.state.files)
+          if (test == null || test(file)) file.file.name,
+      ];
+
+  /// Pause, Go on or Cancel under every heading.
+  void pauseAll() => runs.forEach(fileQueue.pause);
+  void resumeAll() => runs.forEach(fileQueue.resume);
+  void cancelAll() => runs.forEach(fileQueue.cancel);
+
+  ListedFile entry(String name) =>
+      fileQueue.state.files.singleWhere((file) => file.file.name == name);
 
   String _file(String folder, String name, String content) {
     final file = File(path.join(root.path, folder, name))
@@ -325,6 +350,7 @@ class ManyFilesHarness {
           CryptoCorePeek(kind: kind, chatId: chatId, isTextFile: true);
 
   Future<void> dispose() async {
+    await fileQueue.close();
     await sendQueue.close();
     await receiveQueue.close();
     await rows.close();

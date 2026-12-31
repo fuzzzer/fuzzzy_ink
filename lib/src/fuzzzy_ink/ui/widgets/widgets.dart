@@ -7,5 +7,6 @@ export 'paste/paste.dart';
 export 'people/people.dart';
 export 'person/person.dart';
 export 'plain_file/plain_file.dart';
+export 'queue/queue.dart';
 export 'safety/safety.dart';
 export 'share_sheet/share_sheet.dart';

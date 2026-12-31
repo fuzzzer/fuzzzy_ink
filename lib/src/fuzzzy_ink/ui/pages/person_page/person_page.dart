@@ -212,8 +212,9 @@ class _ProvidedPersonPageState extends State<ProvidedPersonPage> {
     );
   }
 
-  /// Files dropped anywhere on the page (a computer): the next screen says
-  /// what they are and offers Lock or Open. Nothing starts by itself.
+  /// Files dropped anywhere on the page (a computer), at any time: the next
+  /// screen says what they are and offers Lock or Open. Nothing starts by
+  /// itself, but files join what is being locked or opened already.
   Future<void> _dropped(ChatGeneralData chat, List<String> filePaths) {
     return _runAndReload(
       () => context.push(
@@ -379,6 +380,15 @@ class _ProvidedPersonPageState extends State<ProvidedPersonPage> {
                             protection,
                             mismatch: mismatch,
                           ),
+                  ),
+                  FileQueueBar(
+                    person: chat,
+                    margin: EdgeInsets.fromLTRB(
+                      context.fuzzzySpace.l + context.fuzzzySpace.xs,
+                      context.fuzzzySpace.s,
+                      context.fuzzzySpace.l + context.fuzzzySpace.xs,
+                      context.fuzzzySpace.m,
+                    ),
                   ),
                 ],
               ),

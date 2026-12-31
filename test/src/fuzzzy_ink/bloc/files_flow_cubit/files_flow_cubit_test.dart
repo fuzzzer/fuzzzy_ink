@@ -176,8 +176,13 @@ void main() {
       final run = cubit.openAll();
       await until(() => h.started.length == 3);
       c.progress(0.4);
-      await until(() => cubit.state.progress == 0.4);
-      expect((cubit.state.position, cubit.state.total), (3, 4));
+      await until(
+        () => h.fileQueue.state.runs.values.single.progress == 0.4,
+      );
+      final status = h.fileQueue.state.runs.values.single;
+      expect((status.total, status.left), (4, 2));
+      expect(names(cubit.state.going.values.single), ['c.fuzz', 'd.fuzz']);
+      expect(cubit.state.going.values.single.first.isRunning, isTrue);
       // The disk is full: that says nothing about the file.
       c.fail(CryptoCoreFailureType.io);
       await run;
@@ -213,12 +218,14 @@ void main() {
         filePaths: [h.own('theirs.fuzz')],
       );
       await Future<void>.delayed(const Duration(milliseconds: 30));
-      cubit
-        ..pause()
-        ..resume()
-        ..cancel();
+      // Paused, it makes room for the other entry, and cancelled it does not
+      // go on first.
+      h
+        ..pauseAll()
+        ..resumeAll()
+        ..cancelAll();
       await run;
-      expect(a.calls, ['pause', 'resume', 'cancel']);
+      expect(a.calls, ['pause', 'cancel']);
       expect(
         (listed('a.fuzz').outcome! as FileDidNotOpen).problem,
         OpenProblem.keptInHistory,
@@ -420,11 +427,23 @@ void main() {
     final gone = h.own('c.jpg');
     await cubit.addFiles([a, b, gone, h.own('x.fuzz')]);
     File(gone).deleteSync();
-    await cubit.markLocked({a}, chat: nino);
+    h.refusals['b.jpg'] = CryptoCoreFailureType.io;
+    h.refusals['c.jpg'] = CryptoCoreFailureType.io;
+    cubit.lockFor(nino);
+    await until(() => !cubit.state.isGoing);
     expect(names(cubit.state.locked), ['a.jpg']);
-    expect(names(cubit.state.toLock), ['b.jpg']);
-    expect(names(cubit.state.unusable), ['c.jpg']);
+    FileWasNotLocked why(String name) =>
+        listed(name).outcome! as FileWasNotLocked;
+    expect(why('b.jpg').failure, LockFailure.failed);
+    expect(why('b.jpg').canTryAgain, isTrue);
+    expect(why('c.jpg').failure, LockFailure.missing);
+    expect(why('c.jpg').canTryAgain, isFalse);
     expect(names(cubit.state.toOpen), ['x.fuzz']);
+    // "Try again" lists it as ready once more.
+    await cubit.addFiles([b]);
+    expect(names(cubit.state.toLock), ['b.jpg']);
+    expect(names(cubit.state.notLocked), ['c.jpg']);
+    expect(File(a).existsSync(), isTrue);
   });
 
   group("a phone's picker copies", () {
@@ -466,7 +485,7 @@ void main() {
       final run = cubit.openAll();
       await until(() => h.started.length == 2);
       await Future<void>.delayed(const Duration(milliseconds: 30));
-      cubit.cancel();
+      h.cancelAll();
       await run;
       expect([isLeft('a.fuzz'), isLeft('b.fuzz')], [false, false]);
       expect(listed('c.fuzz').canOpen, isTrue);
@@ -497,18 +516,17 @@ void main() {
     });
 
     test(
-        'lent to Lock are left to it when the page closes meanwhile (review '
-        'finding 7)', () async {
+        'given to Lock are left to the queue when the page closes meanwhile '
+        '(review finding 7)', () async {
       final copies = [
         for (final name in ['a.jpg', 'b.jpg', 'c.jpg']) h.picked(name),
       ];
       Iterable<bool> left() => copies.map((copy) => File(copy).existsSync());
       final a = h.jobs['a.jpg'] = HandJob();
       await cubit.addFiles(copies);
-      final lock = h.lockFlow(LockTarget.person(nino), ownsFiles: false);
-      await lock.start(cubit.lendToLock());
+      cubit.lockFor(nino);
       await until(() => h.started.length == 1);
-      await Future.wait([lock.close(), cubit.close()]);
+      await cubit.close();
       expect(left(), everyElement(isTrue));
       a.complete();
       await until(() => h.sendQueue.state.processedFiles.length == 3);
@@ -516,6 +534,7 @@ void main() {
         h.sendQueue.state.processedFiles.map((file) => file.status),
         everyElement(FileProcessingStatus.completed),
       );
+      await until(() => h.runs.isEmpty);
       expect(left(), everyElement(isFalse));
     });
 
@@ -524,8 +543,8 @@ void main() {
         'C)', () async {
       final copies = [h.picked('a.jpg'), h.picked('b.jpg')];
       await cubit.addFiles(copies);
-      final lock = h.lockFlow(LockTarget.person(nino), ownsFiles: false);
-      final starting = lock.start(cubit.lendToLock());
+      final lock = h.lockFlow(const LockTarget.password(), ownsFiles: false);
+      final starting = lock.start(cubit.pathsToLock);
       expect(lock.state.isReading, isTrue);
       await Future.wait([lock.close(), cubit.close()]);
       await starting;
@@ -542,11 +561,10 @@ void main() {
       final first = h.picked('first.jpg');
       await cubit.addFiles([first]);
       final lock = h.lockFlow(const LockTarget.password(), ownsFiles: false);
-      await lock.start(cubit.lendToLock());
+      await lock.start(cubit.pathsToLock);
       final added = h.picked('added.jpg');
       await lock.addFiles([added]);
       expect(lock.state.files, hasLength(2));
-      await cubit.markLocked({});
       await lock.close();
       expect(File(added).existsSync(), isFalse);
       expect(File(first).existsSync(), isTrue);
@@ -554,12 +572,26 @@ void main() {
       expect(File(first).existsSync(), isFalse);
     });
 
-    test('that Lock dropped leave the list', () async {
-      final copy = h.picked('a.jpg');
-      await cubit.addFiles([copy, h.picked('b.jpg')]);
-      File(copy).deleteSync();
-      await cubit.markLocked({});
-      expect(names(cubit.state.files), ['b.jpg']);
+    test(
+        'locked with a password leave the page for the queue, also the one '
+        'added there; stopped, their plain copies go at once', () async {
+      final copies = [h.picked('a.jpg'), h.picked('b.jpg')];
+      h.jobs['a.jpg'] = HandJob();
+      await cubit.addFiles([copies.first]);
+      final lock = h.lockFlow(const LockTarget.password(), ownsFiles: false);
+      await lock.start(cubit.pathsToLock);
+      await lock.addFiles([copies.last]);
+      await lock.lock(password: 'violet-harbor-lantern-91');
+      expect(lock.state.phase, LockPhase.queued);
+      await lock.close();
+      await until(() => h.started.length == 1);
+      expect(cubit.state.toLock, isEmpty);
+      expect(names(cubit.state.going.values.single), ['a.jpg', 'b.jpg']);
+
+      h.cancelAll();
+      await until(() => !cubit.state.isGoing);
+      expect(names(cubit.state.notLocked), ['a.jpg', 'b.jpg']);
+      await until(() => !copies.any((copy) => File(copy).existsSync()));
     });
   });
 
@@ -586,12 +618,12 @@ void main() {
     ]);
     final run = cubit.openAll();
     await until(() => asked == 1);
-    cubit.pause();
+    h.pauseAll();
     gate.complete();
     await Future<void>.delayed(const Duration(milliseconds: 50));
     expect(asked, 1, reason: 'the running one ends, no other starts');
-    expect(cubit.state.isPaused, isTrue);
-    cubit.resume();
+    expect(h.fileQueue.state.runs.values.single.isPaused, isTrue);
+    h.resumeAll();
     await run;
     expect(asked, 3);
 
@@ -603,7 +635,7 @@ void main() {
         blob: any(named: 'blob'),
       ),
     ).thenAnswer((_) async {
-      if (++tried == 1) cubit.pause();
+      if (++tried == 1) h.pauseAll();
       return const CryptoCoreSuccess('a secret');
     });
     for (final name in ['p1.fuzz', 'p2.fuzz']) {
@@ -616,7 +648,7 @@ void main() {
     final asking = cubit.openWithPassword('one');
     await Future<void>.delayed(const Duration(milliseconds: 50));
     expect(tried, 1);
-    cubit.cancel();
+    h.cancelAll();
     await asking;
     expect(tried, 1);
     expect(cubit.state.phase, FilesPhase.list);
@@ -636,7 +668,8 @@ void main() {
       final running = h.jobs['f 5.fuzz'] = HandJob();
       await cubit.addFiles([for (final name in all) h.own(name)]);
       final run = cubit.openAll();
-      await until(() => h.started.length == 5);
+      // Mom's one file had its turn in between.
+      await until(() => h.started.contains('f 5.fuzz'));
       await Future<void>.delayed(const Duration(milliseconds: 20));
       // The store is closed, the word goes round, the page stays a moment.
       for (final name in all.skip(5)) {
@@ -647,8 +680,8 @@ void main() {
       await run;
       await Future<void>.delayed(const Duration(milliseconds: 30));
       await cubit.close();
-      expect(h.started, hasLength(5), reason: 'no file meets the closed store');
-      expect(UnfinishedFiles.takeAtUnlock(), 15);
+      expect(h.started, hasLength(6), reason: 'no file meets the closed store');
+      expect(UnfinishedFiles.takeAtUnlock(), 14);
     });
 
     test('a file faster than the word finds the store closed', () async {
@@ -663,7 +696,8 @@ void main() {
       await cubit.openAll();
       UnfinishedFiles.appLocked();
       await cubit.close();
-      expect(h.started, ['f 1.fuzz', 'f 2.fuzz']);
+      // One of each person was on its way already.
+      expect(h.started, ['f 1.fuzz', 'f 6.fuzz', 'f 2.fuzz']);
       expect(UnfinishedFiles.takeAtUnlock(), 5);
     });
 
@@ -816,17 +850,17 @@ void main() {
     final run = cubit.openAll();
     await until(() => h.started.length == 1);
     await Future<void>.delayed(const Duration(milliseconds: 30));
-    cubit.pause();
+    // Mom's first: a paused run makes room for the next one.
+    h.runs.reversed.forEach(h.fileQueue.pause);
     UnfinishedFiles.appLocked();
     await cubit.close();
-    await run;
     expect(a.calls, ['pause', 'resume']);
     a.complete();
     await until(() => h.receiveQueue.state.processedFiles.isNotEmpty);
-    await Future<void>.delayed(const Duration(milliseconds: 30));
+    await run;
     final done = h.receiveQueue.state.processedFiles.single;
     expect(done.status, FileProcessingStatus.completed);
-    expect(done.isFollowed, isFalse);
+    expect(h.fileQueue.state.files, isEmpty, reason: 'nothing left to show');
     expect(h.started, ['a.fuzz']);
     expect(h.addedRows, hasLength(1));
     expect(UnfinishedFiles.takeAtUnlock(), 2);
