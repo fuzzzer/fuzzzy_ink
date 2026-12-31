@@ -1105,8 +1105,9 @@ Dart FileProcessingCubit<FileEncryptionOption>                              FI/b
   written by GlobalBlocListeners -> ChatFileInjectorCubit
 the core queues: one for sending, one for receiving, serial. Every entry has its own id (never matched by path);
   pauseFiles / resumeFiles / cancelFiles(ids) touch only the ids a run was given for what it added
-  pauseFiles: a started file pauses where it is and makes room, the next entry nobody holds gets the turn; a waiting
-    one does not start. resumeFiles: it goes on when it is its turn again (one file runs at a time)
+  pauseFiles: a started send pauses where it is, a started receive steps aside (9.6); either makes room, the next entry
+    nobody holds gets the turn; a waiting one does not start. resumeFiles: it goes on when it is its turn again (one
+    file runs at a time)
   cancelFiles: waiting entries leave (their picked copies deleted, except a received file its screen still lists;
     nothing was spent); the running one is
     cancelled, also while it is still being prepared: then it ends before prepareFileSend / before the key
@@ -1180,25 +1181,55 @@ pasted pairing file ≤ 64 KiB (Dart); vault file items unbounded and held in me
 WHO OWNS A RUN: FileQueueCubit, one for the app (GlobalBlocProviders). Pages give it files and show it (FilesFlowCubit:
   the list; LockFlowCubit and OpenFlowCubit: one file to its own result screen); closing a page stops nothing
   run = all files being locked for one person | all being opened from one person | one batch with its password
-  a run takes one file at a time; runs go side by side and take turns in the core queues (9.2)
-  Pause and Cancel work on one whole run, and a page shows a run whole: its person's runs and every run a file
+  a run takes one file at a time; runs go side by side and take turns in the core queues (9.2); password jobs go one
+    at a time over all runs
+  Pause and Cancel work on one whole run, and a page's list shows a run whole: its person's runs and every run a file
     dropped on that page is in (FileQueueState.on); Home shows all. Cancel: running file stopped (a received one whose
     key is spent is kept, 9.3), waiting ones stay ready; a phone's plain copies of files to lock go at once instead
-  a file that waits can be taken off, also when it stands in the core queue behind somebody else's
-files added while a run goes: recognised first; a locked file joins its sender's opening run, an ordinary one the
-  locking run of the person whose page this is. The waiting ones are put in lock order again before each turn; the
-  running one is not disturbed. Before they join: losesOlder with what the run will have opened counted as received
-  -> if something else would be lost the same question comes, and only the new ones wait for the answer. One that is
-  itself out of reach by then fails with its reason. Without a run they wait for the button, and so do an ordinary
-  file named ".fuzz", password files, invites and replies
-bar (FileQueueBar, person's page and Home): counts and progress, never a name; a tap opens the list
-HOW LONG RESULTS STAY: until the person leaves the page that showed them ended, clears them on the bar, removes the
-  person, or the app locks; never written down, so a launch starts empty. Leaving while something goes on keeps all.
-  plain copy of a file that had a password (handoff/): as long as its result (it is kept nowhere else)
-  text of a message: gone from the queue once no page shows it, if its history row is written (the history has it)
-  password: in its run only (never in a state); forgotten when the run ends or the app locks
+PAUSE, and the core's threads: a paused job sleeps on one of the core's threads (one per processor core), so
+  a file being opened steps aside: its job is cancelled, its unfinished plain copy goes, no thread waits. A person's
+    file is opened again from the kept container with its kept key (no key is spent), one with a password from the start
+  a file being locked stands still, at most two at once in the whole app (one with fewer than 6 processor cores,
+    FileQueueCubit.heldAtOnce). Beyond that a file for a person is finished first (a new start would spend another
+    key) and one with a password starts over
+new files (FileQueueCubit.add): recognised by the queue, one page's files in the order they were given; the page may close.
+  Given while something the page shows went on: kept. A locked file joins its sender's opening run, an ordinary one the
+    locking run of the person whose page this is, also when that run ended while they were read, but not when it was
+    cancelled. The waiting ones are put in lock order again before each turn; the running one is not disturbed. Whatever
+    needs a button or an answer stays on the list and is counted on the bar ("2 files to open") until it is used, removed
+    or the app locks: files without a run to join, an ordinary file named ".fuzz", password files, invites and replies
+  Given without a run: as before, they go with their page
+THE QUESTION BEFORE A LOSS (OlderQuestion: whom it is about, and exactly which files the answer is for)
+  before Open; before new files join; before a pasted message or one file joins from the Open screen. What the run is
+    opening or will open counts as received (ordersGoingFrom), so it is never called missing
+  before a waiting file is taken off an opening run: losesOlder for the rest of the run, with that file missing. While
+    the question stands the run opens nothing that comes after it; "Not now", or closing the page, leaves it in its place
+  questions of one page come one after another; a yes acts on the files of its own question only
+WHO A FILE IS LOCKED FOR (ListedFile.lockFor): the person whose page it was given on, or who was chosen for it. A stopped or
+  failed one keeps that person, on Home too, with a "Lock for {name}" of its own. Home's Lock ("Who's it for?", or a
+  password) takes only files that are for nobody yet
+one name, one writer: UserFileNames.reserveOutputPath keeps a chosen name until the file is there or the job is over, for
+  sending, receiving, the received file's inner name, password locks and Basics; an existing file is never replaced
+shared: remembered for each locked file (FileWasLocked.isShared). Share takes what has not gone out yet
+bar (FileQueueBar, person's page and Home): counts, progress and what waits for a button, never a name; only what is that
+  person's, or nobody's and was given on that page (FileQueueState.of); Home counts all. A tap opens the list. The cross
+  clears how files ended, never what waits for a button and never what had a password and was opened
+HOW LONG THINGS STAY. Nothing here is written down: a launch starts empty, and the app lock ends every line
+  result                                  until the person leaves the list that showed it with nothing going on there, clears it
+                                          on the bar, removes the person
+  plain copy of an opened password file   handoff/, as long as its result, also with no page open: it is kept nowhere else.
+                                          Not cleared by the cross. Goes when its list is closed after everything ended. One that
+                                          is finished just after the lock is wiped when it comes back
+  text of an opened password message      in memory, exactly as long
+  text of a message from a person         in memory while a page shows the queue; without one it is dropped, once its history row
+                                          is written (the history has it, sealed)
+  unfinished plain copy (handoff/ .part)  while its file is running; a pause, Cancel, a failure or the lock removes it
+  plain proof of a received file          while it is being opened; wiped at the end, at a pause and at Cancel
+  a phone's plain picker copy             until its file is locked, failed, stopped or removed, also with no page open; so as long
+    of a file to lock                     as it waits in a run, also a paused one, or for its button when it was kept
+  password                                in its run until the run ends, also while it is paused; never in a state
 person removed: ChatGeneralDataListCubit.deleteChat first waits for FileQueueCubit.forgetChat (runs cancelled, the
-  running file has let go of the chat's folder), then deletes the chat
+  running file has let go of the chat's folder, files waiting for that person dropped), then deletes the chat
 dropped on a person's page -> /files (private route, dropped at lock); a covered page takes no drop
 recogniseIncoming(path) for each, nothing spent:
   content://, folder, missing, unreadable -> said, not used ; same file twice (links resolved) -> once, said
@@ -1261,7 +1292,8 @@ the app locks meanwhile: waiting entries leave both queues, items without a turn
   empties at the lock itself (UnfinishedFiles.onAppLocked): names, results, plain copies and passwords go, password
   jobs are cancelled, and everything Lock or Open was pressed for that has no outcome is counted, each once: also what
   was held back or could not be opened yet, a message that comes back unopened, and files still waiting for their
-  password. A file kept in the history is done; one the person stopped is not counted
+  password, and files given while something went on, read already or not. A file kept in the history is done; one the
+  person stopped is not counted, nor is one that only waited on a page
 an item held back names the one it waits for; it is free again when that one is removed, done, or
   found to be unusable (gone, unreadable)
 Lock on the list gives the files to the queue at once; only a password is asked on Lock's screen first, and Back
