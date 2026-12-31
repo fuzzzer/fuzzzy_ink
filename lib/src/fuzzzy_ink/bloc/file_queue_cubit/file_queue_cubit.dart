@@ -123,12 +123,16 @@ class FileQueueCubit extends Cubit<FileQueueState> {
     _intakes.add(intake);
     _show();
     final before = _lastIntakes[page] ?? Future<void>.value();
-    final reading = before.then((_) => _recognise(intake, person, isPageOpen));
-    _lastIntakes[page] = reading;
-    final added = await reading;
-    _intakes.remove(intake);
-    _show();
-    return added;
+    final reading = before
+        .then((_) => _recognise(intake, person, isPageOpen))
+        .whenComplete(() => _intakes.remove(intake));
+    // Whatever happens to these, the next ones are read.
+    _lastIntakes[page] = reading.then((_) {}, onError: (_) {});
+    try {
+      return await reading;
+    } finally {
+      _show();
+    }
   }
 
   Future<AddedFiles> _recognise(

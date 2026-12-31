@@ -638,6 +638,16 @@ void main() {
       expect(h.queued(), isEmpty);
     });
 
+    test('files that could not be read at all do not stop the next ones',
+        () async {
+      h.isFrom(nino, 'x.fuzz');
+      when(() => h.people.getChatById(ninoId)).thenThrow(StateError('busy'));
+      await expectLater(queue.add([h.own('x.fuzz')]), throwsStateError);
+      expect(queue.state.isReading(null), isFalse);
+      await queue.add([h.own('a.jpg')]);
+      expect(h.queued(), ['a.jpg']);
+    });
+
     test('without a run they go with the page, as ever', () async {
       await h.dispose();
       start(isPhone: true);

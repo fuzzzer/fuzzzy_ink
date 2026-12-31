@@ -419,8 +419,7 @@ void main() {
                     entry: i,
                     kind: FileRunKind.locking,
                     // One went out already, the rest have not.
-                    outcome:
-                        lockedOutcome('photo-$i.jpg', isShared: i == 0),
+                    outcome: lockedOutcome('photo-$i.jpg', isShared: i == 0),
                   ),
               ],
               notLocked: [
