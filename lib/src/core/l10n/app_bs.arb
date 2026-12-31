@@ -796,5 +796,9 @@
   "queueOpened": "{count, plural, one{{count} fajl otvoren} few{{count} fajla otvorena} other{{count} fajlova otvoreno}}",
   "queueNotDone": "{count, plural, one{{count} nije završen} few{{count} nisu završena} other{{count} nije završeno}}",
   "queueDismiss": "Očisti ove rezultate",
-  "queueStoppedBeforeLock": "Zaustavljeno prije zaključavanja."
+  "queueStoppedBeforeLock": "Zaustavljeno prije zaključavanja.",
+  "queueTakeOffTitle": "Ukloniti s liste?",
+  "queueTakeOffLine": "Još toga od osobe {name} čeka na otvaranje. Nakon toga možda više nećete moći otvoriti ovo ili nešto starije što nije ovdje.",
+  "queueKeepOnList": "Zadrži",
+  "queueTakeOff": "Ukloni"
 }

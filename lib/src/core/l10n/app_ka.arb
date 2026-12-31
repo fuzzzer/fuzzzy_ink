@@ -2127,5 +2127,26 @@
   "queueStoppedBeforeLock": "ჩაკეტვამდე შეჩერდა.",
   "@queueStoppedBeforeLock": {
     "description": "File queue. A file whose turn to be locked never came because the person pressed Cancel. It can still be locked."
+  },
+  "queueTakeOffTitle": "სიიდან ამოიღებთ?",
+  "@queueTakeOffTitle": {
+    "description": "File queue. Title of the question when the person presses the cross on a file that waits to be opened, and going on without it would lose something for good. \"It\" is that one file or message."
+  },
+  "queueTakeOffLine": "ამ ადამიანისგან ({name}) სიაში კიდევ არის გასახსნელი. ამის შემდეგ ეს ან უფრო ძველი, რომელიც აქ არ არის, შეიძლება ვეღარ გაიხსნას.",
+  "@queueTakeOffLine": {
+    "description": "File queue. The text of that question. {name} is the person who sent the files. Whatever was locked earlier has to be opened earlier; what is left out for too long can never be opened. \"This one\" is the file whose cross was pressed; \"an older one that isn't here\" is one that was taken off before or never came.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "queueKeepOnList": "სიაში დატოვება",
+  "@queueKeepOnList": {
+    "description": "File queue. Button of that question, the safe answer: the file stays in its place and the others go on."
+  },
+  "queueTakeOff": "სიიდან ამოღება",
+  "@queueTakeOff": {
+    "description": "File queue. Button of that question, the risky answer: the file leaves the list and the others go on without it."
   }
 }

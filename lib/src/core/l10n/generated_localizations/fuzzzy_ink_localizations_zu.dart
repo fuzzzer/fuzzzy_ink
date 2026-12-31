@@ -2981,16 +2981,16 @@ class FuzzzyInkLocalizationsZu extends FuzzzyInkLocalizations {
   String get queueStoppedBeforeLock => 'Kumisiwe ngaphambi kokukhiywa.';
 
   @override
-  String get queueTakeOffTitle => 'Take it off the list?';
+  String get queueTakeOffTitle => 'Kususe ohlwini?';
 
   @override
   String queueTakeOffLine(String name) {
-    return 'More from $name is waiting to open. After that, this one, or an older one that isn\'t here, may not open any more.';
+    return 'Kunokunye okuvela ku-$name okulinde ukuvulwa. Ngemva kwalokho, kungenzeka ukuthi lokhu, noma okunye okudala okungekho lapha, kungasavuleki.';
   }
 
   @override
-  String get queueKeepOnList => 'Keep it';
+  String get queueKeepOnList => 'Kugcine';
 
   @override
-  String get queueTakeOff => 'Take it off';
+  String get queueTakeOff => 'Kususe';
 }

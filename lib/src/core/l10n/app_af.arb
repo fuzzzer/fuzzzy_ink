@@ -796,5 +796,9 @@
   "queueOpened": "{count, plural, one{1 lêer oopgemaak} other{{count} lêers oopgemaak}}",
   "queueNotDone": "{count, plural, one{1 nie klaar nie} other{{count} nie klaar nie}}",
   "queueDismiss": "Maak hierdie resultate skoon",
-  "queueStoppedBeforeLock": "Gestop voordat dit gesluit is."
+  "queueStoppedBeforeLock": "Gestop voordat dit gesluit is.",
+  "queueTakeOffTitle": "Haal dit van die lys af?",
+  "queueTakeOffLine": "Daar wag nog van {name} om oopgemaak te word. Daarna sal hierdie een, of 'n ouer een wat nie hier is nie, dalk nie meer oopgaan nie.",
+  "queueKeepOnList": "Hou dit",
+  "queueTakeOff": "Haal dit af"
 }

@@ -796,5 +796,9 @@
   "queueOpened": "{count, plural, one{{count} file ang nabuksan} other{{count} file ang nabuksan}}",
   "queueNotDone": "{count, plural, one{{count} ang hindi natapos} other{{count} ang hindi natapos}}",
   "queueDismiss": "I-clear ang mga resultang ito",
-  "queueStoppedBeforeLock": "Itinigil bago ito ma-lock."
+  "queueStoppedBeforeLock": "Itinigil bago ito ma-lock.",
+  "queueTakeOffTitle": "Alisin ito sa listahan?",
+  "queueTakeOffLine": "May iba pa mula kay {name} na naghihintay mabuksan. Pagkatapos noon, baka hindi na mabuksan ito o ang isang mas luma na wala rito.",
+  "queueKeepOnList": "Panatilihin",
+  "queueTakeOff": "Alisin"
 }

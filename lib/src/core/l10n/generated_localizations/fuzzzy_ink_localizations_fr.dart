@@ -3000,16 +3000,16 @@ class FuzzzyInkLocalizationsFr extends FuzzzyInkLocalizations {
   String get queueStoppedBeforeLock => 'Arrêté avant d’être verrouillé.';
 
   @override
-  String get queueTakeOffTitle => 'Take it off the list?';
+  String get queueTakeOffTitle => 'Le retirer de la liste ?';
 
   @override
   String queueTakeOffLine(String name) {
-    return 'More from $name is waiting to open. After that, this one, or an older one that isn\'t here, may not open any more.';
+    return 'D’autres éléments envoyés par $name attendent d’être ouverts. Après ça, celui-ci, ou un plus ancien qui n’est pas là, pourrait ne plus s’ouvrir.';
   }
 
   @override
-  String get queueKeepOnList => 'Keep it';
+  String get queueKeepOnList => 'Le garder';
 
   @override
-  String get queueTakeOff => 'Take it off';
+  String get queueTakeOff => 'Le retirer';
 }

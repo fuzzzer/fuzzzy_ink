@@ -796,5 +796,9 @@
   "queueOpened": "{count, plural, one{1 fayl açıldı} other{{count} fayl açıldı}}",
   "queueNotDone": "{count, plural, one{1 tamamlanmadı} other{{count} tamamlanmadı}}",
   "queueDismiss": "Bu nəticələri təmizlə",
-  "queueStoppedBeforeLock": "Kilidlənməzdən əvvəl dayandırıldı."
+  "queueStoppedBeforeLock": "Kilidlənməzdən əvvəl dayandırıldı.",
+  "queueTakeOffTitle": "Siyahıdan çıxarılsın?",
+  "queueTakeOffLine": "{name} tərəfindən gələn başqaları da açılmağı gözləyir. Onlar açıldıqdan sonra bu və ya burada olmayan daha köhnəsi artıq açılmaya bilər.",
+  "queueKeepOnList": "Qalsın",
+  "queueTakeOff": "Çıxar"
 }

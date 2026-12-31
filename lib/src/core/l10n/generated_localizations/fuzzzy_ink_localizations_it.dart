@@ -2988,16 +2988,16 @@ class FuzzzyInkLocalizationsIt extends FuzzzyInkLocalizations {
   String get queueStoppedBeforeLock => 'Interrotto prima di essere sigillato.';
 
   @override
-  String get queueTakeOffTitle => 'Take it off the list?';
+  String get queueTakeOffTitle => 'Vuoi toglierlo dalla lista?';
 
   @override
   String queueTakeOffLine(String name) {
-    return 'More from $name is waiting to open. After that, this one, or an older one that isn\'t here, may not open any more.';
+    return 'C\'è altro di $name in attesa di essere aperto. Dopo, questo, o uno più vecchio che non è qui, potrebbe non aprirsi più.';
   }
 
   @override
-  String get queueKeepOnList => 'Keep it';
+  String get queueKeepOnList => 'Tienilo';
 
   @override
-  String get queueTakeOff => 'Take it off';
+  String get queueTakeOff => 'Toglilo';
 }

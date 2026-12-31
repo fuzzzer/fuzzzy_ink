@@ -2963,16 +2963,16 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
   String get queueStoppedBeforeLock => 'ჩაკეტვამდე შეჩერდა.';
 
   @override
-  String get queueTakeOffTitle => 'Take it off the list?';
+  String get queueTakeOffTitle => 'სიიდან ამოიღებთ?';
 
   @override
   String queueTakeOffLine(String name) {
-    return 'More from $name is waiting to open. After that, this one, or an older one that isn\'t here, may not open any more.';
+    return 'ამ ადამიანისგან ($name) სიაში კიდევ არის გასახსნელი. ამის შემდეგ ეს ან უფრო ძველი, რომელიც აქ არ არის, შეიძლება ვეღარ გაიხსნას.';
   }
 
   @override
-  String get queueKeepOnList => 'Keep it';
+  String get queueKeepOnList => 'სიაში დატოვება';
 
   @override
-  String get queueTakeOff => 'Take it off';
+  String get queueTakeOff => 'სიიდან ამოღება';
 }

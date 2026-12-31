@@ -796,5 +796,9 @@
   "queueOpened": "{count, plural, one{Faili 1 imefunguliwa} other{Faili {count} zimefunguliwa}}",
   "queueNotDone": "{count, plural, one{1 haijakamilika} other{{count} hazijakamilika}}",
   "queueDismiss": "Ondoa matokeo haya",
-  "queueStoppedBeforeLock": "Imesimamishwa kabla haijafungwa."
+  "queueStoppedBeforeLock": "Imesimamishwa kabla haijafungwa.",
+  "queueTakeOffTitle": "Ungependa kuiondoa kwenye orodha?",
+  "queueTakeOffLine": "Faili zaidi kutoka kwa {name} zinasubiri kufunguliwa. Baada ya hapo, hii, au nyingine ya zamani zaidi ambayo haipo hapa, huenda isifunguke tena.",
+  "queueKeepOnList": "Ibaki",
+  "queueTakeOff": "Iondoe"
 }

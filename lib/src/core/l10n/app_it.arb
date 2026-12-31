@@ -796,5 +796,9 @@
   "queueOpened": "{count, plural, one{1 file aperto} other{{count} file aperti}}",
   "queueNotDone": "{count, plural, one{1 non completato} other{{count} non completati}}",
   "queueDismiss": "Rimuovi questi risultati",
-  "queueStoppedBeforeLock": "Interrotto prima di essere sigillato."
+  "queueStoppedBeforeLock": "Interrotto prima di essere sigillato.",
+  "queueTakeOffTitle": "Vuoi toglierlo dalla lista?",
+  "queueTakeOffLine": "C'è altro di {name} in attesa di essere aperto. Dopo, questo, o uno più vecchio che non è qui, potrebbe non aprirsi più.",
+  "queueKeepOnList": "Tienilo",
+  "queueTakeOff": "Toglilo"
 }

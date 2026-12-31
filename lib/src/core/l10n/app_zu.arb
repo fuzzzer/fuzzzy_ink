@@ -796,5 +796,9 @@
   "queueOpened": "{count, plural, one{Kuvulwe ifayela eli-1} other{Kuvulwe amafayela angu-{count}}}",
   "queueNotDone": "{count, plural, one{eli-1 alenziwanga} other{angu-{count} awenziwanga}}",
   "queueDismiss": "Sula le miphumela",
-  "queueStoppedBeforeLock": "Kumisiwe ngaphambi kokukhiywa."
+  "queueStoppedBeforeLock": "Kumisiwe ngaphambi kokukhiywa.",
+  "queueTakeOffTitle": "Kususe ohlwini?",
+  "queueTakeOffLine": "Kunokunye okuvela ku-{name} okulinde ukuvulwa. Ngemva kwalokho, kungenzeka ukuthi lokhu, noma okunye okudala okungekho lapha, kungasavuleki.",
+  "queueKeepOnList": "Kugcine",
+  "queueTakeOff": "Kususe"
 }

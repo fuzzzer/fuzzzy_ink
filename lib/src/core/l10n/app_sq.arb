@@ -796,5 +796,9 @@
   "queueOpened": "{count, plural, one{1 skedar i hapur} other{{count} skedarë të hapur}}",
   "queueNotDone": "{count, plural, one{1 pa u kryer} other{{count} pa u kryer}}",
   "queueDismiss": "Pastro këto rezultate",
-  "queueStoppedBeforeLock": "U ndal para se të kyçej."
+  "queueStoppedBeforeLock": "U ndal para se të kyçej.",
+  "queueTakeOffTitle": "Të hiqet nga lista?",
+  "queueTakeOffLine": "Ka edhe të tjera nga {name} në pritje për t'u hapur. Pasi të hapen, kjo, ose një më e vjetër që nuk është këtu, mund të mos hapet më.",
+  "queueKeepOnList": "Mbaje",
+  "queueTakeOff": "Hiqe"
 }

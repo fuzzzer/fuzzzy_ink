@@ -2973,16 +2973,16 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
   String get queueStoppedBeforeLock => 'U ndal para se të kyçej.';
 
   @override
-  String get queueTakeOffTitle => 'Take it off the list?';
+  String get queueTakeOffTitle => 'Të hiqet nga lista?';
 
   @override
   String queueTakeOffLine(String name) {
-    return 'More from $name is waiting to open. After that, this one, or an older one that isn\'t here, may not open any more.';
+    return 'Ka edhe të tjera nga $name në pritje për t\'u hapur. Pasi të hapen, kjo, ose një më e vjetër që nuk është këtu, mund të mos hapet më.';
   }
 
   @override
-  String get queueKeepOnList => 'Keep it';
+  String get queueKeepOnList => 'Mbaje';
 
   @override
-  String get queueTakeOff => 'Take it off';
+  String get queueTakeOff => 'Hiqe';
 }
