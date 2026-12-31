@@ -29,8 +29,9 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
     this.pendingWork,
   }) : super(const FileProcessingState());
 
-  StreamSubscription<FileProcessingProgress>? _progressSubscription;
-  FileProcessingHandler? _activeFileProcessingHandler;
+  /// The started files by id: the running one, and the paused ones that made
+  /// room for somebody else's ([pauseFiles]).
+  final Map<int, _StartedFile> _started = {};
 
   int _lastId = 0;
 
@@ -38,16 +39,10 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
   /// its turn has its first size sample already ([_isInputStable]).
   final Map<int, FileSizeSample> _queuedLengths = {};
 
-  /// Entries to hold: a paused one that is not running yet starts paused.
+  /// Entries to hold: one that is not running yet does not start.
   final Set<int> _pausedIds = {};
 
-  /// The running entry somebody cancelled, also while it is still being
-  /// prepared and has no handler to tell.
-  int? _cancelledId;
-
   static const progressPostingThrottleDuration = Duration(milliseconds: 100);
-  Timer? _throttleTimer;
-  double? _pendingProgress;
 
   /// Two size samples this far apart must agree before a container is
   /// received: receiving consumes the container's key message, so a file
@@ -117,35 +112,45 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
     return [for (final file in newFilesToBeProcessed) file.id];
   }
 
+  /// The first entry nobody holds; one that was paused in the middle goes on
+  /// where it was.
   void _startNextFileProcessing() {
     final toBeProcessedFiles = state.toBeProcessedFiles;
+    final next = toBeProcessedFiles.firstWhereOrNull(
+      (file) =>
+          !_pausedIds.contains(file.id) &&
+          !(_started[file.id]?.isCancelled ?? false),
+    );
 
-    if (toBeProcessedFiles.isEmpty) {
+    if (next == null) {
       emit(state.copyWithCleanProgress());
       return;
     }
 
     logger.i('FILE PROCESSING: To be processed files: $toBeProcessedFiles');
 
-    final nextFileData = toBeProcessedFiles.first.copyWith(
+    final started = _started[next.id];
+    final nextFileData = next.copyWith(
       status: FileProcessingStatus.inProgress,
-      progress: 0,
+      progress: started == null ? 0 : next.progress,
     );
-
-    final updatedToBeProcessedFiles = [
-      nextFileData,
-      ...toBeProcessedFiles.skip(1),
-    ];
 
     emit(
       state.copyWith(
-        toBeProcessedFiles: updatedToBeProcessedFiles,
+        toBeProcessedFiles: [
+          for (final file in toBeProcessedFiles)
+            if (file.id == next.id) nextFileData else file,
+        ],
         currentProcessingFile: nextFileData,
-        progress: 0,
+        progress: nextFileData.progress,
       ),
     );
 
-    _processFile(fileData: nextFileData);
+    if (started == null) {
+      _processFile(fileData: nextFileData);
+    } else {
+      started.handler?.resume();
+    }
   }
 
   /// A send streams the picked file into `<name>.fuzz` in the chat's sealed
@@ -162,6 +167,7 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
   Future<void> _processFile({
     required FileProcessingData fileData,
   }) async {
+    final started = _started[fileData.id] = _StartedFile();
     String? keptContainerPath;
     _Job? spentJob;
     try {
@@ -251,15 +257,19 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
         );
       }
 
-      _activeFileProcessingHandler = handler;
-      if (_pausedIds.contains(fileData.id)) handler.pause();
+      started
+        ..handler = handler
+        ..subscription = handler.progressStream.listen(
+          (event) => _onProgress(event: event, fileData: fileData, job: job),
+        );
 
-      _progressSubscription = handler.progressStream.listen(
-        (event) => _onProgress(event: event, fileData: fileData, job: job),
-      );
-
-      logger.i('FILE PROCESSING: _progressSubscription set up correctly');
-      if (_isCancelled(fileData)) handler.cancel();
+      logger.i('FILE PROCESSING: progress subscription set up correctly');
+      if (_isCancelled(fileData)) {
+        handler.cancel();
+      } else if (_pausedIds.contains(fileData.id)) {
+        // Paused while it was being prepared: the next one has the turn.
+        _holdRunningFile();
+      }
     } catch (error) {
       logger.i('FILE PROCESSING: file processing failed: $error');
 
@@ -277,7 +287,8 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
     }
   }
 
-  bool _isCancelled(FileProcessingData fileData) => _cancelledId == fileData.id;
+  bool _isCancelled(FileProcessingData fileData) =>
+      _started[fileData.id]?.isCancelled ?? false;
 
   /// A received file that did not open but can be tried again is left to the
   /// screen that follows it. Every other picked copy goes now.
@@ -307,7 +318,7 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
         type: FileProcessingFailureType.stoppedBeforeStart,
       ),
     );
-    _goToNextFileProcessing();
+    _goToNextFileProcessing(fileData);
   }
 
   /// A received container whose key is spent but which did not finish
@@ -344,7 +355,7 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
         type: FileProcessingFailureType.keptInHistory,
       ),
     );
-    _goToNextFileProcessing();
+    _goToNextFileProcessing(fileData);
   }
 
   Future<bool> _isInputStable(FileProcessingData fileData) async {
@@ -367,7 +378,7 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
     required _Job job,
   }) async {
     if (event.isCancelled) {
-      _resetThrottle();
+      _resetThrottle(fileData);
       if (job.received != null) {
         // Stopped after its key was spent: kept, opened from history.
         await _keepUnopened(
@@ -386,14 +397,14 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
         outputFilePath: null,
         progress: event.progress,
       );
-      _goToNextFileProcessing();
+      _goToNextFileProcessing(fileData);
       logger.i('FILE PROCESSING: Marked as isCancelled $state');
       return;
     }
 
     // A failure is terminal with isComplete set too — it must win.
     if (event.errorMessage != null) {
-      _resetThrottle();
+      _resetThrottle(fileData);
       logger.i('FILE PROCESSING: run failed: ${event.errorMessage}');
       final received = job.received;
       if (received == null) {
@@ -432,7 +443,7 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
     }
 
     if (event.isComplete) {
-      _resetThrottle();
+      _resetThrottle(fileData);
       await _finishFile(fileData: fileData, job: job);
       return;
     }
@@ -485,7 +496,7 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
       historyRowId: historyRowId,
       progress: 1,
     );
-    _goToNextFileProcessing();
+    _goToNextFileProcessing(fileData);
     logger.i('FILE PROCESSING: Marked as isComplete $state');
   }
 
@@ -512,7 +523,7 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
       progress: progress,
       failure: FileProcessingFailure(type: type),
     );
-    _goToNextFileProcessing();
+    _goToNextFileProcessing(fileData);
   }
 
   static FileProcessingFailureType _failureTypeOf(CryptoCoreFailureType type) {
@@ -531,18 +542,17 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
     };
   }
 
-  void _resetThrottle() {
-    _throttleTimer?.cancel();
-    _throttleTimer = null;
-    _pendingProgress = null;
-  }
+  void _resetThrottle(FileProcessingData fileData) =>
+      _started[fileData.id]?.resetThrottle();
 
   void _handleThrottledProgress({
     required FileProcessingData fileData,
     required double progress,
   }) {
-    if (_throttleTimer != null) {
-      _pendingProgress = progress;
+    final started = _started[fileData.id];
+    if (started == null) return;
+    if (started.throttleTimer != null) {
+      started.pendingProgress = progress;
       return;
     }
 
@@ -553,16 +563,16 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
     );
 
     //Timer callback will collect all acumulated _pendingProgress which was saved while progress was being detected when timer was ON.
-    _throttleTimer = Timer(progressPostingThrottleDuration, () {
-      if (_pendingProgress != null) {
+    started.throttleTimer = Timer(progressPostingThrottleDuration, () {
+      if (started.pendingProgress != null) {
         _updateFileStatus(
           fileData: fileData,
           newStatus: FileProcessingStatus.inProgress,
-          newProgress: _pendingProgress!,
+          newProgress: started.pendingProgress!,
         );
-        _pendingProgress = null;
+        started.pendingProgress = null;
       }
-      _throttleTimer = null;
+      started.throttleTimer = null;
     });
   }
 
@@ -618,16 +628,12 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
     );
   }
 
-  void _goToNextFileProcessing() {
-    _cleanCurrentFileProcessingResources();
+  void _goToNextFileProcessing(FileProcessingData ended) {
+    _started.remove(ended.id)?.dispose();
+    final running = state.currentProcessingFile;
+    // A paused one ended while somebody else's file runs.
+    if (running != null && running.id != ended.id) return;
     _startNextFileProcessing();
-  }
-
-  void _cleanCurrentFileProcessingResources() {
-    _progressSubscription?.cancel();
-    _progressSubscription = null;
-    _activeFileProcessingHandler = null;
-    _cancelledId = null;
   }
 
   void _updateFileStatus({
@@ -656,29 +662,41 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
   }
 
   /// Holds the entries [ids] (what [addFilesToProcess] answered): the running
-  /// one pauses, one that is still waiting starts paused. Entries of anyone
-  /// else are never touched, here and below.
+  /// one pauses where it is, one that is still waiting does not start, and the
+  /// next entry nobody holds gets the turn. Entries of anyone else are never
+  /// touched, here and below.
   void pauseFiles(Iterable<int> ids) {
     _pausedIds.addAll(ids);
-    if (_pausedIds.contains(state.currentProcessingFile?.id)) {
-      _activeFileProcessingHandler?.pause();
-    }
+    _holdRunningFile();
   }
 
+  /// Nothing happens while the running file is not to be held, or is still
+  /// being prepared: then it pauses as soon as it can ([_processFile]).
+  void _holdRunningFile() {
+    final runningId = state.currentProcessingFile?.id;
+    final handler = _started[runningId]?.handler;
+    if (handler == null || !_pausedIds.contains(runningId)) return;
+    handler.pause();
+    _startNextFileProcessing();
+  }
+
+  /// They go on when it is their turn: at once when nothing else runs.
   void resumeFiles(Iterable<int> ids) {
     _pausedIds.removeAll(ids);
-    if (ids.contains(state.currentProcessingFile?.id)) {
-      _activeFileProcessingHandler?.resume();
-    }
+    if (state.currentProcessingFile != null) return;
+    if (state.toBeProcessedFiles.isNotEmpty) _startNextFileProcessing();
   }
 
   /// The app locked: whatever still waits leaves the queue without a message,
-  /// as it could not start any more. The running file goes on; its key is out
-  /// of the store already. Answers how many left; nothing was spent for them.
-  int dropWaitingAtLock() => _takeOff(
-        {for (final file in state.toBeProcessedFiles) file.id},
-        isLocking: true,
-      ).length;
+  /// as it could not start any more. A started file goes on, also a paused
+  /// one; its key is out of the store already. Answers how many left; nothing
+  /// was spent for them.
+  int dropWaitingAtLock() {
+    final all = {for (final file in state.toBeProcessedFiles) file.id};
+    final left = _takeOff(all, isLocking: true);
+    resumeFiles(all);
+    return left.length;
+  }
 
   /// Stops the entries [ids]: the running one ends as
   /// [FileProcessingStatus.canceled] (or completes, when it was faster), and
@@ -687,20 +705,19 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
   Set<int> cancelFiles(Iterable<int> ids) {
     final cancelled = ids.toSet();
     final leaving = _takeOff(cancelled);
-    final runningId = state.currentProcessingFile?.id;
-    if (runningId != null && cancelled.contains(runningId)) {
-      _cancelledId = runningId;
-      _activeFileProcessingHandler?.cancel();
+    for (final MapEntry(key: id, value: started) in _started.entries) {
+      if (!cancelled.contains(id)) continue;
+      started.isCancelled = true;
+      started.handler?.cancel();
     }
     return leaving;
   }
 
-  /// Takes the waiting ones of [ids] off the queue; the running one stays.
+  /// Takes the waiting ones of [ids] off the queue; the started ones stay.
   Set<int> _takeOff(Set<int> ids, {bool isLocking = false}) {
-    final runningId = state.currentProcessingFile?.id;
     final leaving = [
       for (final file in state.toBeProcessedFiles)
-        if (file.id != runningId && ids.contains(file.id)) file,
+        if (!_started.containsKey(file.id) && ids.contains(file.id)) file,
     ];
     leaving.map((file) => file.id).forEach(_queuedLengths.remove);
     if (leaving.isNotEmpty) {
@@ -745,9 +762,35 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
 
   @override
   Future<void> close() {
-    _progressSubscription?.cancel();
-    _activeFileProcessingHandler = null;
+    for (final started in _started.values) {
+      started.dispose();
+    }
+    _started.clear();
     return super.close();
+  }
+}
+
+/// What the queue holds on to for one file from its start to its end.
+class _StartedFile {
+  /// Null while the file is still being prepared.
+  FileProcessingHandler? handler;
+  StreamSubscription<FileProcessingProgress>? subscription;
+
+  /// Also while there is no handler to tell yet.
+  bool isCancelled = false;
+
+  Timer? throttleTimer;
+  double? pendingProgress;
+
+  void resetThrottle() {
+    throttleTimer?.cancel();
+    throttleTimer = null;
+    pendingProgress = null;
+  }
+
+  void dispose() {
+    resetThrottle();
+    subscription?.cancel();
   }
 }
 

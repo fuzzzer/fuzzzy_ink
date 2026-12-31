@@ -87,29 +87,84 @@ void main() {
 
   test(
       'Pause holds the next file of the same flow too, and never someone '
-      "else's", () async {
+      "else's: theirs goes on in the meantime", () async {
     final a = h.jobs['a.txt'] = HandJob();
     final b = h.jobs['b.txt'] = HandJob();
     final c = h.jobs['c.txt'] = HandJob();
     final mine = send([h.own('a.txt'), h.own('b.txt')]);
-    send([h.own('c.txt')]);
+    final [theirs] = send([h.own('c.txt')]);
     await until(() => h.started.length == 1);
     await Future<void>.delayed(const Duration(milliseconds: 20));
 
     h.sendQueue.pauseFiles(mine);
+    expect(a.calls, ['pause']);
+    await until(() => h.started.length == 2);
+    expect(h.started, ['a.txt', 'c.txt']);
     // Its last chunk was faster than the pause.
     a.complete();
-    await until(() => h.started.length == 2);
+    await until(() => h.sendQueue.state.processedFiles.length == 1);
+    expect(h.sendQueue.state.currentProcessingFile!.id, theirs);
     await Future<void>.delayed(const Duration(milliseconds: 20));
-    expect(b.calls, ['pause']);
+    c.complete();
+    await until(() => h.sendQueue.state.processedFiles.length == 2);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(h.started, ['a.txt', 'c.txt'], reason: 'b.txt is still held');
+    expect(h.sendQueue.state.currentProcessingFile, isNull);
+
     h.sendQueue.resumeFiles(mine);
-    expect(b.calls, ['pause', 'resume']);
-    b.complete();
     await until(() => h.started.length == 3);
     await Future<void>.delayed(const Duration(milliseconds: 20));
     expect(c.calls, isEmpty);
-    c.complete();
+    expect(b.calls, isEmpty);
+    b.complete();
     await until(() => h.sendQueue.state.processedFiles.length == 3);
+  });
+
+  test(
+      'a file paused in the middle keeps its place: it goes on where it was, '
+      "once somebody else's running file is done", () async {
+    final a = h.jobs['a.txt'] = HandJob();
+    final c = h.jobs['c.txt'] = HandJob();
+    final mine = send([h.own('a.txt')]);
+    send([h.own('c.txt'), h.own('d.txt')]);
+    await until(() => h.started.length == 1);
+    a.progress(0.4);
+    await until(() => h.sendQueue.state.progress == 0.4);
+    h.sendQueue.pauseFiles(mine);
+    await until(() => h.started.length == 2);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+
+    h.sendQueue.resumeFiles(mine);
+    expect(a.calls, ['pause'], reason: 'one file at a time');
+    c.complete();
+    await until(() => a.calls.length == 2);
+    expect(a.calls, ['pause', 'resume']);
+    expect(h.sendQueue.state.progress, 0.4);
+    expect(h.started, ['a.txt', 'c.txt']);
+    a.complete();
+    await until(() => h.sendQueue.state.processedFiles.length == 3);
+    expect(h.started, ['a.txt', 'c.txt', 'd.txt']);
+  });
+
+  test('a paused file can be cancelled while another runs', () async {
+    final a = h.jobs['a.txt'] = HandJob();
+    final c = h.jobs['c.txt'] = HandJob();
+    final [mine] = send([h.own('a.txt')]);
+    send([h.own('c.txt')]);
+    await until(() => h.started.length == 1);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    h.sendQueue.pauseFiles([mine]);
+    await until(() => h.started.length == 2);
+    expect(h.sendQueue.cancelFiles([mine]), isEmpty);
+    await until(() => h.sendQueue.state.processedFiles.length == 1);
+    expect(a.calls, ['pause', 'cancel']);
+    expect(ended(mine).status, FileProcessingStatus.canceled);
+    expect(
+      h.sendQueue.state.currentProcessingFile!.inputFilePath,
+      endsWith('c.txt'),
+    );
+    c.complete();
+    await until(() => h.sendQueue.state.processedFiles.length == 2);
   });
 
   test(
