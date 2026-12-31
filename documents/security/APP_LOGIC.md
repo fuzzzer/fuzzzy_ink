@@ -949,7 +949,7 @@ pasted text: full link -> its blob; CCS.peekPasted(text, connected chat ids) (6.
       downgradedReply problem; else damaged
 _openMessage(chat, blob)                                                                     :270-326
   1 Isar record must be connected (check-then-act, no per-chat lock)
-  2 PendingWorkRepository.openText -> CCS.decryptTextKept(chatId, blob) -> Rust decrypt_text_kept   R/api/pending.rs
+  2 in its turn in the person's opening run (9.6): PendingWorkRepository.openText -> CCS.decryptTextKept(chatId, blob) -> Rust decrypt_text_kept   R/api/pending.rs
       (decrypt_text as below and, in the same state write, the text sealed for its history row — which the
        core forms: 00 ‖ blob text without "Fuzz/" and whitespace — and kept until acknowledged)
       validate; decode_pasted (UnsupportedFormat / NewerVersion; any wire kind passes here);
@@ -1191,7 +1191,7 @@ PAUSE, and the core's threads: a paused job sleeps on one of the core's threads 
     file is opened again from the kept container with its kept key (no key is spent), one with a password from the start
   a file being locked stands still, at most two at once in the whole app (one with fewer than 6 processor cores,
     FileQueueCubit.heldAtOnce). Beyond that a file for a person is finished first (a new start would spend another
-    key) and one with a password starts over
+    key) and one with a password starts over. Where nothing else waits that is not called "Paused"
 new files (FileQueueCubit.add): recognised by the queue, one page's files in the order they were given; the page may close.
   Given while something the page shows went on: kept. A locked file joins its sender's opening run, an ordinary one the
     locking run of the person whose page this is, also when that run ended while they were read, but not when it was
@@ -1206,6 +1206,13 @@ THE QUESTION BEFORE A LOSS (OlderQuestion: whom it is about, and exactly which f
     the question stands the run opens nothing that comes after it; "Keep it", or closing the page, leaves it in its place
     (it has words of its own, "Take it off the list?": what is lost is that file, or an older one that is off already)
   questions of one page come one after another; a yes acts on the files of its own question only
+  THE LAST LOOK, right before a key is spent (FileQueueCubit._wouldLoseOlder, at every turn of an opening run): losesOlder
+    for that one item against what has really been received by then. An answer may be minutes old: a link stood at
+    "Open the message from {name}?", a run stopped at a file it could not open. If something would be lost the run stops
+    before the key, and the screen that shows the file asks (a link or one file: the same confirm screen, now with the
+    warning). Skipped only for items the person has said yes for. Everything people send is opened by this one loop, also
+    a pasted message, a link and a file from another app, and one person's items never run side by side, so nothing can
+    come between the look and the key
 WHO A FILE IS LOCKED FOR (ListedFile.lockFor): the person whose page it was given on, or who was chosen for it. A stopped or
   failed one keeps that person, on Home too, with a "Lock for {name}" of its own. Home's Lock ("Who's it for?", or a
   password) takes only files that are for nobody yet
@@ -1230,7 +1237,8 @@ HOW LONG THINGS STAY. Nothing here is written down: a launch starts empty, and t
     of a file to lock                     as it waits in a run, also a paused one, or for its button when it was kept
   password                                in its run until the run ends, also while it is paused; never in a state
 person removed: ChatGeneralDataListCubit.deleteChat first waits for FileQueueCubit.forgetChat (runs cancelled, the
-  running file has let go of the chat's folder, files waiting for that person dropped), then deletes the chat
+  running file has let go of the chat's folder, files waiting for that person dropped), then deletes the chat. Files of
+  theirs still being read are dropped as soon as they are read, with their plain copies, and start nothing
 dropped on a person's page -> /files (private route, dropped at lock); a covered page takes no drop
 recogniseIncoming(path) for each, nothing spent:
   content://, folder, missing, unreadable -> said, not used ; same file twice (links resolved) -> once, said

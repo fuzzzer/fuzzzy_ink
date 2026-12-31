@@ -563,6 +563,49 @@ void main() {
     });
 
     testWidgets(
+        'one file that is finished first although Pause was pressed: no Paused '
+        'and nothing to press for it (recheck, B)', (tester) async {
+      final file = queuedFile(
+        'a.jpg',
+        entry: 1,
+        kind: FileRunKind.locking,
+        chat: nino,
+        turn: FileTurn.running,
+      );
+      FileQueueState paused({required bool isFileGoingOn}) => FileQueueState(
+            files: [file],
+            runs: {
+              file.run!: FileRunStatus(
+                total: 1,
+                left: 1,
+                progress: 0.4,
+                isPaused: true,
+                isFileGoingOn: isFileGoingOn,
+              ),
+            },
+          );
+      await pump(
+        tester,
+        FilesFlowState(files: [file]),
+        queue: fileQueueWith(paused(isFileGoingOn: true)),
+      );
+      expect(find.text('40%'), findsOneWidget);
+      expect(find.text('Paused'), findsNothing);
+      expect(find.text('Go on'), findsNothing);
+      expect(find.text('Pause'), findsNothing);
+      expect(find.text('Cancel'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await pump(
+        tester,
+        FilesFlowState(files: [file]),
+        queue: fileQueueWith(paused(isFileGoingOn: false)),
+      );
+      expect(find.text('Paused'), findsOneWidget);
+      expect(find.text('Go on'), findsOneWidget);
+    });
+
+    testWidgets(
         'locked files stand together with one Share for each person; what was '
         'not locked can be tried again', (tester) async {
       await pump(

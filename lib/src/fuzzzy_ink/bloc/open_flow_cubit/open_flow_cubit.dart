@@ -26,10 +26,12 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
     required this.chatRepository,
     required this.userFileStore,
     required this.queue,
-    required this.pendingWork,
     required this.recognition,
     this.pageChatId,
-  }) : super(const OpenFlowState());
+  }) : super(const OpenFlowState()) {
+    // It shows the text of a message the queue opened.
+    queue.watch();
+  }
 
   final CryptoCoreService cryptoCoreService;
   final ChatGeneralDataListRepository chatRepository;
@@ -37,9 +39,6 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
 
   /// Says what arrived, and spends nothing.
   final RecognitionRepository recognition;
-
-  /// Opens messages so that none is lost before its history row exists.
-  final PendingWorkRepository pendingWork;
 
   /// Opens the files (provided app-wide).
   final FileQueueCubit queue;
@@ -109,13 +108,14 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
     final blob = state.pendingMessage;
     final filePath = state.pendingFilePath;
     if (state.phase != OpenPhase.confirmMessage || chat == null) return;
+    final hasAsked = state.isOlderMissing;
+    emit(const OpenFlowState(phase: OpenPhase.reading));
     if (blob != null) {
-      emit(const OpenFlowState(phase: OpenPhase.reading));
-      await _dropArrivedCopy();
-      await _openMessage(chatId: chat.chatId, blob: blob, isFromLink: true);
+      await _openMessage(chat, blob, evenIfOlderIsMissing: hasAsked);
+      // Asked once more: it still waits.
+      if (state.phase != OpenPhase.confirmMessage) await _dropArrivedCopy();
     } else if (filePath != null) {
-      emit(const OpenFlowState(phase: OpenPhase.reading));
-      await _openChatFile(chat, filePath);
+      await _openChatFile(chat, filePath, evenIfOlderIsMissing: hasAsked);
     }
   }
 
@@ -177,7 +177,7 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
         if (arrived || isOlderMissing) {
           return _askToOpen(chat, text: text, isOlderMissing: isOlderMissing);
         }
-        return _openMessage(chatId: chat.chatId, blob: text, isFromLink: false);
+        return _openMessage(chat, text);
       case RecognisedChatFile(:final chat, :final filePath, :final order):
         final isOlderMissing = await _losesOlder(chat, order);
         if (arrived || isOlderMissing) {
@@ -210,57 +210,102 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
         alreadyOpening: queue.ordersGoingFrom(chat.chatId),
       );
 
-  /// The run takes [file] in its turn, and the queue's screen shows it.
-  void _join(ListedFile file) {
-    queue.open([file], placedOn: pageChatId);
-    _listFiles(const []);
-  }
+  /// A message from [chat]. The core opens it on its session and, in the same
+  /// write that spends its key, keeps the text sealed for this phone's history;
+  /// the row is written from that seal and then acknowledged
+  /// ([PendingWorkRepository]). The text is shown even when the row could not
+  /// be written now: the core keeps it, and the next unlock writes the row.
+  Future<void> _openMessage(
+    ChatGeneralData chat,
+    String blob, {
+    bool evenIfOlderIsMissing = false,
+  }) =>
+      _openFromPerson(
+        chat,
+        IncomingFile(
+          filePath: '',
+          key: 'message:$blob',
+          recognition: RecognisedMessage(
+            chat: chat,
+            text: blob,
+            order: CryptoCoreLockOrder.ofText(blob),
+          ),
+        ),
+        evenIfOlderIsMissing: evenIfOlderIsMissing,
+      );
 
-  /// A message for a known chat: the core opens it on its session and, in
-  /// the same write that spends its key, keeps the text sealed for this
-  /// phone's history; the row is written from that seal and then
-  /// acknowledged ([PendingWorkRepository]). The text is shown even when
-  /// the row could not be written now: the core keeps it, and the next
-  /// unlock writes the row.
-  Future<void> _openMessage({
-    required String chatId,
-    required String blob,
-    required bool isFromLink,
+  /// A file from [chat]. The queue keeps the container in the person's sealed
+  /// folder with its sealed key, wipes the plain proof and writes the row; Open
+  /// and Save here open it again.
+  Future<void> _openChatFile(
+    ChatGeneralData chat,
+    String filePath, {
+    bool evenIfOlderIsMissing = false,
+  }) async =>
+      _openFromPerson(
+        chat,
+        IncomingFile(
+          filePath: filePath,
+          key: await recognition.keyOf(filePath),
+          recognition: RecognisedChatFile(
+            chat: chat,
+            filePath: filePath,
+            order: await CryptoCoreLockOrder.ofFile(filePath),
+          ),
+        ),
+        evenIfOlderIsMissing: evenIfOlderIsMissing,
+      );
+
+  /// The queue opens everything people sent, because it looks for older things
+  /// that would be lost right before it spends a key. While it is opening
+  /// others from [chat], this one joins them in its place and the queue's
+  /// screen shows it; otherwise it is followed here. Answers once a message has
+  /// ended; a file takes longer.
+  Future<void> _openFromPerson(
+    ChatGeneralData chat,
+    IncomingFile item, {
+    required bool evenIfOlderIsMissing,
   }) async {
-    final chat = await chatRepository.getChatById(chatId);
-    if (chat == null || chat.setupStatus != ChatSetupStatus.connected) {
+    final known = await chatRepository.getChatById(chat.chatId);
+    if (isClosed) return userFileStore.discardPickedCopy(item.filePath);
+    if (known == null || known.setupStatus != ChatSetupStatus.connected) {
       return _problem(OpenProblem.notFromYourPeople);
     }
-    if (isClosed) return;
-    if (queue.isGoing(FileRunKind.opening, chatId)) {
-      final order = CryptoCoreLockOrder.ofText(blob);
-      return _join(
-        ListedFile(
-          IncomingFile(
-            filePath: '',
-            key: 'message:$blob',
-            recognition:
-                RecognisedMessage(chat: chat, text: blob, order: order),
-          ),
+    // One that was stopped to ask is in the queue already.
+    final file = _followed() ?? ListedFile(item);
+    final isJoining = queue.isGoing(FileRunKind.opening, chat.chatId);
+    final isMessage = item.recognition is RecognisedMessage;
+    if (!isMessage && !isJoining) {
+      emit(
+        OpenFlowState(
+          phase: OpenPhase.working,
+          chat: chat,
+          workingName: path.basename(item.filePath),
         ),
       );
     }
-
-    final opened = await pendingWork.openText(chatId: chatId, blob: blob);
-    final failure = opened.failure;
-    if (failure != null) {
-      return _problem(problemOfMessage(failure, blob), chat: chat);
-    }
-    if (isClosed) return;
-    emit(
-      OpenFlowState(
-        phase: OpenPhase.openedText,
-        chat: chat,
-        openedText: opened.text,
-        historyRowId: opened.historyRowId,
-      ),
+    final given = queue.open(
+      [file],
+      placedOn: pageChatId,
+      isFollowed: !isJoining,
+      evenIfOlderIsMissing: {if (evenIfOlderIsMissing) chat.chatId},
     );
+    if (isJoining) {
+      _followedId = null;
+      return _listFiles(const []);
+    }
+    _follow(given);
+    if (!isMessage) return;
+    await given.ended;
+    _followFile(queue.state);
+    // The store locked before the app said so: the queue is empty.
+    if (!isClosed && state.phase == OpenPhase.reading) {
+      _problem(OpenProblem.failed, chat: chat);
+    }
   }
+
+  ListedFile? _followed() =>
+      queue.state.files.firstWhereOrNull((file) => file.id == _followedId);
 
   /// What to say when the core refused the message [blob].
   static OpenProblem problemOfMessage(
@@ -285,33 +330,6 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
     };
   }
 
-  /// Gives the queue this one file and follows it. The queue keeps the
-  /// container in the person's sealed folder with its sealed key, wipes the
-  /// plain proof and writes the row; Open and Save here open it again.
-  Future<void> _openChatFile(ChatGeneralData chat, String filePath) async {
-    final file = ListedFile(
-      IncomingFile(
-        filePath: filePath,
-        key: await recognition.keyOf(filePath),
-        recognition: RecognisedChatFile(
-          chat: chat,
-          filePath: filePath,
-          order: await CryptoCoreLockOrder.ofFile(filePath),
-        ),
-      ),
-    );
-    if (isClosed) return userFileStore.discardPickedCopy(filePath);
-    if (queue.isGoing(FileRunKind.opening, chat.chatId)) return _join(file);
-    emit(
-      OpenFlowState(
-        phase: OpenPhase.working,
-        chat: chat,
-        workingName: path.basename(filePath),
-      ),
-    );
-    _follow(queue.open([file], placedOn: pageChatId));
-  }
-
   void _follow(GivenFiles given) {
     final id = _followedId = given.ids.single;
     _run = queue.state.files.firstWhere((file) => file.id == id).run;
@@ -327,6 +345,7 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
         queued.files.firstWhereOrNull((file) => file.id == _followedId);
     if (file == null) return;
     if (file.isGoing) {
+      if (state.phase != OpenPhase.working) return;
       final progress = queued.runs[_run]!.progress;
       if (progress == state.progress) return;
       return emit(state.copyWith(progress: progress));
@@ -343,6 +362,16 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
             historyRowId: historyRowId,
           ),
         );
+      case MessageWasOpened(:final text?, :final chat, :final historyRowId):
+        if (state.phase == OpenPhase.openedText) return;
+        emit(
+          OpenFlowState(
+            phase: OpenPhase.openedText,
+            chat: chat,
+            openedText: text,
+            historyRowId: historyRowId,
+          ),
+        );
       case FileDidNotOpen(:final problem, :final chat):
         unawaited(_dismissFollowed());
         _problem(problem, chat: chat);
@@ -352,8 +381,25 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
       case _ when file.file.setback != null:
         unawaited(_dismissFollowed());
         _problem(OpenProblem.failed, chat: state.chat);
-      case _ when state.phase == OpenPhase.password:
+      case _
+          when state.phase == OpenPhase.password ||
+              state.phase == OpenPhase.confirmMessage:
         return;
+      case _ when file.wouldLoseOlder:
+        // The queue looked once more and spent nothing: asked again, now with
+        // the warning, for the same file in the queue.
+        _askToOpen(
+          file.sender!,
+          isOlderMissing: true,
+          text: switch (file.recognition) {
+            RecognisedMessage(:final text) => text,
+            _ => null,
+          },
+          filePath: switch (file.recognition) {
+            RecognisedChatFile(:final filePath) => filePath,
+            _ => null,
+          },
+        );
       case _ when password != null:
         // Stopped, or the password does not fit: asked again, for the same
         // file in the queue.
@@ -474,15 +520,14 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
   ) async {
     final filePath = item.filePath!;
     // One the last password did not fit is in the queue already.
-    final file =
-        queue.state.files.firstWhereOrNull((file) => file.id == _followedId) ??
-            ListedFile(
-              IncomingFile(
-                filePath: filePath,
-                key: await recognition.keyOf(filePath),
-                recognition: RecognisedPasswordItem(item),
-              ),
-            );
+    final file = _followed() ??
+        ListedFile(
+          IncomingFile(
+            filePath: filePath,
+            key: await recognition.keyOf(filePath),
+            recognition: RecognisedPasswordItem(item),
+          ),
+        );
     if (isClosed) return;
     emit(
       OpenFlowState(
@@ -504,7 +549,9 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
   /// The person leaves while the file is opening: the queue goes on with it and
   /// shows how it ends, also when that is before this page is gone.
   void leaveToQueue() {
-    if (state.phase != OpenPhase.working) return;
+    if (!(_followed()?.isGoing ?? false) && state.phase != OpenPhase.working) {
+      return;
+    }
     _followedId = null;
     unawaited(_queueStates?.cancel());
   }
@@ -559,6 +606,7 @@ class OpenFlowCubit extends Cubit<OpenFlowState> {
   Future<void> close() async {
     leaveToQueue();
     await _dismissFollowed();
+    queue.stopWatching();
     await _dropArrivedCopy();
     // A person's file another app handed over and still waiting for Open
     // ("Not now", or Open closed): its hand-off copy goes.

@@ -133,7 +133,6 @@ void main() {
         chatRepository: chats,
         userFileStore: store,
         queue: fileQueue,
-        pendingWork: pendingWork,
         recognition: recognition,
       );
 

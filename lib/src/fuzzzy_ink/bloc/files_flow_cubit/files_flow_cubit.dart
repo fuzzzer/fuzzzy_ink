@@ -39,6 +39,7 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
 
   /// Asked one after another; the first one stands.
   final List<OlderQuestion> _questions = [];
+  final Set<ListedFile> _stoppedAndAsked = {};
   bool? _staysWhole;
   void Function()? _stopWatchingLock;
 
@@ -60,7 +61,31 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
     if (isReading == state.isReading && _isSame(files, state.files)) return;
     final wasGoing = state.isGoing;
     emit(state.copyWith(files: files, isReading: isReading));
+    _askWhereRunsStopped();
     if (wasGoing && !state.isGoing) unawaited(_judgeList());
+  }
+
+  /// A run looked once more before it spent a key and stopped: the same
+  /// question as before Open, once for each file.
+  void _askWhereRunsStopped() {
+    final stopped = [
+      for (final file in state.files)
+        if (file.wouldLoseOlder &&
+            !file.isFollowed &&
+            !_stoppedAndAsked.contains(file))
+          file,
+    ];
+    if (stopped.isEmpty) return;
+    _stoppedAndAsked.addAll(stopped);
+    final people = {
+      for (final file in stopped) file.sender!.chatId: file.sender!,
+    };
+    _ask(
+      OlderQuestion(
+        people: people.values.toList(),
+        ids: {for (final file in stopped) file.id},
+      ),
+    );
   }
 
   static bool _isSame(List<ListedFile> a, List<ListedFile> b) {
@@ -207,10 +232,15 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
         _sync();
         return _judgeList();
       }
-      return _open([
-        for (final file in state.toOpen)
-          if (question.ids.contains(file.id)) file,
-      ]);
+      return _open(
+        [
+          for (final file in state.toOpen)
+            if (question.ids.contains(file.id)) file,
+        ],
+        evenIfOlderIsMissing: {
+          for (final chat in question.people) chat.chatId,
+        },
+      );
     }
     final toOpen = state.toOpen;
     final missing = await _missingOlder(toOpen);
@@ -225,7 +255,11 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
     );
   }
 
-  Future<void> _open(List<ListedFile> toOpen) async {
+  /// [evenIfOlderIsMissing]: the people the person was asked about.
+  Future<void> _open(
+    List<ListedFile> toOpen, {
+    Set<String> evenIfOlderIsMissing = const {},
+  }) async {
     final needsPassword = toOpen.any((file) => file.needsPassword);
     emit(
       state.copyWith(
@@ -241,6 +275,7 @@ class FilesFlowCubit extends Cubit<FilesFlowState> {
           if (!file.needsPassword) file,
       ],
       placedOn: _page,
+      evenIfOlderIsMissing: evenIfOlderIsMissing,
     );
     _sync();
     await given.ended;

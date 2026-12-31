@@ -323,9 +323,19 @@ class LockFlowCubit extends Cubit<LockFlowState> {
         queued.files.firstWhereOrNull((file) => file.id == _followedId);
     if (file == null) return;
     if (file.isGoing) {
-      final FileRunStatus(:progress, :isPaused) = queued.runs[_run]!;
-      if (progress == state.progress && isPaused == state.isPaused) return;
-      return emit(state.copyWith(progress: progress, isPaused: isPaused));
+      final status = queued.runs[_run]!;
+      if (status.progress == state.progress &&
+          status.standsStill == state.isPaused &&
+          status.isFileGoingOn == state.isGoingOn) {
+        return;
+      }
+      return emit(
+        state.copyWith(
+          progress: status.progress,
+          isPaused: status.standsStill,
+          isGoingOn: status.isFileGoingOn,
+        ),
+      );
     }
     switch (file.outcome) {
       case FileWasLocked(:final item):

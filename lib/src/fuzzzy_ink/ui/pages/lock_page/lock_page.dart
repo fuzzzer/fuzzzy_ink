@@ -150,7 +150,7 @@ class LockFlowView extends StatelessWidget {
                   progress: state.progress,
                   isPaused: state.isPaused,
                   onLeave: context.goBack,
-                  onPause: cubit.pause,
+                  onPause: state.isGoingOn ? null : cubit.pause,
                   onResume: cubit.resume,
                   onCancel: cubit.cancel,
                 ),

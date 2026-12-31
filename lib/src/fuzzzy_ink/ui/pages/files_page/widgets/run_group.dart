@@ -52,47 +52,53 @@ class RunGroup extends StatelessWidget {
     final l = context.fuzzzyInkLocalizations;
     final space = context.fuzzzySpace;
     final queue = context.read<FileQueueCubit>();
-    return BlocSelector<FileQueueCubit, FileQueueState, bool>(
-      selector: (state) => state.runs[run]?.isPaused ?? false,
-      builder: (context, isPaused) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            [
-              if (isPaused) l.workingPaused,
-              l.queueLeft(files.length),
-            ].join(' · '),
-            key: Key('$_qaId.left'),
-            style: context.fuzzzyTextStyles.bodyS.copyWith(
-              color: context.fuzzzyColors.inkMute,
+    return BlocSelector<FileQueueCubit, FileQueueState, (bool, bool)>(
+      selector: (state) {
+        final status = state.runs[run] ?? const FileRunStatus();
+        return (status.isPaused, status.standsStill);
+      },
+      builder: (context, paused) {
+        final (isPaused, standsStill) = paused;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              [
+                if (standsStill) l.workingPaused,
+                l.queueLeft(files.length),
+              ].join(' · '),
+              key: Key('$_qaId.left'),
+              style: context.fuzzzyTextStyles.bodyS.copyWith(
+                color: context.fuzzzyColors.inkMute,
+              ),
             ),
-          ),
-          SizedBox(height: space.s),
-          Row(
-            children: [
-              Expanded(
-                child: FuzzzyButton(
-                  label: isPaused ? l.workingGoOn : l.workingPause,
-                  icon: Icon(isPaused ? Icons.play_arrow : Icons.pause),
-                  variant: FuzzzyButtonVariant.secondary,
-                  qaId: '$_qaId.${isPaused ? 'resume' : 'pause'}',
-                  onPressed: () =>
-                      isPaused ? queue.resume(run) : queue.pause(run),
+            SizedBox(height: space.s),
+            Row(
+              children: [
+                Expanded(
+                  child: FuzzzyButton(
+                    label: isPaused ? l.workingGoOn : l.workingPause,
+                    icon: Icon(isPaused ? Icons.play_arrow : Icons.pause),
+                    variant: FuzzzyButtonVariant.secondary,
+                    qaId: '$_qaId.${isPaused ? 'resume' : 'pause'}',
+                    onPressed: () =>
+                        isPaused ? queue.resume(run) : queue.pause(run),
+                  ),
                 ),
-              ),
-              SizedBox(width: space.m),
-              Expanded(
-                child: FuzzzyButton(
-                  label: l.cancel,
-                  variant: FuzzzyButtonVariant.secondary,
-                  qaId: '$_qaId.cancel',
-                  onPressed: () => queue.cancel(run),
+                SizedBox(width: space.m),
+                Expanded(
+                  child: FuzzzyButton(
+                    label: l.cancel,
+                    variant: FuzzzyButtonVariant.secondary,
+                    qaId: '$_qaId.cancel',
+                    onPressed: () => queue.cancel(run),
+                  ),
                 ),
-              ),
-            ],
-          ),
-        ],
-      ),
+              ],
+            ),
+          ],
+        );
+      },
     );
   }
 

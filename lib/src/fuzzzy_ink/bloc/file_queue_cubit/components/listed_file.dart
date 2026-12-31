@@ -79,6 +79,9 @@ class ListedFile {
     this.tryAgain,
     this.heldBackBy,
     this.isPasswordWrong = false,
+    this.wouldLoseOlder = false,
+    this.isLossAccepted = false,
+    this.isFollowed = false,
     this.isRivalReply = false,
   });
 
@@ -120,6 +123,18 @@ class ListedFile {
 
   /// The last password did not open it; it can be tried with another.
   final bool isPasswordWrong;
+
+  /// Its turn had come, and opening it, or an older one with it, would have put
+  /// something older out of reach that is not here: nothing was spent, the
+  /// person is to be asked.
+  final bool wouldLoseOlder;
+
+  /// The person was asked about that and said to go on.
+  final bool isLossAccepted;
+
+  /// One file alone, on a screen of its own: that screen asks and shows how it
+  /// ends, not a list that lies under it.
+  final bool isFollowed;
 
   /// Another, different reply to the same invite is on the list
   /// ([RecognitionRepository.rivalReplies]).
@@ -223,6 +238,8 @@ class ListedFile {
     OpenProblem? tryAgain,
     String? heldBackBy,
     bool isPasswordWrong = false,
+    bool wouldLoseOlder = false,
+    bool? isLossAccepted,
     bool isRivalReply = false,
   }) {
     return ListedFile(
@@ -238,6 +255,10 @@ class ListedFile {
       tryAgain: tryAgain,
       heldBackBy: heldBackBy,
       isPasswordWrong: isPasswordWrong,
+      wouldLoseOlder: wouldLoseOlder,
+      // It holds while the file is in its run, and no longer.
+      isLossAccepted: isLossAccepted ?? (turn != null && this.isLossAccepted),
+      isFollowed: isFollowed,
       isRivalReply: isRivalReply,
     );
   }
@@ -256,6 +277,9 @@ class ListedFile {
         tryAgain: tryAgain,
         heldBackBy: heldBackBy,
         isPasswordWrong: isPasswordWrong,
+        wouldLoseOlder: wouldLoseOlder,
+        isLossAccepted: isLossAccepted,
+        isFollowed: isFollowed,
         isRivalReply: isRivalReply,
       );
 }

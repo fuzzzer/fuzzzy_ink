@@ -33,7 +33,10 @@ typedef AddedFiles = ({int repeated, OlderQuestion? question});
 ///   that fails stops nobody.
 /// - Whether opening would put something older out of reach
 ///   ([RecognitionRepository.losesOlder]) is asked before files are given,
-///   before they join, and before one is taken off ([remove]).
+///   before they join, and before one is taken off ([remove]). Much can happen
+///   between such an answer and a file's turn, so the run looks once more right
+///   before it spends each key ([_wouldLoseOlder]). Nothing else in the app
+///   opens what a person sent.
 /// - An ordinary file given for a person is only ever locked for that person
 ///   ([ListedFile.lockFor]).
 ///
@@ -164,7 +167,14 @@ class FileQueueCubit extends Cubit<FileQueueState> {
       }
       return nothing;
     }
-    final keys = {for (final file in files) file.key};
+    final wanted = files.where(intake.isWanted).toList();
+    for (final file in files) {
+      if (!wanted.contains(file)) {
+        await userFileStore.discardPickedCopy(file.filePath);
+      }
+    }
+    if (intake.isGone) return nothing;
+    final keys = {for (final file in wanted) file.key};
     // Tried once more: how it ended before does not matter now.
     final replaced = {
       for (final file in state.on(page))
@@ -174,7 +184,7 @@ class FileQueueCubit extends Cubit<FileQueueState> {
           file.id,
     };
     final added = [
-      for (final file in files)
+      for (final file in wanted.where(intake.isWanted))
         ListedFile(
           file,
           entry: ++_lastEntry,
@@ -202,12 +212,18 @@ class FileQueueCubit extends Cubit<FileQueueState> {
   /// A run that was over before they were read goes on with them; one that was
   /// cancelled meanwhile does not.
   Future<OlderQuestion?> _join(_Intake intake, List<ListedFile> added) async {
-    bool isWaiting(ListedFile file) =>
-        state.files.any((other) => identical(other, file));
+    // Meanwhile one may have been taken off, or its person removed.
+    List<ListedFile> stillWaiting(List<ListedFile> files) {
+      final ids = {for (final file in files) file.id};
+      return [
+        for (final file in state.files)
+          if (file.isUnstarted && ids.contains(file.id)) file,
+      ];
+    }
 
     final person = added.firstOrNull?.lockFor;
     final toLock = [
-      for (final file in added)
+      for (final file in stillWaiting(added))
         if (file.canLock && !file.file.isOnlyNamedLocked) file,
     ];
     if (person != null &&
@@ -233,7 +249,7 @@ class FileQueueCubit extends Cubit<FileQueueState> {
         alreadyOpening: ordersGoingFrom(sender.chatId),
       );
       if (intake.isGone) return null;
-      final waiting = files.where(isWaiting).toList();
+      final waiting = stillWaiting(files);
       if (losesOlder) {
         losing.addAll(waiting);
       } else {
@@ -332,8 +348,14 @@ class FileQueueCubit extends Cubit<FileQueueState> {
       );
 
   /// Locked files and messages, each into the run of the person the core
-  /// named.
-  GivenFiles open(List<ListedFile> files, {String? placedOn}) {
+  /// named. [evenIfOlderIsMissing]: the people (their chat ids) the person was
+  /// asked about and said to go on. [isFollowed]: [ListedFile.isFollowed].
+  GivenFiles open(
+    List<ListedFile> files, {
+    String? placedOn,
+    bool isFollowed = false,
+    Set<String> evenIfOlderIsMissing = const {},
+  }) {
     final bySender = <FileRun, List<ListedFile>>{};
     for (final file in files) {
       final sender = file.sender;
@@ -344,7 +366,13 @@ class FileQueueCubit extends Cubit<FileQueueState> {
     }
     final given = [
       for (final MapEntry(key: run, value: files) in bySender.entries)
-        _give(run, files, placedOn),
+        _give(
+          run,
+          files,
+          placedOn,
+          isLossAccepted: evenIfOlderIsMissing.contains(run.chat!.chatId),
+          isFollowed: isFollowed,
+        ),
     ];
     return (
       ids: [for (final part in given) ...part.ids],
@@ -371,6 +399,8 @@ class FileQueueCubit extends Cubit<FileQueueState> {
     List<ListedFile> files,
     String? placedOn, {
     String? password,
+    bool isLossAccepted = false,
+    bool isFollowed = false,
   }) {
     if (files.isEmpty) return (ids: const [], ended: Future<void>.value());
     UnfinishedFiles.onAppLocked(_appLocked);
@@ -386,6 +416,8 @@ class FileQueueCubit extends Cubit<FileQueueState> {
         lockFor: run.isLocking ? run.chat : null,
         isKept: listed.isKept,
         turn: FileTurn.waiting,
+        isLossAccepted: isLossAccepted,
+        isFollowed: isFollowed,
       );
       given[item.id] = item;
       if (item.recognition is RecognisedChatFile && !run.isLocking) {
@@ -432,6 +464,12 @@ class FileQueueCubit extends Cubit<FileQueueState> {
       }
       final next = runner.isDetached ? null : _next(runner);
       if (next == null) break;
+      if (await _wouldLoseOlder(next)) {
+        // As long as that is still what comes next.
+        if (_isStillNext(runner, next)) _letAsk(runner);
+        continue;
+      }
+      if (!_isStillNext(runner, next)) continue;
       runner
         ..currentId = next.id
         ..isStopping = false
@@ -451,6 +489,42 @@ class FileQueueCubit extends Cubit<FileQueueState> {
     }
     runner.ended.complete();
   }
+
+  /// The last look before a person's key is spent. Whatever was asked, assumed
+  /// or left standing before, this compares with what is really opened now.
+  /// What this list could not open for good is not missing: it was here.
+  Future<bool> _wouldLoseOlder(ListedFile next) async {
+    final sender = next.run!.isLocking ? null : next.run!.chat;
+    if (sender == null || next.isLossAccepted) return false;
+    return recognition.losesOlder(
+      sender,
+      [next.order],
+      alreadyOpening: [
+        for (final file in state.files)
+          if (file.outcome != null && file.sender?.chatId == sender.chatId)
+            file.order,
+      ],
+    );
+  }
+
+  /// Looking takes a moment: it may have been paused, taken off, or have got an
+  /// older one before it.
+  bool _isStillNext(_Runner runner, ListedFile next) =>
+      !runner.isDetached &&
+      !runner.isPaused &&
+      _questionBefore(runner) == null &&
+      (runner.run.isLocking || runner.run.chat == null
+                  ? _waitingIn(runner).firstOrNull
+                  : _firstInOrder(runner))
+              ?.id ==
+          next.id;
+
+  /// Nothing more is opened from this person before the answer; the page that
+  /// shows them asks.
+  void _letAsk(_Runner runner) => _change(
+        {for (final file in _waitingIn(runner)) file.id},
+        (file) => file.moved(wouldLoseOlder: true),
+      );
 
   /// False when the run has to look again: it was paused while it waited.
   Future<bool> _takePasswordTurn(_Runner runner) async {
@@ -1026,6 +1100,7 @@ class FileQueueCubit extends Cubit<FileQueueState> {
           if (other.id != id) other.order,
       ]);
       if (runner.asked.containsKey(id) && losesOlder) {
+        runner.losing.add(id);
         return OlderQuestion(
           people: [sender],
           ids: {id},
@@ -1041,7 +1116,14 @@ class FileQueueCubit extends Cubit<FileQueueState> {
   Future<void> answerRemoving(String id, {required bool isTakenOff}) async {
     final runner = _runners.values
         .firstWhereOrNull((runner) => runner.asked.containsKey(id));
+    final hasAsked = isTakenOff && (runner?.isLossKnown(id) ?? false);
     final dropped = isTakenOff ? _drop({id}) : null;
+    if (hasAsked) {
+      _change(
+        {for (final file in _waitingIn(runner!)) file.id},
+        (file) => file.moved(turn: file.turn, isLossAccepted: true),
+      );
+    }
     runner?.asked.remove(id)?.complete();
     if (runner != null && runner.currentId == id && !runner.isPaused) {
       if (runner.queuedId case final id?) runner.queue!.resumeFiles([id]);
@@ -1178,6 +1260,9 @@ class FileQueueCubit extends Cubit<FileQueueState> {
       for (final runner in _runners.values)
         if (runner.run.chat?.chatId == chatId) runner,
     ];
+    for (final intake in _intakes) {
+      intake.forget(chatId);
+    }
     for (final runner in theirs) {
       cancel(runner.run);
     }
@@ -1434,7 +1519,13 @@ class _Runner {
   /// its answer ([FileQueueCubit.remove]).
   final Map<String, Completer<void>> asked = {};
 
+  /// The ones among them the question was really put for.
+  final Set<String> losing = {};
+
+  bool isLossKnown(String id) => losing.remove(id);
+
   void forgetQuestions() {
+    losing.clear();
     for (final question in asked.values) {
       question.complete();
     }
@@ -1462,6 +1553,28 @@ class _Intake {
 
   /// What went on when they came, and was not cancelled since.
   final Set<FileRun> runs;
+
+  /// People who were removed while these were read.
+  final Set<String> _forgotten = {};
+
+  void forget(String chatId) {
+    _forgotten.add(chatId);
+    runs.removeWhere((run) => run.chat?.chatId == chatId);
+  }
+
+  /// Of a removed person nothing is listed: neither what they sent, nor what was
+  /// given on their page, except for what somebody else sent.
+  bool isWanted(IncomingFile file) {
+    if (_forgotten.isEmpty) return true;
+    final sender = switch (file.recognition) {
+      RecognisedChatFile(:final chat) => chat.chatId,
+      RecognisedMessage(:final chat) => chat.chatId,
+      _ => null,
+    };
+    return sender != null
+        ? !_forgotten.contains(sender)
+        : !_forgotten.contains(page);
+  }
 
   /// Something went on when they came: they outlive their page.
   final bool isKept;

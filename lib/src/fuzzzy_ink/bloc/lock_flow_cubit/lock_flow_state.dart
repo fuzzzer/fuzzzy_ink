@@ -99,6 +99,7 @@ class LockFlowState {
     this.isBusy = false,
     this.progress = 0,
     this.isPaused = false,
+    this.isGoingOn = false,
     this.failure,
     this.item,
     this.addedMeanwhile = const [],
@@ -129,6 +130,10 @@ class LockFlowState {
   /// 0..1 while a file is locking.
   final double progress;
   final bool isPaused;
+
+  /// Paused in vain: too many files stand still already, so this one is
+  /// finished first ([FileQueueCubit.pause]).
+  final bool isGoingOn;
   final LockFailure? failure;
 
   /// What was locked.
@@ -157,6 +162,7 @@ class LockFlowState {
     bool? isBusy,
     double? progress,
     bool? isPaused,
+    bool? isGoingOn,
     LockFailure? failure,
     bool clearFailure = false,
     LockedItem? item,
@@ -175,6 +181,7 @@ class LockFlowState {
       isBusy: isBusy ?? this.isBusy,
       progress: progress ?? this.progress,
       isPaused: isPaused ?? this.isPaused,
+      isGoingOn: isGoingOn ?? this.isGoingOn,
       failure: clearFailure ? null : failure ?? this.failure,
       item: item ?? this.item,
       addedMeanwhile: addedMeanwhile ?? this.addedMeanwhile,

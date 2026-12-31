@@ -32,7 +32,6 @@ class OpenPage extends StatelessWidget {
               userFileStore: sl.get<UserFileStore>(),
               queue: context.read<FileQueueCubit>(),
               pageChatId: payload.person?.chatId,
-              pendingWork: sl.get<PendingWorkRepository>(),
               recognition: sl.get<RecognitionRepository>(),
             );
             if (request != null) cubit.open(request);

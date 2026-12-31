@@ -56,6 +56,10 @@ class FileRunStatus {
   /// Paused, but the file that runs is finished first ([FileQueueCubit.pause]).
   final bool isFileGoingOn;
 
+  /// Nothing of it moves. A run whose last file is finished first is called
+  /// paused, but there is nothing left that waits.
+  bool get standsStill => isPaused && !(isFileGoingOn && left <= 1);
+
   /// 0..1 of the whole run, one file counting as much as another.
   double get overall =>
       total == 0 ? 0 : ((total - left + progress) / total).clamp(0, 1);

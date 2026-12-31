@@ -472,9 +472,12 @@ class _FilesFlowViewState extends State<FilesFlowView> {
             icon: run.isLocking ? Icons.lock_outline : CupertinoIcons.lock_open,
             fileName: file.file.name,
             progress: status.progress,
-            isPaused: status.isPaused,
+            isPaused: status.standsStill,
             onLeave: _leave,
-            onPause: run.isLocking ? () => queue.pause(run) : null,
+            // It is finished first ([FileQueueCubit.pause]): nothing to hold.
+            onPause: run.isLocking && !status.isFileGoingOn
+                ? () => queue.pause(run)
+                : null,
             onResume: () => queue.resume(run),
             onCancel: () => queue.cancel(run),
           ),

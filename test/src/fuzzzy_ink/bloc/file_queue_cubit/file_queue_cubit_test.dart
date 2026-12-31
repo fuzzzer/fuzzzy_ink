@@ -475,6 +475,44 @@ void main() {
     expect(h.entry('m.fuzz').isOpened, isTrue);
   });
 
+  for (final runGoes in [true, false]) {
+    test(
+        'a person is removed while files dropped for them are still being read '
+        '(${runGoes ? 'during' : 'after'} the run): none comes back or starts, '
+        'and their plain copies go (recheck, C)', () async {
+      await h.dispose();
+      start(isPhone: true);
+      final a = h.jobs['a.jpg'] = HandJob();
+      final page = h.filesFlow(person: nino);
+      await page.addFiles([h.picked('a.jpg')]);
+      page.lockFor(nino);
+      await until(() => h.started.length == 1);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      h
+        ..isFrom(nino, 'n.fuzz')
+        ..isFrom(mom, 'm.fuzz');
+      final copies = [
+        for (var i = 0; i < 100; i++) h.picked('b $i.jpg'),
+        h.picked('n.fuzz'),
+      ];
+      unawaited(page.addFiles([...copies, h.picked('m.fuzz')]));
+      page.leave();
+      await page.close();
+      if (!runGoes) {
+        a.complete();
+        await until(() => h.runs.isEmpty);
+      }
+      expect(queue.state.isReading(ninoId), isTrue);
+      await queue.forgetChat(ninoId);
+      await until(() => !queue.state.isReading(ninoId));
+      await until(() => !copies.any((copy) => File(copy).existsSync()));
+      expect(h.queued(), ['m.fuzz'], reason: "Mom's stays hers");
+      expect(queue.state.of(momId), hasLength(1));
+      expect(h.runs, isEmpty);
+      expect(h.started, ['a.jpg']);
+    });
+  }
+
   group('how long opened things stay', () {
     test(
         'a file that had a password: its plain copy stays while its result '
@@ -781,8 +819,14 @@ void main() {
       sendQueue: h.sendQueue,
       receiveQueue: h.receiveQueue,
     )
-      ..open(await from(nino, ['n 1.fuzz']))
-      ..open(await from(mom, ['m 1.fuzz']));
+      ..open(
+        await from(nino, ['n 1.fuzz']),
+        evenIfOlderIsMissing: {ninoId},
+      )
+      ..open(
+        await from(mom, ['m 1.fuzz']),
+        evenIfOlderIsMissing: {momId},
+      );
     final page = FilesFlowCubit(recognition: loses, queue: asking);
     h
       ..isFrom(nino, 'n 9.fuzz')
@@ -957,6 +1001,37 @@ void main() {
       n.complete();
       await until(() => h.runs.isEmpty);
       expect(h.started, hasLength(4));
+    });
+
+    test(
+        'the screen of one file that is finished first does not say Paused '
+        '(recheck, B)', () async {
+      await h.dispose();
+      h = ManyFilesHarness(heldAtOnce: 1);
+      queue = h.fileQueue;
+      h.jobs['n.jpg'] = HandJob();
+      final m = h.jobs['m.jpg'] = HandJob();
+      queue.lock(nino, await read([h.own('n.jpg')]));
+      await until(() => h.started.length == 1);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      queue.pause(lockingNino);
+      final flow = h.lockFlow(LockTarget.person(mom));
+      await flow.addFiles([h.own('m.jpg')]);
+      await flow.lock();
+      await until(() => h.started.length == 2);
+      m.progress(0.2);
+      await until(() => flow.state.progress == 0.2);
+      flow.pause();
+      expect(flow.state.isPaused, isFalse);
+      expect(flow.state.isGoingOn, isTrue);
+      m.progress(0.6);
+      await until(() => flow.state.progress == 0.6);
+      expect(flow.state.isPaused, isFalse);
+      m.complete();
+      await until(() => flow.state.phase == LockPhase.locked);
+      await flow.close();
+      queue.cancel(lockingNino);
+      await until(() => h.runs.isEmpty);
     });
 
     test('password batches take turns: one job at a time', () async {

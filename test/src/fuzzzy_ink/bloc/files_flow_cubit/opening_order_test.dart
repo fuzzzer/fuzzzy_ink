@@ -477,7 +477,6 @@ void main() {
           chatRepository: people,
           userFileStore: store,
           queue: fileQueue,
-          pendingWork: pendingWork,
           recognition: recognition,
           pageChatId: ninoId,
         );
@@ -501,6 +500,115 @@ void main() {
     expect(history.last.type, MessageType.text);
     await first.close();
     await second.close();
+  });
+
+  group('time passes between the question and the opening (recheck, A)', () {
+    OpenFlowCubit openPage() => OpenFlowCubit(
+          cryptoCoreService: mine,
+          chatRepository: people,
+          userFileStore: store,
+          queue: fileQueue,
+          recognition: recognition,
+        );
+
+    /// 60 files of which the fifth is still arriving are opened. Meanwhile
+    /// [request] waits for "Open", rightly without a warning. Then the run
+    /// stops at the fifth. Answers what lets the fifth arrive.
+    Future<void Function()> stopAtFifth(
+      List<String> files,
+      OpenFlowCubit open,
+      OpenRequest request,
+    ) async {
+      final fifth = File(files[4]);
+      final whole = fifth.readAsBytesSync();
+      await list.addFiles(files);
+      final arriving = Timer.periodic(
+        const Duration(milliseconds: 50),
+        (_) => fifth.writeAsBytesSync([0], mode: FileMode.append, flush: true),
+      );
+      final opening = list.openAll();
+      await harness.until(() => fileQueue.state.runs.isNotEmpty);
+      await open.open(request);
+      expect(open.state.phase, OpenPhase.confirmMessage);
+      expect(open.state.isOlderMissing, isFalse, reason: 'the run has them');
+      await opening;
+      arriving.cancel();
+      expect(history, hasLength(4));
+      return () => fifth.writeAsBytesSync(whole, flush: true);
+    }
+
+    for (final isLink in [true, false]) {
+      final what = isLink ? 'a message link' : 'a file from another app';
+      test('$what: asked again instead of opened, and nothing is lost',
+          () async {
+        final files = await lockFiles('scan', 60);
+        final late = isLink
+            ? await lockMessage('late.fuzz', 'late')
+            : await lockFile('late.jpg');
+        final open = openPage();
+        final arrive = await stopAtFifth(
+          files,
+          open,
+          isLink
+              ? OpenMessageLink(
+                  encryptedMessage: File(late)
+                      .readAsStringSync()
+                      .trim()
+                      .substring(fuzzIdentificator.length),
+                )
+              : OpenArrivedFile(late),
+        );
+
+        await open.confirmOpen();
+        await harness.until(() => open.state.isOlderMissing);
+        expect(open.state.phase, OpenPhase.confirmMessage);
+        expect(open.state.chat, nino);
+        expect(history, hasLength(4), reason: 'no key was spent');
+
+        // The list lies under the Open screen, which asks itself.
+        expect(list.state.asksAboutOlder, isFalse);
+
+        arrive();
+        await list.openAll();
+        await harness.until(() => fileQueue.state.runs.isEmpty);
+        expect(history, hasLength(61));
+        await open.close();
+      });
+    }
+
+    test('a yes to the warning opens it, and only it', () async {
+      final files = await lockFiles('scan', 60);
+      final late = await lockMessage('late.fuzz', 'late');
+      final open = openPage();
+      await stopAtFifth(files, open, OpenArrivedFile(late));
+      await open.confirmOpen();
+      expect(open.state.isOlderMissing, isTrue);
+      await open.confirmOpen();
+      expect(open.state.phase, OpenPhase.openedText);
+      expect(open.state.openedText, 'late');
+      expect(history, hasLength(5));
+      await open.close();
+    });
+
+    test(
+        'whoever gives files to the queue without a question: the run stops '
+        'before the first key, the list asks, and a yes is for these only',
+        () async {
+      final files = await lockFiles('scan', 60);
+      final late = [
+        for (final file in files.skip(58))
+          ListedFile(await recognition.recogniseIncoming(file)),
+      ];
+      await fileQueue.open(late).ended;
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(history, isEmpty);
+      expect(list.state.toOpen, hasLength(2));
+      expect(list.state.question!.people, [nino]);
+      expect(list.state.question!.ids, hasLength(2));
+      await list.openAll(evenIfOlderIsMissing: true);
+      expect(history, hasLength(2));
+      expect(list.state.asksAboutOlder, isFalse);
+    });
   });
 
   test(
@@ -673,7 +781,6 @@ void main() {
       chatRepository: people,
       userFileStore: store,
       queue: fileQueue,
-      pendingWork: pendingWork,
       recognition: recognition,
     );
     for (final request in <Future<void> Function()>[

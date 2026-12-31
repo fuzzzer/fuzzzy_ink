@@ -322,7 +322,7 @@ class _BarContent {
               (sum, status) => sum + status.overall * status.total,
             ) /
             total,
-        isPaused: statuses.every((status) => status.isPaused),
+        isPaused: statuses.every((status) => status.standsStill),
       );
     }
 
