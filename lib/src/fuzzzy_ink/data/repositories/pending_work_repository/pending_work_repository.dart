@@ -412,6 +412,27 @@ class PendingWorkRepository {
     required String innerName,
   }) async {
     final target = await _innerNamePath(containerPath, innerName);
+    try {
+      return await _saveFileAs(
+        target,
+        chatId: chatId,
+        receipt: receipt,
+        keptFileKey: keptFileKey,
+        containerPath: containerPath,
+      );
+    } finally {
+      // The container has its name now, or keeps the one it had.
+      UserFileNames.releaseOutputPath(target);
+    }
+  }
+
+  Future<MessageData?> _saveFileAs(
+    String target, {
+    required String chatId,
+    required String receipt,
+    required String keptFileKey,
+    required String containerPath,
+  }) async {
     final message = MessageData(
       id: 0,
       chatId: chatId,
@@ -458,7 +479,7 @@ class PendingWorkRepository {
       '${path.basename(innerName)}.$fuzzedFileIdentificator',
     );
     if (path.equals(desired, containerPath)) return containerPath;
-    return UserFileNames.uniqueOutputPath(desired);
+    return UserFileNames.reserveOutputPath(desired);
   }
 
   Future<void> _deleteFile(String filePath) async {

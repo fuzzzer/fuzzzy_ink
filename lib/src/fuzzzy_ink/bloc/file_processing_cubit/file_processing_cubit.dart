@@ -130,9 +130,10 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
     logger.i('FILE PROCESSING: To be processed files: $toBeProcessedFiles');
 
     final started = _started[next.id];
+    final startsOver = started == null || started.isSetAside;
     final nextFileData = next.copyWith(
       status: FileProcessingStatus.inProgress,
-      progress: started == null ? 0 : next.progress,
+      progress: startsOver ? 0 : next.progress,
     );
 
     emit(
@@ -148,7 +149,10 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
 
     if (started == null) {
       _processFile(fileData: nextFileData);
-    } else {
+    } else if (started.isSetAside) {
+      _openAgain(fileData: nextFileData, started: started);
+    } else if (!started.isSteppingAside) {
+      // One that is still stepping aside goes on once it has.
       started.handler?.resume();
     }
   }
@@ -185,6 +189,7 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
           inputFilePath: fileData.inputFilePath,
           fuzzedFileIdentificator: fuzzedFileIdentificator,
         );
+        started.reservedPath = outputPath;
         if (_isCancelled(fileData)) return _stopBeforeStart(fileData);
 
         final res = await cryptoCoreService.encryptFileForChat(
@@ -211,7 +216,7 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
           return;
         }
 
-        keptContainerPath = await UserFileNames.uniqueOutputPath(
+        keptContainerPath = await UserFileNames.reserveOutputPath(
           path.join(
             chatFolderPath,
             UserFileNames.cleanPickedFileName(
@@ -219,6 +224,7 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
             ),
           ),
         );
+        started.reservedPath = keptContainerPath;
         await File(fileData.inputFilePath).copy(keptContainerPath);
         // The last moment before the key is spent.
         if (_isCancelled(fileData)) {
@@ -257,19 +263,7 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
         );
       }
 
-      started
-        ..handler = handler
-        ..subscription = handler.progressStream.listen(
-          (event) => _onProgress(event: event, fileData: fileData, job: job),
-        );
-
-      logger.i('FILE PROCESSING: progress subscription set up correctly');
-      if (_isCancelled(fileData)) {
-        handler.cancel();
-      } else if (_pausedIds.contains(fileData.id)) {
-        // Paused while it was being prepared: the next one has the turn.
-        _holdRunningFile();
-      }
+      _run(fileData: fileData, started: started, handler: handler, job: job);
     } catch (error) {
       logger.i('FILE PROCESSING: file processing failed: $error');
 
@@ -284,6 +278,62 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
         fileData: fileData,
         type: FileProcessingFailureType.unknown,
       );
+    }
+  }
+
+  void _run({
+    required FileProcessingData fileData,
+    required _StartedFile started,
+    required FileProcessingHandler handler,
+    required _Job job,
+  }) {
+    started
+      ..job = job
+      ..handler = handler
+      ..subscription = handler.progressStream.listen(
+        (event) => _onProgress(event: event, fileData: fileData, job: job),
+      );
+
+    logger.i('FILE PROCESSING: progress subscription set up correctly');
+    if (started.isCancelled) {
+      handler.cancel();
+    } else if (_pausedIds.contains(fileData.id)) {
+      // Paused while it was being prepared: the next one has the turn.
+      _holdRunningFile();
+    }
+  }
+
+  /// A received file that stepped aside when it was paused: its container is
+  /// opened from the start, with the sealed key it was kept with. No key is
+  /// spent, so this can happen any number of times.
+  Future<void> _openAgain({
+    required FileProcessingData fileData,
+    required _StartedFile started,
+  }) async {
+    started.isSetAside = false;
+    final job = started.job!;
+    final received = job.received!;
+    try {
+      final plainPath =
+          await userFileStore.newHandoffPath(received.originalName);
+      final res = await cryptoCoreService.openKeptFileForChat(
+        chatId: fileData.chatId,
+        inputPath: job.keptPath,
+        keptKey: received.keptKey,
+        outputPath: plainPath,
+      );
+      final again =
+          (keptPath: job.keptPath, plainPath: plainPath, received: received);
+      switch (res) {
+        case CryptoCoreSuccess(:final data):
+          _run(fileData: fileData, started: started, handler: data, job: again);
+        case CryptoCoreFailure():
+          // The store locked meanwhile, say: it opens from the history.
+          await _keepUnopened(fileData: fileData, job: again);
+      }
+    } catch (error) {
+      logger.w('FILE PROCESSING: a paused file did not go on: $error');
+      await _keepUnopened(fileData: fileData, job: job);
     }
   }
 
@@ -379,6 +429,10 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
   }) async {
     if (event.isCancelled) {
       _resetThrottle(fileData);
+      final started = _started[fileData.id];
+      if (started != null && started.isSteppingAside && !started.isCancelled) {
+        return _setAside(fileData: fileData, started: started);
+      }
       if (job.received != null) {
         // Stopped after its key was spent: kept, opened from history.
         await _keepUnopened(
@@ -662,9 +716,14 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
   }
 
   /// Holds the entries [ids] (what [addFilesToProcess] answered): the running
-  /// one pauses where it is, one that is still waiting does not start, and the
-  /// next entry nobody holds gets the turn. Entries of anyone else are never
-  /// touched, here and below.
+  /// one pauses, one that is still waiting does not start, and the next entry
+  /// nobody holds gets the turn. Entries of anyone else are never touched, here
+  /// and below.
+  ///
+  /// A file that is being locked pauses where it is, because a new start would
+  /// spend another key; its job keeps one of the core's few threads meanwhile,
+  /// so whoever pauses many limits them. A file that is being opened steps
+  /// aside instead ([_holdRunningFile]).
   void pauseFiles(Iterable<int> ids) {
     _pausedIds.addAll(ids);
     _holdRunningFile();
@@ -676,8 +735,45 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
     final runningId = state.currentProcessingFile?.id;
     final handler = _started[runningId]?.handler;
     if (handler == null || !_pausedIds.contains(runningId)) return;
-    handler.pause();
+    final started = _started[runningId]!;
+    if (started.job?.received != null) {
+      // Its container and key are kept already. The job ends, and with it the
+      // thread it holds and the half-written plain proof.
+      started.isSteppingAside = true;
+      handler.cancel();
+    } else {
+      handler.pause();
+    }
     _startNextFileProcessing();
+  }
+
+  /// The job of a paused received file has ended; nothing plain is left of it.
+  Future<void> _setAside({
+    required FileProcessingData fileData,
+    required _StartedFile started,
+  }) async {
+    unawaited(started.subscription?.cancel());
+    started
+      ..handler = null
+      ..subscription = null;
+    if (started.job?.plainPath case final plainPath?) {
+      await userFileStore.wipe(plainPath);
+    }
+    started
+      ..isSteppingAside = false
+      ..isSetAside = true;
+    if (isClosed) return;
+    if (started.isCancelled) {
+      return _keepUnopened(
+        fileData: fileData,
+        job: started.job!,
+        status: FileProcessingStatus.canceled,
+      );
+    }
+    // Somebody pressed Go on in the meantime.
+    if (state.currentProcessingFile?.id == fileData.id) {
+      await _openAgain(fileData: fileData, started: started);
+    }
   }
 
   /// They go on when it is their turn: at once when nothing else runs.
@@ -705,10 +801,23 @@ class FileProcessingCubit<ActualProcessingOption extends FileProcessingOption>
   Set<int> cancelFiles(Iterable<int> ids) {
     final cancelled = ids.toSet();
     final leaving = _takeOff(cancelled);
-    for (final MapEntry(key: id, value: started) in _started.entries) {
-      if (!cancelled.contains(id)) continue;
+    for (final MapEntry(key: id, value: started) in {..._started}.entries) {
+      if (!cancelled.contains(id) || started.isCancelled) continue;
       started.isCancelled = true;
-      started.handler?.cancel();
+      // One that steps aside is stopping already.
+      if (!started.isSteppingAside) started.handler?.cancel();
+      if (!started.isSetAside) continue;
+      // Nothing runs that could say it was stopped.
+      final file =
+          state.toBeProcessedFiles.firstWhereOrNull((file) => file.id == id);
+      if (file == null) continue;
+      unawaited(
+        _keepUnopened(
+          fileData: file,
+          job: started.job!,
+          status: FileProcessingStatus.canceled,
+        ),
+      );
     }
     return leaving;
   }
@@ -779,6 +888,16 @@ class _StartedFile {
   /// Also while there is no handler to tell yet.
   bool isCancelled = false;
 
+  _Job? job;
+
+  /// The name in the person's folder nobody else may take meanwhile.
+  String? reservedPath;
+
+  /// Paused in the middle of opening: its job is ending, or has ended and is
+  /// started again when it goes on ([FileProcessingCubit._openAgain]).
+  bool isSteppingAside = false;
+  bool isSetAside = false;
+
   Timer? throttleTimer;
   double? pendingProgress;
 
@@ -791,6 +910,9 @@ class _StartedFile {
   void dispose() {
     resetThrottle();
     subscription?.cancel();
+    if (reservedPath case final reserved?) {
+      UserFileNames.releaseOutputPath(reserved);
+    }
   }
 }
 
@@ -803,7 +925,7 @@ Future<String> _fuzzedOutputPath({
 }) {
   final fileName =
       UserFileNames.cleanPickedFileName(path.basename(inputFilePath));
-  return UserFileNames.uniqueOutputPath(
+  return UserFileNames.reserveOutputPath(
     path.join(chatFolderPath, '$fileName.$fuzzedFileIdentificator'),
   );
 }

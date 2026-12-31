@@ -144,17 +144,48 @@ abstract final class UserFileNames {
   ///
   /// The choice is made before the job runs and the core renames onto it at
   /// the end, so a file another program creates under the same name *while*
-  /// the job runs is still replaced; the app's own jobs are kept apart by the
-  /// `.part` rule.
-  static Future<String> uniqueOutputPath(String desiredPath) async {
-    if (await _isFree(desiredPath)) return desiredPath;
+  /// the job runs is still replaced. Between the choice and the first byte
+  /// nothing is on the disk yet: whoever writes to a folder another job of
+  /// this app can write to as well takes [reserveOutputPath].
+  static Future<String> uniqueOutputPath(String desiredPath) =>
+      _firstFree(desiredPath, isTaking: false);
+
+  /// [uniqueOutputPath], and no other call answers the same path until
+  /// [releaseOutputPath]: two jobs that start together never write to one
+  /// file. Released once the file is there, or will never be.
+  static Future<String> reserveOutputPath(String desiredPath) =>
+      _firstFree(desiredPath, isTaking: true);
+
+  static void releaseOutputPath(String outputPath) =>
+      _reserved.remove(_reservationOf(outputPath));
+
+  static final Set<String> _reserved = {};
+
+  /// The disks of Macs, iPhones and Windows take `Scan` and `scan` for one.
+  static String _reservationOf(String filePath) =>
+      path.normalize(filePath).toLowerCase();
+
+  static Future<String> _firstFree(
+    String desiredPath, {
+    required bool isTaking,
+  }) async {
+    // Looking at the disk takes a moment; the reservation decides after it.
+    Future<bool> take(String candidate) async {
+      if (!await _isFree(candidate)) return false;
+      final reservation = _reservationOf(candidate);
+      return isTaking
+          ? _reserved.add(reservation)
+          : !_reserved.contains(reservation);
+    }
+
+    if (await take(desiredPath)) return desiredPath;
 
     final folder = path.dirname(desiredPath);
     final (:stem, :extension) = _splitForNumbering(path.basename(desiredPath));
     for (var number = 1; number <= _maxNumber; number++) {
       final candidate =
           path.join(folder, _fitName(stem, ' ($number)', extension));
-      if (await _isFree(candidate)) return candidate;
+      if (await take(candidate)) return candidate;
     }
     throw FileSystemException('No free file name', desiredPath);
   }

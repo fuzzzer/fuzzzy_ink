@@ -29,6 +29,9 @@ class CustomFileProcessingCubit<
   StreamSubscription<FileProcessingProgress>? _progressSubscription;
   FileProcessingHandler? _activeFileProcessingHandler;
 
+  /// The running lock's output, which no other job of the app may take.
+  String? _reservedPath;
+
   static const progressPostingThrottleDuration = Duration(milliseconds: 100);
   Timer? _throttleTimer;
   double? _pendingProgress;
@@ -140,6 +143,7 @@ class CustomFileProcessingCubit<
           inputFilePath: fileData.inputFilePath,
           fuzzedFileIdentificator: fuzzedFileIdentificator,
         );
+        _reservedPath = generalOutputPath;
 
         res = await cryptoCoreService.encryptFileWithPassword(
           password: customKey,
@@ -377,6 +381,7 @@ class CustomFileProcessingCubit<
   }
 
   void _cleanCurrentFileProcessingResources() {
+    _releaseOutputPath();
     _progressSubscription?.cancel();
     _progressSubscription = null;
     _activeFileProcessingHandler = null;
@@ -444,8 +449,15 @@ class CustomFileProcessingCubit<
 
   void cancelFile() => _activeFileProcessingHandler?.cancel();
 
+  void _releaseOutputPath() {
+    final reserved = _reservedPath;
+    _reservedPath = null;
+    if (reserved != null) UserFileNames.releaseOutputPath(reserved);
+  }
+
   @override
   Future<void> close() async {
+    _releaseOutputPath();
     await _progressSubscription?.cancel();
     _activeFileProcessingHandler = null;
     for (final plainCopy in _plainCopies.toList()) {
@@ -463,7 +475,7 @@ Future<String> _fuzzedOutputPath({
 }) {
   final fileName =
       UserFileNames.cleanPickedFileName(path.basename(inputFilePath));
-  return UserFileNames.uniqueOutputPath(
+  return UserFileNames.reserveOutputPath(
     path.join(basicsFolderPath, '$fileName.$fuzzedFileIdentificator'),
   );
 }
