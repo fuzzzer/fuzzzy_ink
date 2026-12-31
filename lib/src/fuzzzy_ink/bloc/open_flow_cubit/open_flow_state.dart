@@ -153,9 +153,6 @@ class OpenedFile {
   final String name;
   final MessageData? keptRow;
   final String? plainPath;
-
-  OpenedFile withKeptRow(MessageData row) =>
-      OpenedFile(name: name, keptRow: row, plainPath: plainPath);
 }
 
 class OpenFlowState {

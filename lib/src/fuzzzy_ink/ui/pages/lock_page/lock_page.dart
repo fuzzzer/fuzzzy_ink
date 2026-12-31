@@ -9,8 +9,9 @@ export 'components/components.dart';
 export 'widgets/widgets.dart';
 
 /// Lock for a person, or with a password (DESIGN.md sections 4.5–4.7):
-/// What (private while typing) → Locking (files) → Locked → Share. "Who's it
+/// What (private while typing) → Locking (a file) → Locked → Share. "Who's it
 /// for?" is the step before, on Home; from a person's page it is skipped.
+/// Several files go on in the app's queue, whose screen takes over in place.
 class LockPage extends StatelessWidget {
   const LockPage({
     super.key,
@@ -22,13 +23,13 @@ class LockPage extends StatelessWidget {
   final LockPagePayload payload;
 
   /// Files chosen on another screen (`FilesPage`), which shows this flow in
-  /// its place and still looks after the ones that are not used. For a person
-  /// they are locked at once: the button there was the choice.
+  /// its place to ask for their password, and still looks after the ones that
+  /// are not used.
   final List<String> filePaths;
 
-  /// Called instead of leaving, with the files that were locked and the
-  /// newest history row.
-  final void Function(Set<String> lockedPaths, int? historyRowId)? onFinished;
+  /// Called instead of leaving: the person went back, or the files are with
+  /// the app's queue.
+  final VoidCallback? onFinished;
 
   @override
   Widget build(BuildContext context) {
@@ -44,11 +45,9 @@ class LockPage extends StatelessWidget {
               ? const LockTarget.password()
               : LockTarget.person(chat),
           cryptoCoreService: sl.get<CryptoCoreService>(),
-          messageDataRepository: sl.get<MessageDataRepository>(),
           userFileStore: sl.get<UserFileStore>(),
           passwordStrengthService: sl.get<PasswordStrengthService>(),
-          chatFileQueue:
-              context.read<FileProcessingCubit<FileEncryptionOption>>(),
+          queue: context.read<FileQueueCubit>(),
           pendingWork: sl.get<PendingWorkRepository>(),
           recognition: sl.get<RecognitionRepository>(),
           ownsFiles: filePaths.isEmpty,
@@ -80,24 +79,15 @@ class LockFlowView extends StatelessWidget {
   final bool returnsToPerson;
 
   /// [LockPage.onFinished].
-  final void Function(Set<String> lockedPaths, int? historyRowId)? onFinished;
+  final VoidCallback? onFinished;
 
-  bool get _startsAtOnce => onFinished != null && chat != null;
-
-  /// Every way back from "What" and "Reading": the button, the system's back
-  /// and its gesture.
   void _close(BuildContext context) {
-    if (!context.read<LockFlowCubit>().leave()) return;
     final onFinished = this.onFinished;
-    if (onFinished != null) return onFinished(const {}, null);
+    if (onFinished != null) return onFinished();
     context.goBack();
   }
 
   void _done(BuildContext context, LockFlowState state) {
-    final onFinished = this.onFinished;
-    if (onFinished != null) {
-      return onFinished(state.lockedPaths, state.historyRowId);
-    }
     final chat = this.chat;
     if (chat == null) {
       context.goBack();
@@ -107,7 +97,7 @@ class LockFlowView extends StatelessWidget {
       context,
       chat: chat,
       returnsToPerson: returnsToPerson,
-      historyRowId: state.historyRowId,
+      historyRowId: state.item?.historyRowId,
       // A locked message whose row could not be written now is kept by the
       // core and added at the next unlock.
       toast: state.item?.lockedText != null && state.item?.historyRowId == null
@@ -123,24 +113,16 @@ class LockFlowView extends StatelessWidget {
       listener: (context, state) {
         // "Lock done": one medium buzz, with or without Fuzzzy Cast; the
         // keeper of the tab the person goes back to does its happy move.
-        if (state.phase == LockPhase.locked && state.lockedItems.isNotEmpty) {
+        if (state.phase == LockPhase.locked) {
           InkHaptics.medium();
           CastKeeperCues.cue(CastKeeperCue.locked);
         }
+        if (state.phase == LockPhase.queued) onFinished?.call();
       },
       builder: (context, state) {
         final cubit = context.read<LockFlowCubit>();
         final localizations = context.fuzzzyInkLocalizations;
         switch (state.phase) {
-          case LockPhase.what when state.isReading && _startsAtOnce:
-            // Back goes to the list the files came from, not past it.
-            return PopScope(
-              canPop: false,
-              onPopInvokedWithResult: (didPop, _) {
-                if (!didPop) _close(context);
-              },
-              child: const OpenReadingView(),
-            );
           case LockPhase.what:
             // Private while typing: no screenshots, no copy, no Fuzzz.
             return PopScope(
@@ -153,24 +135,35 @@ class LockFlowView extends StatelessWidget {
               ),
             );
           case LockPhase.working:
+            // Back leaves the file to the queue; the person's page shows it.
             return PopScope(
-              canPop: false,
-              child: FlowWorkingView(
-                qaId: 'lock.working',
-                title: localizations.workingLocking,
-                icon: Icons.lock_outline,
-                fileName: state.currentFile?.name ?? '',
-                step: state.isBatch
-                    ? localizations.workingFileOf(
-                        state.position,
-                        state.files.length,
-                      )
-                    : null,
-                progress: state.progress,
-                isPaused: state.isPaused,
-                onPause: cubit.pause,
-                onResume: cubit.resume,
-                onCancel: cubit.cancel,
+              onPopInvokedWithResult: (didPop, _) {
+                if (didPop) cubit.leaveToQueue();
+              },
+              child: FileDropArea(
+                onDropped: cubit.addMeanwhile,
+                child: FlowWorkingView(
+                  qaId: 'lock.working',
+                  title: localizations.workingLocking,
+                  icon: Icons.lock_outline,
+                  fileName: state.files.firstOrNull?.name ?? '',
+                  progress: state.progress,
+                  isPaused: state.isPaused,
+                  onLeave: context.goBack,
+                  onPause: cubit.pause,
+                  onResume: cubit.resume,
+                  onCancel: cubit.cancel,
+                ),
+              ),
+            );
+          case LockPhase.queued:
+            // The screen that gave the files shows them again ([onFinished]).
+            if (onFinished != null) return const SizedBox.shrink();
+            return FilesPage(
+              payload: FilesPagePayload(
+                filePaths: state.addedMeanwhile,
+                person: chat,
+                returnsToPerson: returnsToPerson,
               ),
             );
           case LockPhase.locked:
@@ -179,19 +172,12 @@ class LockFlowView extends StatelessWidget {
               onPopInvokedWithResult: (didPop, _) {
                 if (!didPop) _done(context, state);
               },
-              child: state.results.isEmpty
-                  ? LockedView(
-                      chat: chat,
-                      state: state,
-                      onShared: cubit.markShared,
-                      onDone: () => _done(context, cubit.state),
-                    )
-                  : LockedFilesView(
-                      chat: chat,
-                      state: state,
-                      onShared: cubit.markShared,
-                      onDone: () => _done(context, cubit.state),
-                    ),
+              child: LockedView(
+                chat: chat,
+                state: state,
+                onShared: cubit.markShared,
+                onDone: () => _done(context, cubit.state),
+              ),
             );
         }
       },

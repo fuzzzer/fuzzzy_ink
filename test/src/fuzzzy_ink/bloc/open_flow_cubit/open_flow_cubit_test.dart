@@ -20,6 +20,9 @@ class _MockStore extends Mock implements UserFileStore {}
 class _MockQueue extends MockCubit<FileProcessingState>
     implements FileProcessingCubit<FileDecryptionOption> {}
 
+class _MockSendQueue extends MockCubit<FileProcessingState>
+    implements FileProcessingCubit<FileEncryptionOption> {}
+
 const _ninoId = '6f1e9b2c-3d4a-4f5b-8c6d-7e8f9a0b1c2d';
 const _momId = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
 const _strangerId = '11111111-2222-4333-8444-555555555555';
@@ -55,6 +58,9 @@ void main() {
   late _MockQueue queue;
   late StreamController<NewMessageAdded> added;
   late Directory dir;
+  late PendingWorkRepository pendingWork;
+  late RecognitionRepository recognition;
+  late FileQueueCubit fileQueue;
 
   setUpAll(() => registerFallbackValue(_row()));
 
@@ -76,6 +82,8 @@ void main() {
         chatId: any(named: 'chatId'),
         chatName: any(named: 'chatName'),
         filePaths: any(named: 'filePaths'),
+        isFollowed: any(named: 'isFollowed'),
+        sizeSample: any(named: 'sizeSample'),
       ),
     ).thenReturn([1]);
     when(() => queue.cancelFiles(any())).thenReturn({});
@@ -89,9 +97,33 @@ void main() {
       (call) async =>
           path.join(dir.path, call.positionalArguments[0] as String),
     );
+    when(() => store.isIncoming(any())).thenReturn(false);
+    pendingWork = PendingWorkRepository(
+      cryptoCoreService: crypto,
+      messageDataRepository: messages,
+      chatRepository: chats,
+      userFileStore: store,
+    );
+    recognition = RecognitionRepository(
+      cryptoCoreService: crypto,
+      chatRepository: chats,
+      messageDataRepository: messages,
+      userFileStore: store,
+    );
+    // The real queue of the app, over stand-ins for the core's.
+    fileQueue = FileQueueCubit(
+      cryptoCoreService: crypto,
+      userFileStore: store,
+      messageDataRepository: messages,
+      recognition: recognition,
+      pendingWork: pendingWork,
+      sendQueue: _MockSendQueue(),
+      receiveQueue: queue,
+    );
   });
 
   tearDown(() async {
+    await fileQueue.close();
     await added.close();
     dir.deleteSync(recursive: true);
   });
@@ -99,21 +131,10 @@ void main() {
   OpenFlowCubit build() => OpenFlowCubit(
         cryptoCoreService: crypto,
         chatRepository: chats,
-        messageDataRepository: messages,
         userFileStore: store,
-        receiveQueue: queue,
-        pendingWork: PendingWorkRepository(
-          cryptoCoreService: crypto,
-          messageDataRepository: messages,
-          chatRepository: chats,
-          userFileStore: store,
-        ),
-        recognition: RecognitionRepository(
-          cryptoCoreService: crypto,
-          chatRepository: chats,
-          messageDataRepository: messages,
-          userFileStore: store,
-        ),
+        queue: fileQueue,
+        pendingWork: pendingWork,
+        recognition: recognition,
       );
 
   void peekAnswers(CryptoCorePeek peek) {
@@ -847,11 +868,14 @@ void main() {
       final cubit = build();
       await cubit.open(OpenChosenFile(file));
       expect(cubit.state.phase, OpenPhase.working);
+      await pumpEventQueue();
       verify(
         () => queue.addFilesToProcess(
           chatId: _ninoId,
           chatName: 'Nino',
           filePaths: [file],
+          isFollowed: true,
+          sizeSample: any(named: 'sizeSample'),
         ),
       ).called(1);
 
@@ -1001,6 +1025,7 @@ void main() {
     test('Cancel stops the queue', () async {
       final cubit = build();
       await cubit.open(OpenChosenFile(file));
+      await pumpEventQueue();
       cubit.cancel();
       verify(() => queue.cancelFiles([1])).called(1);
       await cubit.close();
@@ -1093,6 +1118,8 @@ void main() {
           chatId: any(named: 'chatId'),
           chatName: any(named: 'chatName'),
           filePaths: any(named: 'filePaths'),
+          isFollowed: any(named: 'isFollowed'),
+          sizeSample: any(named: 'sizeSample'),
         ),
       );
       await cubit.openFiles(const []);
@@ -1210,6 +1237,8 @@ void main() {
           chatId: any(named: 'chatId'),
           chatName: any(named: 'chatName'),
           filePaths: any(named: 'filePaths'),
+          isFollowed: any(named: 'isFollowed'),
+          sizeSample: any(named: 'sizeSample'),
         ),
       ).thenReturn([1]);
       final cubit = build();
@@ -1221,14 +1250,19 @@ void main() {
           chatId: any(named: 'chatId'),
           chatName: any(named: 'chatName'),
           filePaths: any(named: 'filePaths'),
+          isFollowed: any(named: 'isFollowed'),
+          sizeSample: any(named: 'sizeSample'),
         ),
       );
       await cubit.confirmOpen();
+      await pumpEventQueue();
       verify(
         () => queue.addFilesToProcess(
           chatId: _ninoId,
           chatName: 'Nino',
           filePaths: [file],
+          isFollowed: true,
+          sizeSample: any(named: 'sizeSample'),
         ),
       ).called(1);
       await cubit.close();
@@ -1255,6 +1289,8 @@ void main() {
           chatId: any(named: 'chatId'),
           chatName: any(named: 'chatName'),
           filePaths: any(named: 'filePaths'),
+          isFollowed: any(named: 'isFollowed'),
+          sizeSample: any(named: 'sizeSample'),
         ),
       );
       verify(() => store.discardPickedCopy(file)).called(1);
@@ -1276,6 +1312,8 @@ void main() {
           chatId: any(named: 'chatId'),
           chatName: any(named: 'chatName'),
           filePaths: any(named: 'filePaths'),
+          isFollowed: any(named: 'isFollowed'),
+          sizeSample: any(named: 'sizeSample'),
         ),
       ).thenReturn([1]);
       final cubit = build();

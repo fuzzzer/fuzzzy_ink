@@ -11,6 +11,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 class MockChatGeneralDataListCubit extends MockCubit<ChatGeneralDataListState>
     implements ChatGeneralDataListCubit {}
 
+class MockFileQueueCubit extends MockCubit<FileQueueState>
+    implements FileQueueCubit {}
+
+/// A queue that shows [state] and does nothing.
+MockFileQueueCubit fileQueueWith([
+  FileQueueState state = const FileQueueState(),
+]) {
+  final queue = MockFileQueueCubit();
+  when(() => queue.state).thenReturn(state);
+  when(() => queue.dismissEnded(any())).thenAnswer((_) async {});
+  return queue;
+}
+
 class MockConnectedChatCubit extends MockCubit<ConnectedChatState>
     implements ConnectedChatCubit {}
 
@@ -84,6 +97,7 @@ Future<GoRouter> pumpPeople(
   List<String> extraStubs = const [],
   Map<String, Widget Function(GoRouterState state)> pages = const {},
   double textScale = 1,
+  FileQueueCubit? fileQueue,
 }) async {
   SharedPreferences.setMockInitialValues({'fuzzzy_cast_enabled': castOn});
   final preferences = PreferencesService(await SharedPreferences.getInstance());
@@ -99,6 +113,7 @@ Future<GoRouter> pumpPeople(
     AppRouter.chatInvitation,
     AppRouter.chatAcceptanceExport,
     AppRouter.chatCreate,
+    AppRouter.files,
     ...extraStubs,
   };
 
@@ -122,6 +137,7 @@ Future<GoRouter> pumpPeople(
     MultiBlocProvider(
       providers: [
         BlocProvider<ChatGeneralDataListCubit>.value(value: list),
+        BlocProvider<FileQueueCubit>.value(value: fileQueue ?? fileQueueWith()),
         BlocProvider(
           create: (_) =>
               FuzzzyCastSettingsCubit(preferencesService: preferences),

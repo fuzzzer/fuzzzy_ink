@@ -444,13 +444,15 @@ class RecognitionRepository {
   /// Whether opening the items at [opening] now would put something older
   /// from [chat], which is neither among them nor received yet, out of reach
   /// for good ([CryptoCoreLockOrder.losesSkipped], with what it cannot see).
+  /// [alreadyOpening]: what a run that goes on will have opened by then.
   Future<bool> losesOlder(
     ChatGeneralData chat,
-    Iterable<CryptoCoreLockOrder?> opening,
-  ) async {
+    Iterable<CryptoCoreLockOrder?> opening, {
+    Iterable<CryptoCoreLockOrder?> alreadyOpening = const [],
+  }) async {
     final orders = opening.whereType<CryptoCoreLockOrder>().toList();
     if (orders.isEmpty) return false;
-    final received = <CryptoCoreLockOrder>[];
+    final received = alreadyOpening.whereType<CryptoCoreLockOrder>().toList();
     try {
       final rows = await messageDataRepository.newestReceived(
         chat.chatId,

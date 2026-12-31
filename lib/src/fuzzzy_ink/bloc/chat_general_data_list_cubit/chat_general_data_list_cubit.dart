@@ -11,6 +11,7 @@ class ChatGeneralDataListCubit extends Cubit<ChatGeneralDataListState> {
     required this.chatRepository,
     required this.messageDataRepository,
     required this.userFileStore,
+    this.stopFilesOf,
   }) : super(
           const ChatGeneralDataListState(
             status: StateStatus.initial,
@@ -35,6 +36,10 @@ class ChatGeneralDataListCubit extends Cubit<ChatGeneralDataListState> {
   final ChatGeneralDataListRepository chatRepository;
   final MessageDataRepository messageDataRepository;
   final UserFileStore userFileStore;
+
+  /// Lets go of a chat's folder before it is deleted: nothing of that chat may
+  /// be locked or opened any more ([FileQueueCubit.forgetChat]).
+  final Future<void> Function(String chatId)? stopFilesOf;
   late final StreamSubscription<ChatGeneralDataListUpdated>
       _chatListUpdatesSubscription;
   late final StreamSubscription<AppDataErased> _appDataErasedSubscription;
@@ -223,6 +228,7 @@ class ChatGeneralDataListCubit extends Cubit<ChatGeneralDataListState> {
     );
 
     try {
+      await stopFilesOf?.call(chatId);
       final deleteRes = await cryptoCoreService.deleteChat(chatId);
       if (deleteRes is CryptoCoreFailure) {
         emit(

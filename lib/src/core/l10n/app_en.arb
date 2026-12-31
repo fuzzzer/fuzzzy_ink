@@ -3390,5 +3390,83 @@
         "type": "String"
       }
     }
+  },
+  "queueLockingFor": "Locking for {name}",
+  "@queueLockingFor": {
+    "description": "File queue. Heading over the files that are being locked for one person, one after another. {name} is that person. Pause and Cancel under it belong to all of them.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "queueOpeningFrom": "Opening from {name}",
+  "@queueOpeningFrom": {
+    "description": "File queue. Heading over the files that are being opened, all sent by one person. {name} is that person. Pause and Cancel under it belong to all of them.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "queueLockingWithPassword": "Locking with a password",
+  "@queueLockingWithPassword": {
+    "description": "File queue. Heading over files that are being locked with a password, for nobody in particular."
+  },
+  "queueOpeningWithPassword": "Opening with a password",
+  "@queueOpeningWithPassword": {
+    "description": "File queue. Heading over files that are being opened with a password."
+  },
+  "queueLeft": "{count, plural, one{1 left} other{{count} left}}",
+  "@queueLeft": {
+    "description": "File queue. How many files are still to do, with the running one. Stands after \"Locking\", \"Opening\" or \"Paused\", also in a narrow bar: keep it very short.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "queueWaiting": "Waiting",
+  "@queueWaiting": {
+    "description": "File queue. Under the name of a file whose turn has not come yet."
+  },
+  "queueGoesOn": "You can leave this page. The files go on.",
+  "@queueGoesOn": {
+    "description": "File queue. A tip under the list while files are being locked or opened."
+  },
+  "queueLocked": "{count, plural, one{1 file locked} other{{count} files locked}}",
+  "@queueLocked": {
+    "description": "File queue. In the bar on a person's page once everything is done. Keep it short.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "queueOpened": "{count, plural, one{1 file opened} other{{count} files opened}}",
+  "@queueOpened": {
+    "description": "File queue. In the bar on a person's page once everything is done. Messages count as files here. Keep it short.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "queueNotDone": "{count, plural, one{1 not done} other{{count} not done}}",
+  "@queueNotDone": {
+    "description": "File queue. In the same bar, after \"5 files opened\": files that were not locked or not opened. A tap shows why. Keep it short.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "queueDismiss": "Clear these results",
+  "@queueDismiss": {
+    "description": "File queue. Read out by screen readers for the cross on the bar. It clears the list of finished files from the bar; the files stay in the history."
+  },
+  "queueStoppedBeforeLock": "Stopped before it was locked.",
+  "@queueStoppedBeforeLock": {
+    "description": "File queue. A file whose turn to be locked never came because the person pressed Cancel. It can still be locked."
   }
 }

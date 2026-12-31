@@ -2875,4 +2875,76 @@ class FuzzzyInkLocalizationsAz extends FuzzzyInkLocalizations {
   String shareLineFilesForName(String name) {
     return 'Onları yalnız $name aça bilər.';
   }
+
+  @override
+  String queueLockingFor(String name) {
+    return 'Locking for $name';
+  }
+
+  @override
+  String queueOpeningFrom(String name) {
+    return 'Opening from $name';
+  }
+
+  @override
+  String get queueLockingWithPassword => 'Locking with a password';
+
+  @override
+  String get queueOpeningWithPassword => 'Opening with a password';
+
+  @override
+  String queueLeft(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count left',
+      one: '1 left',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get queueWaiting => 'Waiting';
+
+  @override
+  String get queueGoesOn => 'You can leave this page. The files go on.';
+
+  @override
+  String queueLocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count files locked',
+      one: '1 file locked',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String queueOpened(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count files opened',
+      one: '1 file opened',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String queueNotDone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count not done',
+      one: '1 not done',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get queueDismiss => 'Clear these results';
+
+  @override
+  String get queueStoppedBeforeLock => 'Stopped before it was locked.';
 }

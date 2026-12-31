@@ -46,6 +46,7 @@ void main() {
   late FileProcessingCubit<FileEncryptionOption> sendQueue;
   late PendingWorkRepository pendingWork;
   late RecognitionRepository recognition;
+  late FileQueueCubit fileQueue;
   late FilesFlowCubit list;
 
   /// Nino, and the chat with her.
@@ -105,6 +106,8 @@ void main() {
     history = [];
     when(people.getAllChats).thenAnswer((_) async => [nino]);
     when(() => people.getChatById(any())).thenAnswer((_) async => nino);
+    when(() => messages.newMessageUpdates)
+        .thenAnswer((_) => const Stream.empty());
     when(() => messages.chatIdOfOpenedMessage(any()))
         .thenAnswer((_) async => null);
     when(() => messages.getReceivedFilePathsForChat(any()))
@@ -150,13 +153,19 @@ void main() {
       userFileStore: store,
       processingOption: const FileEncryptionOption(),
     );
-    list = FilesFlowCubit(
-      recognition: recognition,
+    fileQueue = FileQueueCubit(
       cryptoCoreService: mine,
       userFileStore: store,
-      receiveQueue: queue,
-      sendQueue: sendQueue,
+      messageDataRepository: messages,
+      recognition: recognition,
       pendingWork: pendingWork,
+      sendQueue: sendQueue,
+      receiveQueue: queue,
+    );
+    list = FilesFlowCubit(
+      recognition: recognition,
+      userFileStore: store,
+      queue: fileQueue,
     );
   }
 
@@ -164,6 +173,7 @@ void main() {
 
   Future<void> stop() async {
     await list.close();
+    await fileQueue.close();
     await queue.close();
     await sendQueue.close();
     await mine.close();
@@ -299,6 +309,90 @@ void main() {
     expect(history, hasLength(1));
   });
 
+  group('files added while a run goes', () {
+    final run = FileRun.person(FileRunKind.opening, harness.nino);
+
+    /// The names of what was opened, in that order.
+    List<String> openedNames() => [
+          for (final row in history)
+            path.basename(row.encryptedMessage).replaceAll('.jpg.fuzz', ''),
+        ];
+
+    test(
+        'they go before the waiting ones they are older than, and the running '
+        'one is not disturbed', () async {
+      final files = await lockFiles('scan', 60);
+      // The newest 30 first: 30 skipped, so nothing is asked.
+      await list.addFiles(files.sublist(30));
+      final opening = list.openAll();
+      await harness.until(() => history.isNotEmpty);
+      fileQueue.pause(run);
+      final before = openedNames().length;
+      await list.addFiles(files.sublist(0, 30));
+      expect(list.state.asksAboutOlder, isFalse);
+      expect(list.state.toOpen, isEmpty, reason: 'they joined');
+      expect(
+        [
+          for (final file in list.state.going[run]!)
+            if (!file.isRunning) file.file.name,
+        ].first,
+        'scan 1.jpg.fuzz',
+      );
+      fileQueue.resume(run);
+      await opening;
+
+      expect(list.state.opened, hasLength(60));
+      expect(list.state.notOpened, isEmpty);
+      final names = openedNames();
+      final firstOlder = names.indexOf('scan 1');
+      expect(firstOlder, inInclusiveRange(before, before + 1));
+      expect(
+        names.sublist(firstOlder, firstOlder + 30),
+        [for (var i = 1; i <= 30; i++) 'scan $i'],
+      );
+    });
+
+    test(
+        'they would put something older out of reach: asked first, and only '
+        'they wait for the answer', () async {
+      final files = await lockFiles('scan', 60);
+      await list.addFiles(files.sublist(0, 5));
+      final opening = list.openAll();
+      await list.addFiles([files.last]);
+      expect(list.state.asksAboutOlder, isTrue);
+      expect(list.state.missingOlderFrom, [nino]);
+      expect(list.state.toOpen.single.file.name, 'scan 60.jpg.fuzz');
+      await opening;
+      expect(openedNames(), [for (var i = 1; i <= 5; i++) 'scan $i']);
+
+      // "Not now": it stays ready; with the missing ones nothing is asked.
+      list.keepForLater();
+      await list.addFiles(files.sublist(5, 59));
+      await expectAllOpen(55, openedBefore: 5);
+    });
+
+    test(
+        'one that is out of reach already, because newer ones were opened, '
+        'says so and stops nobody', () async {
+      final files = await lockFiles('scan', 60);
+      await list.addFiles(files.sublist(50));
+      await list.openAll();
+      expect(list.state.asksAboutOlder, isTrue);
+      final opening = list.openAll(evenIfOlderIsMissing: true);
+      await harness.until(() => history.isNotEmpty);
+      await list.addFiles([files.first]);
+      await opening;
+      expect(list.state.opened, hasLength(10));
+      final late = list.state.notOpened.single;
+      expect(late.file.name, 'scan 1.jpg.fuzz');
+      expect(
+        (late.outcome! as FileDidNotOpen).problem,
+        isIn([OpenProblem.tooOld, OpenProblem.alreadyOpened]),
+        reason: 'the core only knows that its key is gone',
+      );
+    });
+  });
+
   test("somebody else's things go on when one person's are held back",
       () async {
     // Mom is another chat on the same two cores.
@@ -402,14 +496,11 @@ void main() {
     final open = OpenFlowCubit(
       cryptoCoreService: mine,
       chatRepository: people,
-      messageDataRepository: messages,
       userFileStore: store,
-      receiveQueue: queue,
+      queue: fileQueue,
       pendingWork: pendingWork,
       recognition: recognition,
     );
-    when(() => messages.newMessageUpdates)
-        .thenAnswer((_) => const Stream.empty());
     for (final request in <Future<void> Function()>[
       () => open.openFiles([files.last]),
       () => open.open(OpenPastedText(File(note).readAsStringSync())),

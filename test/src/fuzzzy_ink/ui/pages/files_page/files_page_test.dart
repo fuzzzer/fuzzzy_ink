@@ -16,6 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../../helpers/drops.dart';
 import '../../../../../helpers/many_files_harness.dart';
 import '../../../../../helpers/people_harness.dart' hide MockChatFileCubit;
+import '../../../../../helpers/queue_states.dart';
 
 class _MockFiles extends MockCubit<FilesFlowState> implements FilesFlowCubit {}
 
@@ -74,6 +75,7 @@ void main() {
       FuzzzySkin skin = FuzzzySkin.night,
       double textScale = 1,
       Widget Function(ChatInvitationPagePayload payload)? invitationPage,
+      FileQueueCubit? queue,
     }) async {
       when(() => cubit.state).thenReturn(state);
       tester.view.physicalSize = const Size(390, 844) * 3;
@@ -91,6 +93,7 @@ void main() {
         chatList: chatListOf([nino, mom, luka]),
         skin: skin,
         textScale: textScale,
+        fileQueue: queue,
         extraStubs: [AppRouter.chatAccept],
         pages: {
           if (invitationPage != null)
@@ -425,42 +428,128 @@ void main() {
       expect(find.byKey(const Key('btn.files.open')), findsOneWidget);
     });
 
-    testWidgets('opening: which file of how many, Pause and Cancel',
-        (tester) async {
+    testWidgets(
+        'opening: which file of how many, what waits in its turn, and Pause '
+        'and Cancel for the run they stand in', (tester) async {
+      final run = FileRun.person(FileRunKind.opening, nino);
+      final files = [
+        queuedFile('a.fuzz', entry: 1, chat: nino, turn: FileTurn.waiting),
+        queuedFile('b.fuzz', entry: 2, chat: nino, turn: FileTurn.running),
+        queuedFile(
+          'c.fuzz',
+          entry: 3,
+          chat: nino,
+          outcome: FileWasOpened(_opened('c'), chat: nino),
+        ),
+        queuedFile('m.fuzz', entry: 4, chat: mom, turn: FileTurn.running),
+      ];
+      final queue = fileQueueWith(queueOf(files, progress: 0.4));
       await pump(
         tester,
-        FilesFlowState(
-          phase: FilesPhase.opening,
-          files: [_from(nino, 'a.fuzz'), _from(nino, 'b.fuzz')],
-          position: 2,
-          total: 2,
-          progress: 0.4,
-          workingName: 'b.fuzz',
-        ),
+        FilesFlowState(files: files),
+        person: nino,
+        queue: queue,
       );
-      expect(find.text('File 2 of 2'), findsOneWidget);
-      expect(find.text('b.fuzz'), findsOneWidget);
-      expect(find.text('40%'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('btn.files.working.pause')));
-      verify(cubit.pause).called(1);
-      await tester.tap(find.byKey(const Key('btn.files.working.cancel')));
-      verify(cubit.cancel).called(1);
+      expect(find.text('Opening from Nino'), findsOneWidget);
+      expect(find.text('Opening from Mom'), findsOneWidget);
+      expect(find.text('2 left'), findsOneWidget);
+      expect(find.text('File 2 of 3 · 40%'), findsOneWidget);
+      expect(find.text('Waiting · 2.3 MB'), findsOneWidget);
+      double top(String name) =>
+          tester.getTopLeft(find.byKey(Key('row.$name'))).dy;
+      expect(top('b.fuzz'), lessThan(top('a.fuzz')));
+      expect(
+        find.text('You can leave this page. The files go on.'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('iconbtn.files.back')), findsOneWidget);
+      expect(find.byKey(const Key('btn.files.done')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('btn.run.opening.Nino.pause')));
+      verify(() => queue.pause(run)).called(1);
+      await tester.tap(find.byKey(const Key('btn.run.opening.Nino.cancel')));
+      verify(() => queue.cancel(run)).called(1);
+      await tester.tap(find.byKey(const Key('remove.a.fuzz')));
+      verify(() => cubit.removeFile('queue:1')).called(1);
+      expect(find.byKey(const Key('remove.b.fuzz')), findsNothing);
+
+      final paused = fileQueueWith(
+        queueOf(files, progress: 0.4, paused: {run}),
+      );
+      await tester.pumpWidget(const SizedBox());
+      await pump(
+        tester,
+        FilesFlowState(files: files),
+        person: nino,
+        queue: paused,
+      );
+      expect(find.text('Paused · 2 left'), findsOneWidget);
+      expect(find.text('File 2 of 3 · Paused · 40%'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('btn.run.opening.Nino.resume')));
+      verify(() => paused.resume(run)).called(1);
     });
 
     testWidgets('one file opens as it always did: no count, no Pause',
         (tester) async {
+      final file =
+          queuedFile('a.fuzz', entry: 1, chat: nino, turn: FileTurn.running);
+      final queue = fileQueueWith(queueOf([file], progress: 0.4));
+      await pump(tester, FilesFlowState(files: [file]), queue: queue);
+      expect(find.byType(FlowWorkingView), findsOneWidget);
+      expect(find.text('40%'), findsOneWidget);
+      expect(find.textContaining('File 1'), findsNothing);
+      expect(find.text('Pause'), findsNothing);
+      await tester.tap(find.byKey(const Key('btn.files.working.cancel')));
+      verify(() => queue.cancel(file.run!)).called(1);
+      // It can be left, and more can be dropped meanwhile.
+      expect(find.byKey(const Key('iconbtn.files.working.back')), findsOne);
+      await drop(tester, ['/y/b.fuzz']);
+      verify(() => cubit.addFiles(['/y/b.fuzz'])).called(1);
+    });
+
+    testWidgets(
+        'locked files stand together with one Share for each person; what was '
+        'not locked can be tried again', (tester) async {
       await pump(
         tester,
         FilesFlowState(
-          phase: FilesPhase.opening,
-          files: [_from(nino, 'a.fuzz')],
-          total: 1,
-          workingName: 'a.fuzz',
+          files: [
+            for (final (index, (name, chat))
+                in [('a.jpg', nino), ('b.jpg', nino), ('c.jpg', mom)].indexed)
+              queuedFile(
+                name,
+                entry: index,
+                kind: FileRunKind.locking,
+                chat: chat,
+                outcome: lockedOutcome(name, chat: chat),
+              ),
+            queuedFile(
+              'd.jpg',
+              entry: 9,
+              kind: FileRunKind.locking,
+              chat: nino,
+              outcome: FileWasNotLocked(
+                LockFailure.failed,
+                chat: nino,
+                canTryAgain: true,
+              ),
+            ),
+          ],
         ),
       );
-      expect(find.textContaining('File 1'), findsNothing);
-      expect(find.text('Pause'), findsNothing);
-      expect(find.text('Cancel'), findsOneWidget);
+      expect(find.text('2 files locked for Nino'), findsOneWidget);
+      expect(find.byKey(const Key('iconbtn.save.a.jpg.fuzz')), findsOne);
+      await tester.tap(find.byKey(const Key('btn.files.lockAgain')));
+      verify(() => cubit.addFiles(['/x/d.jpg'])).called(1);
+      await tester.scrollUntilVisible(
+        find.text('1 file locked for Mom'),
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(
+        find.byKey(const Key('btn.locked.share'), skipOffstage: false),
+        findsNWidgets(2),
+      );
     });
 
     testWidgets('the password question says how many and which',
@@ -717,6 +806,7 @@ void main() {
             BlocProvider<FileProcessingCubit<FileDecryptionOption>>.value(
               value: h.receiveQueue,
             ),
+            BlocProvider<FileQueueCubit>.value(value: h.fileQueue),
             BlocProvider(
               create: (_) =>
                   FuzzzyCastSettingsCubit(preferencesService: preferences),
@@ -777,10 +867,8 @@ void main() {
       await show(tester, find.text('2 files locked for Nino'));
       expect(h.started, ['a.jpg', 'b.jpg']);
       expect(find.byKey(const Key('btn.locked.share')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('btn.locked.done')));
-      await show(tester, find.byKey(const Key('btn.files.open')));
+      expect(find.byKey(const Key('btn.files.open')), findsOneWidget);
       expect(find.byKey(const Key('btn.files.lock')), findsNothing);
-      expect(find.text('Locked for Nino'), findsNWidgets(2));
 
       await tester.tap(find.byKey(const Key('btn.files.open')));
       await show(tester, find.text("In Nino's history now."));
@@ -812,71 +900,85 @@ void main() {
       expect(File(photo).existsSync(), isTrue);
     });
 
-    /// Drops six files, presses Lock and leaves with [goBack] while the third
-    /// is being read: the list looks at all six again before Lock is off the
-    /// page, so Lock is through with its reading first.
-    Future<void> leaveWhileReading(
-      WidgetTester tester,
-      Future<void> Function() goBack,
-    ) async {
+    testWidgets(
+        'Back while six files are being locked: they go on, the bar on the '
+        "person's page says how many are left and comes back to the list, and "
+        'the end is said there', (tester) async {
+      final jobs = [
+        for (var i = 1; i <= 6; i++) h.jobs['p $i.jpg'] = HandJob(),
+      ];
       await pumpPerson(tester);
       await drop(tester, [for (var i = 1; i <= 6; i++) h.own('p $i.jpg')]);
       await show(tester, find.text('Lock for Nino'));
       await tester.pumpAndSettle();
-      var asked = 0;
-      when(
-        () => h.crypto.peekFile(
-          inputPath: any(named: 'inputPath'),
-          chatIds: any(named: 'chatIds'),
-        ),
-      ).thenAnswer((_) async {
-        asked++;
-        await Future<void>.delayed(const Duration(milliseconds: 40));
-        return const CryptoCoreSuccess(
-          CryptoCorePeek(kind: CryptoCorePeekKind.notFuzzzy),
-        );
-      });
       await tester.tap(find.byKey(const Key('btn.files.lock')));
-      await show(tester, find.byKey(const Key('screen.open.reading')));
-      for (var i = 0; i < 400 && asked < 3; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)),
-        );
-        await tester.pump(const Duration(milliseconds: 20));
-      }
-      expect(asked, 3);
-      await goBack();
-      await tester.pump();
-      // Time enough for Lock to be through with the reading as well. Never
-      // "until it settles": a lock that runs after all turns for ever.
-      for (var i = 0; i < 60; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 5)),
-        );
-        await tester.pump(const Duration(milliseconds: 20));
-      }
-      expect(h.started, isEmpty);
-      expect(find.text('6 files to lock'), findsOneWidget);
-      expect(h.sendQueue.state.toBeProcessedFiles, isEmpty);
-      expect(h.sendQueue.state.processedFiles, isEmpty);
-    }
+      await show(tester, find.text('Locking for Nino'));
+      jobs.first.complete();
+      await show(tester, find.text('5 left'));
+      await tester.binding.handlePopRoute();
+      await show(tester, find.byKey(const Key('btn.person.lock')));
+      final bar = find.byKey(const Key('queue.bar'));
+      await show(tester, bar);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Locking'), findsOneWidget);
+      expect(find.text('5 left'), findsOneWidget);
+      jobs[1].complete();
+      await show(tester, find.text('4 left'));
 
-    testWidgets(
-        'back while Lock is still reading six files stops it: none is locked, '
-        'and all are still there', (tester) async {
-      await leaveWhileReading(tester, tester.binding.handlePopRoute);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(bar);
+      await show(tester, find.text('Locking for Nino'));
+      expect(find.byKey(const Key('row.p 6.jpg')), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.binding.handlePopRoute();
+      await tester.pump(const Duration(seconds: 1));
+      for (final job in jobs.skip(2)) {
+        job.complete();
+      }
+      await show(tester, find.text('6 files locked'));
+      expect(h.addedRows, hasLength(6));
+
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(bar);
+      await show(tester, find.byType(LockedFilesView));
+      expect(find.text('6 files locked for Nino'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.byKey(const Key('btn.locked.done')));
+      await tester.pumpAndSettle();
+      expect(bar, findsNothing, reason: 'the person has seen it');
+      expect(h.fileQueue.state.files, isEmpty);
     });
 
-    testWidgets('pressed twice, back does not leave the list as well',
-        (tester) async {
-      await leaveWhileReading(tester, () async {
-        await tester.binding.handlePopRoute();
-        await tester.binding.handlePopRoute();
-      });
-      // And from there they can still be locked, once each.
-      await tester.tap(find.byKey(const Key('btn.files.lock')));
-      await show(tester, find.text('6 files locked for Nino'));
-      expect(h.started, hasLength(6));
+    testWidgets(
+        'files dropped on the page while a run goes join it, and the cross '
+        'clears what is done', (tester) async {
+      h
+        ..isFrom(nino, 'a.fuzz')
+        ..isFrom(nino, 'b.fuzz')
+        ..isFrom(nino, 'c.fuzz');
+      final a = h.jobs['a.fuzz'] = HandJob();
+      await pumpPerson(tester);
+      await drop(tester, [h.own('a.fuzz'), h.own('b.fuzz')]);
+      await show(tester, find.text('2 files to open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('btn.files.open')));
+      await show(tester, find.text('Opening from Nino'));
+      await tester.binding.handlePopRoute();
+      await show(tester, find.byKey(const Key('queue.bar')));
+      await tester.pump(const Duration(seconds: 1));
+
+      await drop(tester, [h.own('c.fuzz')]);
+      await show(tester, find.text('3 left'));
+      expect(find.byKey(const Key('btn.files.open')), findsNothing);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.binding.handlePopRoute();
+      await tester.pump(const Duration(seconds: 1));
+      a.complete();
+      await show(tester, find.text('3 files opened'));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.byKey(const Key('iconbtn.queue.dismiss')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('queue.bar')), findsNothing);
     });
 
     testWidgets(

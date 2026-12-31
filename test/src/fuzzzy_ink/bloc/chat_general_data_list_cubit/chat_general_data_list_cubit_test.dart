@@ -43,6 +43,9 @@ void main() {
   late List<StoredChatGeneralData> stored;
   late MockAppResetLocalDataSource resetStorage;
 
+  /// What a deletion did, in order.
+  late List<String> calls;
+
   setUpAll(() {
     registerFallbackValue(BiometricScope.chat);
   });
@@ -50,6 +53,7 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     stored = [_waitingPerson()];
+    calls = [];
     chatStorage = MockChatGeneralDataLocalDataSource();
     when(() => chatStorage.getAllChats()).thenAnswer((_) async => stored);
     cryptoCoreService = MockCryptoCoreService();
@@ -74,6 +78,10 @@ void main() {
       cryptoCoreService: cryptoCoreService,
       messageDataRepository: messages,
       userFileStore: MockUserFileStore(),
+      stopFilesOf: (chatId) async {
+        await Future<void>.delayed(Duration.zero);
+        calls.add('files stopped');
+      },
     );
 
     resetStorage = MockAppResetLocalDataSource();
@@ -103,6 +111,15 @@ void main() {
   tearDown(() async {
     await cubit.close();
     await newMessages.close();
+  });
+
+  test('a chat is deleted only once its files have stopped', () async {
+    when(() => cryptoCoreService.deleteChat(any())).thenAnswer((_) async {
+      calls.add('chat deleted');
+      return const CryptoCoreFailure(CryptoCoreFailureType.io);
+    });
+    await cubit.deleteChat(chatId: 'x');
+    expect(calls, ['files stopped', 'chat deleted']);
   });
 
   test('after Erase everything the people list is empty at once', () async {

@@ -68,23 +68,45 @@ void main() {
     });
   });
 
+  /// What the queue made of the file [name].
+  FileOutcome? outcomeOf(String name) => h.entry(name).outcome;
+
+  LockFailure? failureOf(String name) => switch (outcomeOf(name)) {
+        FileWasNotLocked(:final failure) => failure,
+        _ => null,
+      };
+
+  List<LockedItem> lockedItems() => [
+        for (final file in h.fileQueue.state.files)
+          if (file.outcome case FileWasLocked(:final item)) item,
+      ];
+
+  /// Several files are the queue's from the moment Lock is pressed.
+  Future<void> lockAll(LockFlowCubit cubit, {String password = ''}) async {
+    await cubit.lock(password: password);
+    expect(cubit.state.phase, LockPhase.queued);
+    expect(h.runs, hasLength(1));
+  }
+
   group('for a person', () {
     test('all are locked in the order of their names, and the rows are caught',
         () async {
       final cubit = h.lockFlow(LockTarget.person(nino));
       final stop = h.keepSentRows();
       await cubit.addFiles([for (var i = 12; i > 0; i--) h.own('scan $i.pdf')]);
-      await cubit.lock();
-      await until(() => cubit.state.phase == LockPhase.locked);
+      await lockAll(cubit);
+      await until(() => h.runs.isEmpty);
       expect(h.started, [for (var i = 1; i <= 12; i++) 'scan $i.pdf']);
       expect(cubit.state.item, isNull);
-      expect(cubit.state.lockedItems, hasLength(12));
-      expect(cubit.state.lockedPaths, hasLength(12));
+      expect(lockedItems(), hasLength(12));
       await until(
-        () => cubit.state.lockedItems.every((i) => i.historyRowId != null),
+        () => lockedItems().every((item) => item.historyRowId != null),
         reason: 'every row',
       );
-      expect(cubit.state.historyRowId, 12);
+      expect(
+        lockedItems().map((item) => item.historyRowId),
+        [for (var i = 1; i <= 12; i++) i],
+      );
       await stop();
       await cubit.close();
     });
@@ -97,25 +119,29 @@ void main() {
       final c = h.jobs['c.pdf'] = HandJob();
       final cubit = h.lockFlow(LockTarget.person(nino));
       await cubit.addFiles([h.own('a.pdf'), h.own('b.pdf'), h.own('c.pdf')]);
-      await cubit.lock();
-      expect(cubit.state.phase, LockPhase.working);
+      await lockAll(cubit);
+      FileRunStatus status() => h.fileQueue.state.runs.values.single;
       await until(() => h.started.length == 1);
       a.progress(0.5);
-      await until(() => cubit.state.progress == 0.5);
-      expect(cubit.state.position, 1);
+      await until(() => status().progress == 0.5);
+      expect((status().total, status().left), (3, 3));
+      expect(status().overall, closeTo(0.5 / 3, 0.001));
       a.complete();
-      await until(() => cubit.state.position == 2);
-      expect(cubit.state.currentFile!.name, 'b.pdf');
+      await until(() => status().left == 2);
+      await until(() => h.entry('b.pdf').isRunning);
       b.fail(CryptoCoreFailureType.io);
-      await until(() => cubit.state.position == 3);
+      await until(() => status().left == 1);
       c.complete();
-      await until(() => cubit.state.phase == LockPhase.locked);
+      await until(() => h.runs.isEmpty);
       expect(
         [
-          for (final result in cubit.state.results)
-            (result.file.name, result.failure),
+          for (final name in ['a.pdf', 'b.pdf', 'c.pdf']) failureOf(name),
         ],
-        [('a.pdf', null), ('b.pdf', LockFailure.failed), ('c.pdf', null)],
+        [null, LockFailure.failed, null],
+      );
+      expect(
+        h.queued((file) => file.outcome is FileWasLocked),
+        ['a.pdf', 'c.pdf'],
       );
       await cubit.close();
     });
@@ -126,9 +152,9 @@ void main() {
       h.refusals['b.pdf'] = CryptoCoreFailureType.io;
       await cubit.addFiles([h.own('a.pdf'), gone]);
       File(gone).deleteSync();
-      await cubit.lock();
-      await until(() => cubit.state.phase == LockPhase.locked);
-      expect(cubit.state.results.last.failure, LockFailure.missing);
+      await lockAll(cubit);
+      await until(() => h.runs.isEmpty);
+      expect(failureOf('b.pdf'), LockFailure.missing);
       await cubit.close();
     });
 
@@ -141,56 +167,86 @@ void main() {
       await cubit.addFiles([
         for (final name in ['a.pdf', 'b.pdf', 'c.pdf', 'd.pdf']) h.own(name),
       ]);
-      await cubit.lock();
+      await lockAll(cubit);
+      await until(() => h.started.length == 2);
       h.sendQueue.addFilesToProcess(
         chatId: momId,
         chatName: 'Mom',
         filePaths: [h.own('theirs.pdf')],
       );
-      await until(() => cubit.state.position == 2);
-      await until(() => h.started.length == 2);
       await Future<void>.delayed(const Duration(milliseconds: 20));
-      cubit.cancel();
-      await until(() => cubit.state.phase == LockPhase.locked);
+      h.cancelAll();
+      await until(() => h.runs.isEmpty);
       expect(b.calls, ['cancel']);
-      expect(
-        cubit.state.results.map((result) => result.failure),
-        [null, LockFailure.stopped, LockFailure.stopped, LockFailure.stopped],
-      );
+      expect(outcomeOf('a.pdf'), isA<FileWasLocked>());
+      // On a computer they can be locked again.
+      for (final name in ['b.pdf', 'c.pdf', 'd.pdf']) {
+        expect(h.entry(name).wasStopped, isTrue, reason: name);
+        expect(h.entry(name).canLock, isTrue, reason: name);
+      }
       await until(() => h.started.length == 3);
       expect(h.started, ['a.pdf', 'b.pdf', 'theirs.pdf']);
       await cubit.close();
     });
 
     test(
-        'Cancel before anything was locked goes back with the files still '
+        'Cancel before anything was locked goes back with the file still '
         'chosen, on a computer', () async {
       h.jobs['a.pdf'] = HandJob();
       final cubit = h.lockFlow(LockTarget.person(nino));
-      await cubit.addFiles([h.own('a.pdf'), h.own('b.pdf')]);
+      await cubit.addFiles([h.own('a.pdf')]);
       await cubit.lock();
+      expect(cubit.state.phase, LockPhase.working);
       await until(() => h.started.length == 1);
       cubit.cancel();
       await until(() => cubit.state.phase == LockPhase.what);
       expect(cubit.state.failure, LockFailure.stopped);
-      expect(names(cubit), ['a.pdf', 'b.pdf']);
+      expect(names(cubit), ['a.pdf']);
+      expect(h.fileQueue.state.files, isEmpty, reason: 'said here');
       await cubit.close();
     });
 
-    test('a flow that closes while paused never leaves the queue standing',
-        () async {
+    test(
+        'a page that closes while paused leaves the file paused, and it never '
+        "holds somebody else's", () async {
       final a = h.jobs['a.pdf'] = HandJob();
       final cubit = h.lockFlow(LockTarget.person(nino));
-      await cubit.addFiles([h.own('a.pdf'), h.own('b.pdf')]);
+      await cubit.addFiles([h.own('a.pdf')]);
       await cubit.lock();
       await until(() => h.started.length == 1);
       await Future<void>.delayed(const Duration(milliseconds: 20));
       cubit.pause();
-      expect(cubit.state.isPaused, isTrue);
+      await until(() => cubit.state.isPaused);
       await cubit.close();
-      expect(a.calls, ['pause', 'resume']);
+      expect(a.calls, ['pause']);
+      expect(h.fileQueue.state.runs.values.single.isPaused, isTrue);
+
+      final moms = h.fileQueue.lock(
+        mom,
+        [ListedFile(await h.recognition.recogniseIncoming(h.own('m.pdf')))],
+      );
+      await moms.ended;
+      expect(outcomeOf('m.pdf'), isA<FileWasLocked>());
+      h.resumeAll();
       a.complete();
-      await until(() => h.sendQueue.state.processedFiles.length == 2);
+      await until(() => h.runs.isEmpty);
+      expect(outcomeOf('a.pdf'), isA<FileWasLocked>());
+    });
+
+    test('one file for a person who has a run already joins it', () async {
+      final a = h.jobs['a.pdf'] = HandJob();
+      final first = h.lockFlow(LockTarget.person(nino));
+      await first.addFiles([h.own('a.pdf'), h.own('b.pdf')]);
+      await lockAll(first);
+      await first.close();
+      final second = h.lockFlow(LockTarget.person(nino));
+      await second.addFiles([h.own('0.pdf')]);
+      await lockAll(second);
+      await second.close();
+      await until(() => h.started.length == 1);
+      a.complete();
+      await until(() => h.runs.isEmpty);
+      expect(h.started, ['a.pdf', 'b.pdf', '0.pdf']);
     });
   });
 
@@ -203,15 +259,15 @@ void main() {
       await cubit.addFiles([h.own('a.pdf'), h.own('b.pdf'), h.own('c.pdf')]);
       await cubit.lock(password: 'weak');
       expect(cubit.state.failure, LockFailure.passwordNotGood);
-      await cubit.lock(password: _password);
-      await until(() => cubit.state.phase == LockPhase.locked);
+      await lockAll(cubit, password: _password);
+      await until(() => h.runs.isEmpty);
       expect(h.started, ['a.pdf', 'b.pdf', 'c.pdf']);
       expect(
-        cubit.state.lockedItems.map((i) => path.basename(i.lockedFilePath!)),
+        lockedItems().map((i) => path.basename(i.lockedFilePath!)),
         ['a.pdf.fuzz', 'c.pdf.fuzz'],
       );
-      expect(cubit.state.results[1].failure, LockFailure.failed);
-      expect(cubit.state.historyRowId, isNull);
+      expect(failureOf('b.pdf'), LockFailure.failed);
+      expect(lockedItems().map((item) => item.historyRowId), [null, null]);
       await cubit.close();
     });
 
@@ -220,17 +276,17 @@ void main() {
       final b = h.jobs['b.pdf'] = HandJob();
       final cubit = h.lockFlow(const LockTarget.password());
       await cubit.addFiles([h.own('a.pdf'), h.own('b.pdf'), h.own('c.pdf')]);
-      await cubit.lock(password: _password);
+      await lockAll(cubit, password: _password);
       await until(() => h.started.length == 2);
       await Future<void>.delayed(const Duration(milliseconds: 20));
-      cubit
-        ..pause()
-        ..resume()
-        ..cancel();
-      await until(() => cubit.state.phase == LockPhase.locked);
+      h
+        ..pauseAll()
+        ..resumeAll()
+        ..cancelAll();
+      await until(() => h.runs.isEmpty);
       expect(b.calls, ['pause', 'resume', 'cancel']);
       expect(h.started, ['a.pdf', 'b.pdf']);
-      expect(cubit.state.results.last.failure, LockFailure.stopped);
+      expect(h.entry('c.pdf').wasStopped, isTrue);
       await cubit.close();
     });
   });
@@ -260,12 +316,15 @@ void main() {
             h.picked(name),
         ];
         await cubit.addFiles(copies);
-        await cubit.lock(password: _password);
+        await lockAll(cubit, password: _password);
         await until(() => h.started.length == 3);
         await Future<void>.delayed(const Duration(milliseconds: 20));
-        cubit.cancel();
-        await until(() => cubit.state.phase == LockPhase.locked);
+        h.cancelAll();
+        await until(() => h.runs.isEmpty);
         await until(() => !left(copies).containsValue(true), reason: 'gone');
+        // Their plain copies went at once, so they have to be picked again.
+        expect(failureOf('c.jpg'), LockFailure.stopped);
+        expect(failureOf('d.jpg'), LockFailure.stopped);
         await cubit.close();
       });
     }
@@ -310,32 +369,17 @@ void main() {
     });
   });
 
-  group('left (last look, G)', () {
-    test('while it reads: nothing is locked, also not when asked again',
-        () async {
-      final cubit = h.lockFlow(LockTarget.person(nino), ownsFiles: false);
-      final files = [for (var i = 1; i <= 6; i++) h.own('p $i.jpg')];
-      final starting = cubit.start(files);
-      expect(cubit.state.isReading, isTrue);
-      expect(cubit.leave(), isTrue);
-      await starting;
-      await cubit.lock();
-      expect(h.started, isEmpty);
-      expect(h.sendQueue.state.toBeProcessedFiles, isEmpty);
-      expect(cubit.state.isReading, isTrue, reason: 'no other screen flashes');
-      await cubit.close();
-    });
-
-    test('in the moment locking began: it is stopped, and says how it ended',
-        () async {
-      final cubit = h.lockFlow(LockTarget.person(nino), ownsFiles: false);
-      h.jobs['p 1.jpg'] = HandJob();
-      await cubit.start([for (var i = 1; i <= 6; i++) h.own('p $i.jpg')]);
-      expect(cubit.leave(), isFalse);
-      await until(() => !cubit.state.phase.isWorking);
-      expect(cubit.state.lockedPaths, isEmpty);
-      expect(h.started.length, lessThan(2));
-      await cubit.close();
-    });
+  test(
+      'left while it reads the files another screen gave: nothing is locked, '
+      'and they stay with that screen (last look, G)', () async {
+    final cubit = h.lockFlow(const LockTarget.password(), ownsFiles: false);
+    final files = [for (var i = 1; i <= 6; i++) h.own('p $i.jpg')];
+    final starting = cubit.start(files);
+    expect(cubit.state.isReading, isTrue);
+    await cubit.lock(password: _password);
+    await cubit.close();
+    await starting;
+    expect(h.started, isEmpty);
+    expect(h.fileQueue.state.files, isEmpty);
   });
 }

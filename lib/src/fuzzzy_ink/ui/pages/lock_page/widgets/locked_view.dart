@@ -201,21 +201,26 @@ class _ShareButton extends StatelessWidget {
   }
 }
 
-/// How several files ended: Share for all the locked ones together, then
-/// each file with its outcome, the ones that were not locked first and in
-/// plain words. Not private, like [LockedView].
+/// How several files for one person, or with one password, ended: Share for
+/// all the locked ones together, then each file with its outcome, the ones
+/// that were not locked first and in plain words. Not private, like
+/// [LockedView].
 class LockedFilesView extends StatelessWidget {
   const LockedFilesView({
     super.key,
     required this.chat,
-    required this.state,
+    required this.items,
+    required this.notLocked,
+    required this.isShared,
     required this.onShared,
     required this.onDone,
   });
 
   final ChatGeneralData? chat;
-  final LockFlowState state;
-  final void Function({bool copied}) onShared;
+  final List<LockedItem> items;
+  final List<ListedFile> notLocked;
+  final bool isShared;
+  final VoidCallback onShared;
   final VoidCallback onDone;
 
   /// Of more files than this, someone who opens the last one first loses the
@@ -224,27 +229,12 @@ class LockedFilesView extends StatelessWidget {
   /// someone who opens them one by one, depend on these words.
   static const openTogetherAbove = CryptoCoreLockOrder.maxSkipped;
 
-  Future<void> _share(BuildContext context) async {
-    final result = await showSealedShareSheet(
-      context,
-      content: SealedShareContent.lockedFiles(
-        [for (final item in state.lockedItems) item.lockedFilePath!],
-      ),
-      personName: chat?.chatName,
-    );
-    if (result != null && result.isDone) onShared();
-  }
-
   @override
   Widget build(BuildContext context) {
     final l = context.fuzzzyInkLocalizations;
     final space = context.fuzzzySpace;
     final chat = this.chat;
-    final notLocked = [
-      for (final result in state.results)
-        if (result.item == null) result,
-    ];
-    final count = state.lockedItems.length;
+    final count = items.length;
 
     return FlowScaffold(
       qaId: 'locked',
@@ -252,7 +242,7 @@ class LockedFilesView extends StatelessWidget {
       leading: FlowLeading.close,
       footer: FuzzzyButton(
         label: l.flowDone,
-        variant: state.isShared || count == 0
+        variant: isShared || count == 0
             ? FuzzzyButtonVariant.primary
             : FuzzzyButtonVariant.ghost,
         size: FuzzzyButtonSize.l,
@@ -284,7 +274,7 @@ class LockedFilesView extends StatelessWidget {
                       : l.lockedFilesForName(count, chat.chatName),
               line: count == 0
                   ? null
-                  : state.isShared
+                  : isShared
                       ? l.lockedSentToShareMenu
                       : count == 1
                           ? l.lockedNowSendIt
@@ -293,8 +283,10 @@ class LockedFilesView extends StatelessWidget {
             SizedBox(height: space.l),
             if (count > 0) ...[
               _ShareButton(
-                isShared: state.isShared,
-                onPressed: () => _share(context),
+                isShared: isShared,
+                onPressed: () async {
+                  if (await _shareLockedFiles(context, items, chat)) onShared();
+                },
               ),
               SizedBox(height: space.l),
             ],
@@ -307,33 +299,14 @@ class LockedFilesView extends StatelessWidget {
               SizedBox(height: space.l),
             ],
             if (notLocked.isNotEmpty) ...[
-              FileListGroup(
-                qaId: 'notLocked',
-                title: l.filesNotLocked,
-                rows: [
-                  for (final result in notLocked)
-                    FileListRow(
-                      qaId: result.file.name,
-                      name: IncomingFile.baseNameOf(result.file.filePath),
-                      mark: FileRowMark.attention,
-                      detail: switch (result.failure) {
-                        LockFailure.stopped => l.lockStoppedNothingKept,
-                        LockFailure.missing => l.fileMissing,
-                        _ => l.fileNotLocked,
-                      },
-                    ),
-                ],
-              ),
+              NotLockedFiles(files: notLocked),
               SizedBox(height: space.l),
             ],
             if (count > 0)
               FileListGroup(
                 qaId: 'locked',
                 title: l.fileCardLocked,
-                rows: [
-                  for (final item in state.lockedItems)
-                    _LockedFileRow(item: item),
-                ],
+                rows: [for (final item in items) _LockedFileRow(item: item)],
               ),
             if (chat == null && count > 0) ...[
               SizedBox(height: space.m),
@@ -346,6 +319,97 @@ class LockedFilesView extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// All of them in one go; answers whether the system says they went out.
+Future<bool> _shareLockedFiles(
+  BuildContext context,
+  List<LockedItem> items,
+  ChatGeneralData? chat,
+) async {
+  final result = await showSealedShareSheet(
+    context,
+    content: SealedShareContent.lockedFiles(
+      [for (final item in items) item.lockedFilePath!],
+    ),
+    personName: chat?.chatName,
+  );
+  return result != null && result.isDone;
+}
+
+/// The same on a list that also has other files: what was locked for [chat],
+/// or with a password (null), with one Share.
+class LockedFilesGroup extends StatefulWidget {
+  const LockedFilesGroup({
+    super.key,
+    required this.chat,
+    required this.items,
+    required this.isNext,
+  });
+
+  final ChatGeneralData? chat;
+  final List<LockedItem> items;
+
+  /// Share is the main thing to do now.
+  final bool isNext;
+
+  @override
+  State<LockedFilesGroup> createState() => _LockedFilesGroupState();
+}
+
+class _LockedFilesGroupState extends State<LockedFilesGroup> {
+  bool _isShared = false;
+
+  Future<void> _share() async {
+    final isDone = await _shareLockedFiles(context, widget.items, widget.chat);
+    if (isDone && mounted) setState(() => _isShared = true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.fuzzzyInkLocalizations;
+    final space = context.fuzzzySpace;
+    final chat = widget.chat;
+    final count = widget.items.length;
+    return FileListGroup(
+      qaId: 'files.locked',
+      title: chat == null
+          ? l.lockedFilesWithPassword(count)
+          : l.lockedFilesForName(count, chat.chatName),
+      rows: [for (final item in widget.items) _LockedFileRow(item: item)],
+      footer: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(height: space.xs),
+          FuzzzyButton(
+            label: _isShared ? l.lockedShareAgain : l.share,
+            icon: const Icon(Icons.ios_share),
+            variant: widget.isNext && !_isShared
+                ? FuzzzyButtonVariant.primary
+                : FuzzzyButtonVariant.secondary,
+            qaId: 'locked.share',
+            onPressed: _share,
+          ),
+          if (chat != null && count > LockedFilesView.openTogetherAbove) ...[
+            SizedBox(height: space.m),
+            InkNotice(
+              kind: InkNoticeKind.warning,
+              text: l.lockedOpenTogether(chat.chatName),
+              qaId: 'locked.together',
+            ),
+          ],
+          if (chat == null) ...[
+            SizedBox(height: space.m),
+            TipLine(
+              icon: Icons.key_outlined,
+              text: l.lockSayPassword,
+              qaId: 'locked.tip.password',
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

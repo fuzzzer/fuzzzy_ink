@@ -8,6 +8,7 @@ import 'package:mocktail/mocktail.dart';
 import '../../../helpers/drops.dart';
 import '../../../helpers/fit_harness.dart';
 import '../../../helpers/people_harness.dart';
+import '../../../helpers/queue_states.dart';
 import '../../../helpers/redesign_harness.dart';
 
 class _MockFiles extends MockCubit<FilesFlowState> implements FilesFlowCubit {}
@@ -71,6 +72,25 @@ void main() {
     'plan.fuzz',
     recognition: const RecognisedPasswordItem(PendingPasswordItem.text('F/BQ')),
   );
+  // One run of each kind, and one for somebody else.
+  final going = [
+    for (final (index, (name, chat, kind)) in [
+      ('lease.pdf.fuzz', tamar, FileRunKind.opening),
+      ('second.fuzz', tamar, FileRunKind.opening),
+      ('beach.jpg', tamar, FileRunKind.locking),
+      ('sea.jpg', tamar, FileRunKind.locking),
+      ('plan.fuzz', null, FileRunKind.opening),
+    ].indexed)
+      queuedFile(
+        name,
+        entry: index,
+        kind: kind,
+        chat: chat,
+        placedOn: tamar.chatId,
+        turn: index.isEven ? FileTurn.running : FileTurn.waiting,
+      ),
+  ];
+  final paused = {FileRun.person(FileRunKind.locking, tamar)};
   LockFileChoice choice(int number) =>
       LockFileChoice(filePath: '/x/photo-$number.jpg', size: 2400000);
 
@@ -131,13 +151,7 @@ void main() {
           tamar,
         ),
         'files-opening': (
-          const FilesFlowState(
-            phase: FilesPhase.opening,
-            position: 2,
-            total: 5,
-            progress: 0.4,
-            workingName: 'lease.pdf.fuzz',
-          ),
+          FilesFlowState(files: going),
           tamar,
         ),
         'files-password': (
@@ -182,7 +196,10 @@ void main() {
                     RecognisedChatFile(chat: tamar, filePath: '/x/late.fuzz'),
                 wasStopped: true,
               ),
-              _file('beach.jpg', outcome: FileWasLocked(chat: tamar)),
+              _file(
+                'beach.jpg',
+                outcome: lockedOutcome('beach.jpg', chat: tamar),
+              ),
             ],
           ),
           tamar,
@@ -213,6 +230,9 @@ void main() {
           chatList: chatListOf([tamar, giorgi]),
           locale: locale,
           textScale: textScale,
+          fileQueue: fileQueueWith(
+            queueOf(state.files, progress: 0.4, paused: paused),
+          ),
         );
       }
 
@@ -224,6 +244,46 @@ void main() {
             await expectFits(tester, '$code/$name-${size.height.toInt()}');
           });
         }
+      }
+
+      for (final (name, files) in [
+        ('files-bar', going),
+        (
+          'files-bar-ended',
+          [
+            queuedFile(
+              'a.fuzz',
+              entry: 1,
+              chat: tamar,
+              outcome: FileWasOpened(
+                const OpenedFile(name: 'a'),
+                chat: tamar,
+              ),
+            ),
+            queuedFile(
+              'b.jpg',
+              entry: 2,
+              kind: FileRunKind.locking,
+              chat: tamar,
+              outcome: lockedOutcome('b.jpg', chat: tamar),
+            ),
+            queuedFile('c.fuzz', entry: 3, chat: tamar, wasStopped: true),
+          ],
+        ),
+      ]) {
+        testWidgets(name, (tester) async {
+          show(tester, phone);
+          await pumpPeople(
+            tester,
+            Scaffold(body: Center(child: FileQueueBar(person: tamar))),
+            locale: locale,
+            textScale: textScale,
+            fileQueue: fileQueueWith(
+              queueOf(files, progress: 0.4, paused: paused),
+            ),
+          );
+          await expectFits(tester, '$code/$name');
+        });
       }
 
       testWidgets('the question before older things are lost', (tester) async {
@@ -295,21 +355,6 @@ void main() {
       );
       tearDown(() => sl.unregister<PasswordStrengthService>());
 
-      List<LockFileResult> results(int locked, int failed) => [
-            for (var i = 0; i < locked; i++)
-              LockFileResult(
-                choice(i),
-                item: LockedItem(
-                  lockedFilePath: '/x/photo-$i.jpg.fuzz',
-                  fileName: 'photo-$i.jpg',
-                  fileSize: 2400000,
-                  historyRowId: i,
-                ),
-              ),
-            for (var i = locked; i < locked + failed; i++)
-              LockFileResult(choice(i), failure: LockFailure.failed),
-          ];
-
       for (final (name, chat, state) in [
         (
           'files-lock-list',
@@ -332,49 +377,8 @@ void main() {
           LockFlowState(
             phase: LockPhase.working,
             kind: LockKind.file,
-            files: [for (var i = 0; i < 5; i++) choice(i)],
-            position: 2,
+            files: [choice(1)],
             progress: 0.4,
-          ),
-        ),
-        (
-          'files-locked',
-          tamar,
-          LockFlowState(
-            phase: LockPhase.locked,
-            kind: LockKind.file,
-            files: [for (var i = 0; i < 3; i++) choice(i)],
-            results: results(2, 1),
-          ),
-        ),
-        (
-          'files-locked-many',
-          tamar,
-          LockFlowState(
-            phase: LockPhase.locked,
-            kind: LockKind.file,
-            files: [for (var i = 0; i < 41; i++) choice(i)],
-            results: results(41, 0),
-          ),
-        ),
-        (
-          'files-locked-password',
-          null,
-          LockFlowState(
-            phase: LockPhase.locked,
-            kind: LockKind.file,
-            files: [for (var i = 0; i < 2; i++) choice(i)],
-            results: results(2, 0),
-          ),
-        ),
-        (
-          'files-locked-none',
-          tamar,
-          LockFlowState(
-            phase: LockPhase.locked,
-            kind: LockKind.file,
-            files: [for (var i = 0; i < 2; i++) choice(i)],
-            results: results(0, 2),
           ),
         ),
       ]) {
@@ -386,6 +390,42 @@ void main() {
             BlocProvider<LockFlowCubit>.value(
               value: cubit,
               child: LockFlowView(chat: chat),
+            ),
+            locale: locale,
+            surface: const Size(320, 900),
+            textScale: textScale,
+          );
+          await expectFits(tester, '$code/$name');
+        });
+      }
+
+      for (final (name, chat, locked, failed) in [
+        ('files-locked', tamar, 2, 1),
+        ('files-locked-many', tamar, 41, 0),
+        ('files-locked-password', null, 2, 0),
+        ('files-locked-none', tamar, 0, 2),
+      ]) {
+        testWidgets(name, (tester) async {
+          await pumpRedesign(
+            tester,
+            LockedFilesView(
+              chat: chat,
+              items: [
+                for (var i = 0; i < locked; i++)
+                  lockedOutcome('photo-$i.jpg').item,
+              ],
+              notLocked: [
+                for (var i = locked; i < locked + failed; i++)
+                  queuedFile(
+                    'photo-$i.jpg',
+                    entry: i,
+                    kind: FileRunKind.locking,
+                    outcome: const FileWasNotLocked(LockFailure.failed),
+                  ),
+              ],
+              isShared: false,
+              onShared: () {},
+              onDone: () {},
             ),
             locale: locale,
             surface: name == 'files-locked-many' ? phone : const Size(320, 900),

@@ -4835,6 +4835,78 @@ abstract class FuzzzyInkLocalizations {
   /// In en, this message translates to:
   /// **'Only {name} can open them.'**
   String shareLineFilesForName(String name);
+
+  /// File queue. Heading over the files that are being locked for one person, one after another. {name} is that person. Pause and Cancel under it belong to all of them.
+  ///
+  /// In en, this message translates to:
+  /// **'Locking for {name}'**
+  String queueLockingFor(String name);
+
+  /// File queue. Heading over the files that are being opened, all sent by one person. {name} is that person. Pause and Cancel under it belong to all of them.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening from {name}'**
+  String queueOpeningFrom(String name);
+
+  /// File queue. Heading over files that are being locked with a password, for nobody in particular.
+  ///
+  /// In en, this message translates to:
+  /// **'Locking with a password'**
+  String get queueLockingWithPassword;
+
+  /// File queue. Heading over files that are being opened with a password.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening with a password'**
+  String get queueOpeningWithPassword;
+
+  /// File queue. How many files are still to do, with the running one. Stands after "Locking", "Opening" or "Paused", also in a narrow bar: keep it very short.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 left} other{{count} left}}'**
+  String queueLeft(int count);
+
+  /// File queue. Under the name of a file whose turn has not come yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting'**
+  String get queueWaiting;
+
+  /// File queue. A tip under the list while files are being locked or opened.
+  ///
+  /// In en, this message translates to:
+  /// **'You can leave this page. The files go on.'**
+  String get queueGoesOn;
+
+  /// File queue. In the bar on a person's page once everything is done. Keep it short.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 file locked} other{{count} files locked}}'**
+  String queueLocked(int count);
+
+  /// File queue. In the bar on a person's page once everything is done. Messages count as files here. Keep it short.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 file opened} other{{count} files opened}}'**
+  String queueOpened(int count);
+
+  /// File queue. In the same bar, after "5 files opened": files that were not locked or not opened. A tap shows why. Keep it short.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 not done} other{{count} not done}}'**
+  String queueNotDone(int count);
+
+  /// File queue. Read out by screen readers for the cross on the bar. It clears the list of finished files from the bar; the files stay in the history.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear these results'**
+  String get queueDismiss;
+
+  /// File queue. A file whose turn to be locked never came because the person pressed Cancel. It can still be locked.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped before it was locked.'**
+  String get queueStoppedBeforeLock;
 }
 
 class _FuzzzyInkLocalizationsDelegate
