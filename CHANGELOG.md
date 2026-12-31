@@ -20,6 +20,11 @@ All notable changes to Fuzzzy Ink are documented here. The format follows
 - **Many files at once.** Choose or drop several files to lock or open them in one go, for a person or with a
   password: you see which file of how many, Pause and Cancel work, one that fails does not stop the rest, and all
   the locked files go out in one share.
+- **Files go on while you do something else.** Locking and opening no longer hold the screen: go back, open another
+  person, lock and open at the same time. A slim bar on the person's page and on Home says how many are left; a tap
+  shows every file, what runs, what waits and how the rest ended, with Pause and Cancel for each person and a cross
+  for a file that waits. Files you drop or add meanwhile join in. When the app locks, everything stops there, and
+  after the unlock it says how many files were not done.
 - **Opened in the order they were locked.** One person's files and messages open in that order, whatever their
   names, and one that has not fully arrived yet holds the later ones back. When the app can see that something older
   is missing and could not be opened any more afterwards, it says so and asks first. It cannot see every case: files

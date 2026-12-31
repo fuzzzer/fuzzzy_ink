@@ -1103,13 +1103,16 @@ Dart FileProcessingCubit<FileEncryptionOption>                              FI/b
   CCS.encryptFileForChat: prepareFileSend (core lock) then runFileJob (no core lock)       CCS:373-386
   cancel/error after prepare: the ratchet step is spent (OBS-D2); complete -> row {file, path, isSent, keptKey null}
   written by GlobalBlocListeners -> ChatFileInjectorCubit
-the queue: one for sending, one for receiving, serial. Every entry has its own id (never matched by path);
-  pauseFiles / resumeFiles / cancelFiles(ids) touch only the ids a flow was given for what it added
+the core queues: one for sending, one for receiving, serial. Every entry has its own id (never matched by path);
+  pauseFiles / resumeFiles / cancelFiles(ids) touch only the ids a run was given for what it added
+  pauseFiles: a started file pauses where it is and makes room, the next entry nobody holds gets the turn; a waiting
+    one does not start. resumeFiles: it goes on when it is its turn again (one file runs at a time)
   cancelFiles: waiting entries leave (their picked copies deleted, except a received file its screen still lists;
     nothing was spent); the running one is
     cancelled, also while it is still being prepared: then it ends before prepareFileSend / before the key
     message is spent (stoppedBeforeStart: nothing spent, written or kept)
-  a flow that closes unfollows its entries: they run to the end, never paused, and a failure is said app-wide
+  FileQueueCubit (9.6) is the only one that adds entries, one per run at a time, and follows each to its end, so how a
+    file ended is said on the queue's screens. unfollowFiles and the app-wide message stay for an entry nobody follows
 ```
 
 ### 9.3 Chat mode receive
@@ -1171,9 +1174,31 @@ Chunk size written 1 MiB, accepted 64 KiB..16 MiB; header ≤ 65 568 bytes; file
 cleaned to ≤ 120; **no file-size limit** in Rust or Dart (chunk index must fit u32); peeked text file ≤ 1 485 482 bytes (the longest message as pasted text);
 pasted pairing file ≤ 64 KiB (Dart); vault file items unbounded and held in memory.
 
-### 9.6 Many files at once (`FI/bloc/files_flow_cubit`, `FI/bloc/lock_flow_cubit`, `FI/ui/pages/files_page`)
+### 9.6 Many files at once (`FI/bloc/file_queue_cubit`, `FI/bloc/files_flow_cubit`, `FI/ui/pages/files_page`)
 
 ```
+WHO OWNS A RUN: FileQueueCubit, one for the app (GlobalBlocProviders). Pages give it files and show it (FilesFlowCubit:
+  the list; LockFlowCubit and OpenFlowCubit: one file to its own result screen); closing a page stops nothing
+  run = all files being locked for one person | all being opened from one person | one batch with its password
+  a run takes one file at a time; runs go side by side and take turns in the core queues (9.2)
+  Pause and Cancel work on one whole run, and a page shows a run whole: its person's runs and every run a file
+    dropped on that page is in (FileQueueState.on); Home shows all. Cancel: running file stopped (a received one whose
+    key is spent is kept, 9.3), waiting ones stay ready; a phone's plain copies of files to lock go at once instead
+  a file that waits can be taken off, also when it stands in the core queue behind somebody else's
+files added while a run goes: recognised first; a locked file joins its sender's opening run, an ordinary one the
+  locking run of the person whose page this is. The waiting ones are put in lock order again before each turn; the
+  running one is not disturbed. Before they join: losesOlder with what the run will have opened counted as received
+  -> if something else would be lost the same question comes, and only the new ones wait for the answer. One that is
+  itself out of reach by then fails with its reason. Without a run they wait for the button, and so do an ordinary
+  file named ".fuzz", password files, invites and replies
+bar (FileQueueBar, person's page and Home): counts and progress, never a name; a tap opens the list
+HOW LONG RESULTS STAY: until the person leaves the page that showed them ended, clears them on the bar, removes the
+  person, or the app locks; never written down, so a launch starts empty. Leaving while something goes on keeps all.
+  plain copy of a file that had a password (handoff/): as long as its result (it is kept nowhere else)
+  text of a message: gone from the queue once no page shows it, if its history row is written (the history has it)
+  password: in its run only (never in a state); forgotten when the run ends or the app locks
+person removed: ChatGeneralDataListCubit.deleteChat first waits for FileQueueCubit.forgetChat (runs cancelled, the
+  running file has let go of the chat's folder), then deletes the chat
 dropped on a person's page -> /files (private route, dropped at lock); a covered page takes no drop
 recogniseIncoming(path) for each, nothing spent:
   content://, folder, missing, unreadable -> said, not used ; same file twice (links resolved) -> once, said
@@ -1182,9 +1207,9 @@ recogniseIncoming(path) for each, nothing spent:
 the list: ordinary -> "Lock for {name}" (from Home: who is it for) ; locked files, messages, password items ->
   "Open" ; the rest with its reason. Nothing is locked or opened before the button.
   a locked file belongs to the chat the core named, never to the page it was dropped on; the row says who
-Lock (also Lock's own screen, person or password): names in order (UserFileNames.compare), one after another,
-  one failure does not stop the rest; something locked already is set apart: Open, or Lock anyway
-Open: one person after another; one person's files and messages together, in the order they were locked:
+Lock (also Lock's own screen, person or password): names in order (UserFileNames.compare), one after another, files
+  that join later at the end; one failure does not stop the rest; something locked already is set apart: Open, or Lock anyway
+Open: people side by side; one person's files and messages together, in the order they were locked:
   CryptoCoreLockOrder = (epoch, n) from the clear slot header (PQ_LAYER §5.3 bytes 7..15, §5.4 bytes 30..38,
   big-endian; messages and files share the count, n restarts at 0 in every epoch, epochs only grow).
   AN ORDERING HINT ONLY: read without a key, never used to say who something is from, whether it is valid, or to
@@ -1201,14 +1226,13 @@ Open: one person after another; one person's files and messages together, in the
     ready and holds back that person's later ones, keys unspent; other people's go on. Any other failure (already
     opened, damaged, too old, kept in history ...) holds nobody back
   Pause holds between items too; Cancel leaves everything whose turn had not come ready
-  then one password for the password items, asked again for those it does not fit; their plain copies live in
-  handoff/ while the page is open
+  one password for the password items, asked while the others go on, and again for those it does not fit
 invites and replies are never opened with the others: one button each, looked at again on the tap, pushed to the
   screens of 6.x ; a reply always as "arrived" -> "Connect with {name}?" ; second reply -> the warning page.
   Two different replies to one waiting invite in the same list that both pass checkAcceptance -> warning, and
   neither can be used until one is removed. While files are ready to lock or open they wait (they leave the page).
-picked copies go when used, failed, cancelled, removed from the list, or when the flow closes; ownership moves with
-  the file (Lock -> list -> queue)
+picked copies go when used, failed, removed from the list, dismissed, or when the page closes before the queue got
+  them; ownership moves with the file (page -> queue)
 what opening would put out of reach (RecognitionRepository.losesOlder), looked at before anything is spent:
   known = the headers of the last 128 received rows (kept containers, message blobs) + the listed items
   the core keeps 40 skipped keys of one run of messages and takes nothing more than 63 behind the newest
@@ -1233,15 +1257,15 @@ the sender is told after more than 40 files for one person (LockedFilesView): th
   open them one by one
 the app locks meanwhile: waiting entries leave both queues, items without a turn are not started, messages that name
   files go and none is shown while locked; after the unlock the number of files not done is said once
-  (UnfinishedFiles). The running file ends; its key was out of the store already. The list's run ends at the lock
-  itself (UnfinishedFiles.onAppLocked), not when its page is gone, and counts everything Open was pressed for that
-  has no outcome, each once: also what was held back, a message that comes back unopened, and files still waiting
-  for their password. A file kept in the history is done
+  (UnfinishedFiles). The running file ends, also a paused one; its key was out of the store already. The queue
+  empties at the lock itself (UnfinishedFiles.onAppLocked): names, results, plain copies and passwords go, password
+  jobs are cancelled, and everything Lock or Open was pressed for that has no outcome is counted, each once: also what
+  was held back or could not be opened yet, a message that comes back unopened, and files still waiting for their
+  password. A file kept in the history is done; one the person stopped is not counted
 an item held back names the one it waits for; it is free again when that one is removed, done, or
   found to be unusable (gone, unreadable)
-Back while Lock is still reading files from the list stops Lock at once (LockFlowCubit.leave), so nothing is locked
-  or spent, and returns to the list; copies lent to Lock go when the list
-  closes, unless the send queue holds them
+Lock on the list gives the files to the queue at once; only a password is asked on Lock's screen first, and Back
+  there locks nothing and spends nothing
 a phone's picked copies are moved into a folder each (UserFileStore.adoptPickedCopy, inside the folders wiped at lock
   and launch): the iPhone's picker replaces a file of the same name. Two of one name in a single pick are lost
   before the app sees them, and that is said
@@ -1396,8 +1420,8 @@ Never: master, store, KEK, history, vault, file keys, Olm state, recovery-lock s
 - `PendingWorkRepository` runs every spending core call and every replay in turn on one Dart queue, and a
   spend's receipt is claimed in the same turn; the save that follows runs outside the queue. So a replay never
   sees a result before its flow claimed it and never writes a record a flow is still writing (8.5).
-- The two file queues (send, receive) run one file at a time, app-wide. Several flows can have entries in one
-  queue; each follows, holds and stops its own by id (9.2).
+- The two core queues (send, receive) run one file at a time each, app-wide; a paused file is parked and keeps its
+  job. `FileQueueCubit` has at most one entry per run in them and follows, holds and stops it by id (9.2, 9.6).
 
 ---
 
