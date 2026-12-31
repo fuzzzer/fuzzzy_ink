@@ -784,5 +784,17 @@
   "filesUnfinishedAtLock": "{count, plural, one{Programu ilifungwa kabla faili 1 haijakamilika. Ichague tena.} other{Programu ilifungwa kabla faili {count} hazijakamilika. Zichague tena.}}",
   "lockedNowSendThem": "Sasa zitume.",
   "lockOnlyNameOnceEach": "{name} pekee ndiye anayeweza kuzifungua, kila moja mara moja.",
-  "shareLineFilesForName": "{name} pekee ndiye anayeweza kuzifungua."
+  "shareLineFilesForName": "{name} pekee ndiye anayeweza kuzifungua.",
+  "queueLockingFor": "Inafunga kwa ajili ya {name}",
+  "queueOpeningFrom": "Inafungua kutoka kwa {name}",
+  "queueLockingWithPassword": "Inafunga kwa nenosiri",
+  "queueOpeningWithPassword": "Inafungua kwa nenosiri",
+  "queueLeft": "{count, plural, one{imebaki 1} other{zimebaki {count}}}",
+  "queueWaiting": "Inasubiri",
+  "queueGoesOn": "Unaweza kutoka kwenye ukurasa huu. Faili zitaendelea.",
+  "queueLocked": "{count, plural, one{Faili 1 imefungwa} other{Faili {count} zimefungwa}}",
+  "queueOpened": "{count, plural, one{Faili 1 imefunguliwa} other{Faili {count} zimefunguliwa}}",
+  "queueNotDone": "{count, plural, one{1 haijakamilika} other{{count} hazijakamilika}}",
+  "queueDismiss": "Ondoa matokeo haya",
+  "queueStoppedBeforeLock": "Imesimamishwa kabla haijafungwa."
 }

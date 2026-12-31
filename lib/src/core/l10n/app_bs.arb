@@ -784,5 +784,17 @@
   "filesUnfinishedAtLock": "{count, plural, one{Aplikacija se zaključala prije nego što je {count} fajl završen. Odaberite ponovo.} few{Aplikacija se zaključala prije nego što su {count} fajla završena. Odaberite ih ponovo.} other{Aplikacija se zaključala prije nego što je {count} fajlova završeno. Odaberite ih ponovo.}}",
   "lockedNowSendThem": "Sada ih pošaljite.",
   "lockOnlyNameOnceEach": "Samo {name} ih može otvoriti, svaki jednom.",
-  "shareLineFilesForName": "Samo {name} ih može otvoriti."
+  "shareLineFilesForName": "Samo {name} ih može otvoriti.",
+  "queueLockingFor": "Zaključavanje za: {name}",
+  "queueOpeningFrom": "Otvaranje od: {name}",
+  "queueLockingWithPassword": "Zaključavanje lozinkom",
+  "queueOpeningWithPassword": "Otvaranje lozinkom",
+  "queueLeft": "{count, plural, one{još {count}} few{još {count}} other{još {count}}}",
+  "queueWaiting": "Čeka",
+  "queueGoesOn": "Možete napustiti ovu stranicu. Fajlovi se i dalje obrađuju.",
+  "queueLocked": "{count, plural, one{{count} fajl zaključan} few{{count} fajla zaključana} other{{count} fajlova zaključano}}",
+  "queueOpened": "{count, plural, one{{count} fajl otvoren} few{{count} fajla otvorena} other{{count} fajlova otvoreno}}",
+  "queueNotDone": "{count, plural, one{{count} nije završen} few{{count} nisu završena} other{{count} nije završeno}}",
+  "queueDismiss": "Očisti ove rezultate",
+  "queueStoppedBeforeLock": "Zaustavljeno prije zaključavanja."
 }

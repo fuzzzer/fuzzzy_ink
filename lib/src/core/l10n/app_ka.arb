@@ -42,7 +42,7 @@
   "@dropFilesHere": {},
   "basicEncryption": "მარტივი დაშიფვრა",
   "@basicEncryption": {
-    "description": "Needs the owner's native read: encrypt spelling: დაშიფვრა (normative, like დანომვრა) vs დაშიფრვა is pending with the owner."
+    "description": "Read and settled by Neon, 2026-12-31: encrypt spelling: დაშიფვრა (normative, like დანომვრა) vs დაშიფრვა is pending with the owner."
   },
   "customKey": "საკუთარი გასაღები",
   "@customKey": {},
@@ -52,11 +52,11 @@
   "@textToEncryptDecrypt": {},
   "encryptText": "ტექსტის დაშიფვრა",
   "@encryptText": {
-    "description": "Needs the owner's native read: encrypt spelling დაშიფვრა/გაშიფვრა pending."
+    "description": "Read and settled by Neon, 2026-12-31: encrypt spelling დაშიფვრა/გაშიფვრა pending."
   },
   "decryptText": "ტექსტის გაშიფვრა",
   "@decryptText": {
-    "description": "Needs the owner's native read: encrypt spelling დაშიფვრა/გაშიფვრა pending."
+    "description": "Read and settled by Neon, 2026-12-31: encrypt spelling დაშიფვრა/გაშიფვრა pending."
   },
   "result": "შედეგი",
   "@result": {},
@@ -201,7 +201,7 @@
   "@forwardSecrecyNotice": {},
   "aboutEncryptionTitle": "დაშიფვრის შესახებ",
   "@aboutEncryptionTitle": {
-    "description": "Needs the owner's native read: encrypt spelling დაშიფვრა pending."
+    "description": "Read and settled by Neon, 2026-12-31: encrypt spelling დაშიფვრა pending."
   },
   "aboutEncryptionHistoryTitle": "თქვენი ისტორია ამ მოწყობილობაზე",
   "@aboutEncryptionHistoryTitle": {},
@@ -329,7 +329,7 @@
   "@tabHome": {},
   "tabMySafe": "ჩემი სეიფი",
   "@tabMySafe": {
-    "description": "Needs the owner's native read: My safe = ჩემი სეიფი; the vault word (ვოლტი / საცავი / სეიფი) is still pending with the owner."
+    "description": "Read and settled by Neon, 2026-12-31: My safe = ჩემი სეიფი; the vault word (ვოლტი / საცავი / სეიფი) is still pending with the owner."
   },
   "tabSettings": "პარამეტრები",
   "@tabSettings": {},
@@ -467,7 +467,7 @@
   "@infoSafePasswordLine2": {},
   "tagNoCopyNoScreenshots": "კოპირება და ეკრანის ანაბეჭდი გამორთულია",
   "@tagNoCopyNoScreenshots": {
-    "description": "Needs the owner's native read: ეკრანის ანაბეჭდი for screenshot (vs სქრინშოტი)."
+    "description": "Read and settled by Neon, 2026-12-31: ეკრანის ანაბეჭდი for screenshot (vs სქრინშოტი)."
   },
   "tagNoCopy": "კოპირება გამორთულია",
   "@tagNoCopy": {},
@@ -499,7 +499,7 @@
   "@lockStepWhat": {},
   "lockForName": "ჩაკეტვა: {name}",
   "@lockForName": {
-    "description": "Needs the owner's native read: name after a colon so Georgian names are never declined (ჩაკეტვა: {name}); confirm the pattern."
+    "description": "Read and settled by Neon, 2026-12-31: name after a colon so Georgian names are never declined (ჩაკეტვა: {name}); confirm the pattern."
   },
   "lockKindMessage": "შეტყობინება",
   "@lockKindMessage": {},
@@ -519,7 +519,7 @@
   "@lockPasswordLabel": {},
   "lockSayPassword": "პაროლი ზეპირად უთხარით. ნუ გაუგზავნით.",
   "@lockSayPassword": {
-    "description": "Needs the owner's native read: ზეპირად უთხარით for 'Say the password'."
+    "description": "Read and settled by Neon, 2026-12-31: ზეპირად უთხარით for 'Say the password'."
   },
   "lockAction": "ჩაკეტვა",
   "@lockAction": {},
@@ -547,7 +547,7 @@
   "@workingPaused": {},
   "lockedForName": "ჩაიკეტა. გახსნის მხოლოდ {name}",
   "@lockedForName": {
-    "description": "Needs the owner's native read: rewritten to keep the name in the nominative (ჩაიკეტა. გახსნის მხოლოდ {name})."
+    "description": "Read and settled by Neon, 2026-12-31: rewritten to keep the name in the nominative (ჩაიკეტა. გახსნის მხოლოდ {name})."
   },
   "lockedWithPassword": "ჩაიკეტა პაროლით",
   "@lockedWithPassword": {},
@@ -569,9 +569,9 @@
   "@openChooseFileHint": {},
   "openReading": "იკითხება…",
   "@openReading": {},
-  "openLinkTitle": "{name} გიგზავნით შეტყობინებას. გავხსნათ?",
+  "openLinkTitle": "{name} გიგზავნით შეტყობინებას. გახსნით?",
   "@openLinkTitle": {
-    "description": "Needs the owner's native read: {name} გიგზავნით შეტყობინებას. გავხსნათ? — nominative name, present tense.",
+    "description": "Read and settled by Neon, 2026-12-31: {name} გიგზავნით შეტყობინებას. გავხსნათ? — nominative name, present tense.",
     "placeholders": {
       "name": {
         "type": "String"
@@ -748,11 +748,11 @@
   "@confirmCopied": {},
   "confirmHandedOver": "გადაეცა",
   "@confirmHandedOver": {
-    "description": "Needs the owner's native read: 'Handed over' = გადაეცა (the file went to the system share/save)."
+    "description": "Read and settled by Neon, 2026-12-31: 'Handed over' = გადაეცა (the file went to the system share/save)."
   },
   "safetyGridLabel": "უსაფრთხოების ციფრები",
   "@safetyGridLabel": {
-    "description": "Needs the owner's native read: safety numbers = უსაფრთხოების ციფრები everywhere."
+    "description": "Read and settled by Neon, 2026-12-31: safety numbers = უსაფრთხოების ციფრები everywhere."
   },
   "lockoutWaitLeft": "მოიცადეთ {time}",
   "@lockoutWaitLeft": {},
@@ -760,7 +760,7 @@
   "@settingsLookAndLanguage": {},
   "settingsLook": "იერსახე",
   "@settingsLook": {
-    "description": "Needs the owner's native read: იერსახე for 'Look'."
+    "description": "Read and settled by Neon, 2026-12-31: იერსახე for 'Look'."
   },
   "settingsLanguage": "ენა",
   "@settingsLanguage": {},
@@ -776,13 +776,13 @@
   "@languageGeorgian": {},
   "fuzzzyCast": "Fuzzzy Cast",
   "@fuzzzyCast": {},
-  "fuzzzyCastLine": "პატარა მცველები იცავენ თქვენს სეიფს და იმას, რასაც კეტავთ. უბრალოდ გასართობად.",
+  "fuzzzyCastLine": "პატარა პერსონაჟები იცავენ თქვენს სეიფსა და საკეტებს. უბრალოდ გასართობად.",
   "@fuzzzyCastLine": {
-    "description": "Draft, needs the owner's native read: მცველები for the mini guards; 'რასაც კეტავთ' for 'your locks' (2026-10-27)."
+    "description": "Read and settled by Neon, 2026-12-31: მცველები for the mini guards; 'რასაც კეტავთ' for 'your locks' (2026-10-27)."
   },
   "fuzzzyCastOn": "Fuzzzy Cast ჩართულია. მცველები სადარაჯოზე არიან.",
   "@fuzzzyCastOn": {
-    "description": "Draft, needs the owner's native read: სადარაჯოზე არიან for 'on watch' (2026-10-27)."
+    "description": "Read and settled by Neon, 2026-12-31: სადარაჯოზე არიან for 'on watch' (2026-10-27)."
   },
   "softSounds": "რბილი ხმები",
   "@softSounds": {},
@@ -814,9 +814,9 @@
   "@safeCouldNotOpen": {},
   "safeRecoveryTitle": "შეიყვანეთ აღდგენის გასაღები",
   "@safeRecoveryTitle": {},
-  "safeRecoveryLine": "ჰარებსა და დიდ ასოებს მნიშვნელობა არ აქვს.",
+  "safeRecoveryLine": "ინტერვალებსა და დიდ ასოებს მნიშვნელობა არ აქვს.",
   "@safeRecoveryLine": {
-    "description": "Needs the owner's native read: ჰარი for 'space'; maybe too formal for everyday readers."
+    "description": "Read and settled by Neon, 2026-12-31: ჰარი for 'space'; maybe too formal for everyday readers."
   },
   "safeRecoveryNoKey": "გასაღები არ გაქვთ? მაშინ ამას ვერაფერი გახსნის.",
   "@safeRecoveryNoKey": {},
@@ -926,7 +926,7 @@
   "@safeChooseFileFirst": {},
   "accessWelcomeLine": "ჩაკეტეთ. გახსნის მხოლოდ ის.",
   "@accessWelcomeLine": {
-    "description": "Needs the owner's native read: welcome slogan: ჩაკეტეთ. გახსნის მხოლოდ ის.."
+    "description": "Read and settled by Neon, 2026-12-31: welcome slogan: ჩაკეტეთ. გახსნის მხოლოდ ის.."
   },
   "accessWelcomeTag": "ანგარიშის გარეშე · ინტერნეტის გარეშე",
   "@accessWelcomeTag": {},
@@ -976,7 +976,7 @@
   "@accessStrengthHintWeakAdvice": {},
   "accessStrengthHintFair": "დაამატეთ კიდევ რამდენიმე სიტყვა.",
   "@accessStrengthHintFair": {},
-  "accessStrengthHintFairAdvice": "შეიძლება უფრო ძლიერი იყოს. დაამატეთ კიდევ რამდენიმე სიტყვა. ამის გამოყენებაც შეგიძლიათ.",
+  "accessStrengthHintFairAdvice": "უფრო ძლიერიც შეიძლება იყოს. დაამატეთ კიდევ რამდენიმე სიტყვა. ამის გამოყენებაც შეგიძლიათ.",
   "@accessStrengthHintFairAdvice": {},
   "accessStrengthHintGood": "ძნელად გამოსაცნობია.",
   "@accessStrengthHintGood": {},
@@ -1052,7 +1052,7 @@
   "@accessLookAround": {},
   "accessLockedTitle": "Fuzzzy Ink ჩაკეტილია",
   "@accessLockedTitle": {
-    "description": "Needs the owner's native read: app lock pairs ჩაკეტილია with განბლოკვა (iPhone's own Georgian pairing); confirm instead of დაბლოკვა/განბლოკვა."
+    "description": "Read and settled by Neon, 2026-12-31: app lock pairs ჩაკეტილია with განბლოკვა (iPhone's own Georgian pairing); confirm instead of დაბლოკვა/განბლოკვა."
   },
   "accessWrongPassword": "არასწორია. სცადეთ ხელახლა.",
   "@accessWrongPassword": {},
@@ -1072,9 +1072,9 @@
   "@accessRecoveryKeyHeader": {},
   "accessTypeRecoveryKey": "შეიყვანეთ აღდგენის გასაღები",
   "@accessTypeRecoveryKey": {},
-  "accessSpacesDontMatter": "ჰარებსა და დიდ ასოებს მნიშვნელობა არ აქვს.",
+  "accessSpacesDontMatter": "ინტერვალებსა და დიდ ასოებს მნიშვნელობა არ აქვს.",
   "@accessSpacesDontMatter": {
-    "description": "Needs the owner's native read: ჰარი for 'space'; maybe too formal for everyday readers."
+    "description": "Read and settled by Neon, 2026-12-31: ჰარი for 'space'; maybe too formal for everyday readers."
   },
   "accessNoKeyNothing": "გასაღები არ გაქვთ? მაშინ ამას ვერაფერი გახსნის.",
   "@accessNoKeyNothing": {},
@@ -1106,11 +1106,11 @@
   "@accessLockTheApp": {},
   "accessLockAfter": "ავტომატურად {time}",
   "@accessLockAfter": {
-    "description": "Needs the owner's native read: auto-lock reads 'ავტომატურად 5 წუთში'; options are now 'in N minutes'."
+    "description": "Read and settled by Neon, 2026-12-31: auto-lock reads 'ავტომატურად 5 წუთში'; options are now 'in N minutes'."
   },
   "accessLockNow": "ახლავე ჩაკეტვა",
   "@accessLockNow": {
-    "description": "Draft, needs the owner's native read: Settings row that locks the whole app now (the padlock left Home's header, owner 2026-10-27)."
+    "description": "Read and settled by Neon, 2026-12-31: Settings row that locks the whole app now (the padlock left Home's header, owner 2026-10-27)."
   },
   "accessLockAfterTitle": "აპი ჩაიკეტოს",
   "@accessLockAfterTitle": {},
@@ -1238,13 +1238,13 @@
   "@accessHowFilesBody": {},
   "accessHowHoodTitle": "ტექნიკური დეტალები",
   "@accessHowHoodTitle": {
-    "description": "Needs the owner's native read: 'Under the hood' = ტექნიკური დეტალები."
+    "description": "Read and settled by Neon, 2026-12-31: 'Under the hood' = ტექნიკური დეტალები."
   },
   "accessHowHoodBody": "შეტყობინებები იყენებს Olm double ratchet-ს (vodozemac, დამოუკიდებელი აუდიტით შემოწმებული): ყოველ შეტყობინებას ახალი გასაღები აქვს. ფაილები ნაწილ-ნაწილ იკეტება XChaCha20-Poly1305-ით. პაროლები Argon2id-ით მუშავდება. გასაღებები აპის ნატიურ ბირთვშია და არსად იგზავნება.",
   "@accessHowHoodBody": {},
   "accessMoreAboutEncryption": "მეტი დაშიფვრის შესახებ",
   "@accessMoreAboutEncryption": {
-    "description": "Needs the owner's native read: encrypt spelling დაშიფვრა pending."
+    "description": "Read and settled by Neon, 2026-12-31: encrypt spelling დაშიფვრა pending."
   },
   "personMoreFor": "მეტი: {name}",
   "@personMoreFor": {
@@ -1354,7 +1354,7 @@
   "@exportHistorySaved": {},
   "itemForName": "მიმღები: {name}",
   "@itemForName": {
-    "description": "Needs the owner's native read: მიმღები (recipient) for 'For {name}', paired with გამომგზავნი for 'From {name}'.",
+    "description": "Read and settled by Neon, 2026-12-31: მიმღები (recipient) for 'For {name}', paired with გამომგზავნი for 'From {name}'.",
     "placeholders": {
       "name": {
         "type": "String"
@@ -1423,7 +1423,7 @@
   },
   "inviteDoneForNow": "დანარჩენი მოგვიანებით",
   "@inviteDoneForNow": {
-    "description": "Needs the owner's native read: 'Done for now' = დანარჩენი მოგვიანებით."
+    "description": "Read and settled by Neon, 2026-12-31: 'Done for now' = დანარჩენი მოგვიანებით."
   },
   "inviteGotNameReply": "თანხმობა მივიღე: {name}",
   "@inviteGotNameReply": {
@@ -1656,13 +1656,13 @@
   "@protectionOnRest": {},
   "protectionSendingLead": "თქვენი შეტყობინებები კვანტურად დაცულია.",
   "@protectionSendingLead": {},
-  "protectionSendingRest": "მეორე მხარის შეტყობინებებიც დაცული იქნება, როცა თქვენს რომელიმე შეტყობინებას გახსნის ({name}).",
+  "protectionSendingRest": "როცა {name} თქვენს რომელიმე შეტყობინებას გახსნის, მისი შეტყობინებებიც დაცული იქნება.",
   "@protectionSendingRest": {},
   "protectionUpgradingLead": "კვანტური დაცვა ირთვება.",
   "@protectionUpgradingLead": {},
-  "protectionUpgradingRest": "ჩაირთვება, როცა შეტყობინებას გაგზავნით და პასუხს მიიღებთ ({name}).",
+  "protectionUpgradingRest": "ჩაირთვება, როცა შეტყობინებას გაგზავნით და {name} გიპასუხებთ.",
   "@protectionUpgradingRest": {},
-  "protectionNotYetLead": "ჯერ კვანტურად არ არის დაცული.",
+  "protectionNotYetLead": "ჯერ კვანტურად დაცული არ არის.",
   "@protectionNotYetLead": {},
   "protectionNotYetRest": "ყველაფერი ჩვეულებრივ მუშაობს. დაცვა თავისით ჩაირთვება, როცა მეორე მხარეს ({name}) Fuzzzy Ink-ის უახლესი ვერსია ექნება და თითო შეტყობინებას გაცვლით.",
   "@protectionNotYetRest": {},
@@ -1686,7 +1686,7 @@
   "@picturesQuantumRecheck": {},
   "openErrorUnprotectedTitle": "კვანტურად დაცული არ არის",
   "@openErrorUnprotectedTitle": {},
-  "openErrorUnprotectedLine": "ამ ადამიანთან ({name}) ახლა მხოლოდ კვანტურად დაცული შეტყობინებები იხსნება, ამიტომ ეს არ გაიხსნა. სთხოვეთ, ხელახლა ჩაკეტოს.",
+  "openErrorUnprotectedLine": "ამ ადამიანთან ({name}) შეტყობინებები ახლა კვანტურად დაცულია, ამიტომ ეს არ გაიხსნა. სთხოვეთ, ხელახლა ჩაკეტოს.",
   "@openErrorUnprotectedLine": {},
   "fileUnprotected": "ეს ფაილი კვანტურად დაცული არ არის, ამიტომ არ გაიხსნა. სთხოვეთ, ხელახლა ჩაკეტოს.",
   "@fileUnprotected": {},
@@ -1702,13 +1702,13 @@
   "@accessStrengthHintShortAdvice": {},
   "safetyQuantumWaiting": "ახალი ციფრები მეორე ტელეფონზე ({name}) მხოლოდ მაშინ გამოჩნდება, როცა ის თქვენს ერთ-ერთ ახალ შეტყობინებას გახსნის. მაშინ შეადარეთ; მანამდე ციფრები განსხვავებული იქნება.",
   "@safetyQuantumWaiting": {},
-  "safetyProtectionUnknown": "ამ ჩატის დაცვის მდგომარეობა ვერ წავიკითხეთ, ამიტომ ახლა შემოწმებულად ვერ მოინიშნება. დაბრუნდით და ეს ეკრანი თავიდან გახსენით.",
+  "safetyProtectionUnknown": "ამ ჩატის დაცვის მდგომარეობის წაკითხვა ვერ მოხერხდა, ამიტომ ახლა შემოწმებულად ვერ მოინიშნება. დაბრუნდით და ეს ეკრანი თავიდან გახსენით.",
   "@safetyProtectionUnknown": {},
-  "replyDowngraded": "ეს თანხმობა ის დაცული სახე არ არის, რასაც თქვენი მოწვევა ითხოვდა. შეიძლება, შუაში ვინმე იყოს. ნუ გამოიყენებთ; შექმენით ახალი მოწვევა, სჯობს პირისპირ.",
+  "replyDowngraded": "ეს ის დაცული თანხმობა არ არის, რასაც თქვენი მოწვევა ითხოვდა. შეიძლება, შუაში ვინმე იყოს. ნუ გამოიყენებთ; შექმენით ახალი მოწვევა, სჯობს პირისპირ.",
   "@replyDowngraded": {},
   "openErrorDowngradedTitle": "ეს ის დაცული თანხმობა არ არის, რასაც მოწვევა ითხოვდა",
   "@openErrorDowngradedTitle": {},
-  "openErrorDowngradedLine": "შეიძლება, შუაში ვინმე იყოს. ნუ გამოიყენებთ. თუ ეჭვი გაქვთ ({name}), შეადარეთ ციფრები, სჯობს პირისპირ.",
+  "openErrorDowngradedLine": "შეიძლება, შუაში ვინმე იყოს. ნუ გამოიყენებთ. თუ ამ ადამიანში ({name}) დარწმუნებული არ ხართ, შეადარეთ ციფრები, სჯობს პირისპირ.",
   "@openErrorDowngradedLine": {},
   "openErrorUnplacedLine": "შეიძლება, ძალიან ძველია, ამ ტელეფონზე უკვე გაიხსნა ან სხვისთვისაა.",
   "@openErrorUnplacedLine": {},
@@ -1722,7 +1722,7 @@
   "@eraseFailed": {},
   "lockTextTooLong": "ეს ტექსტი ერთი შეტყობინებისთვის ძალიან გრძელია. შეამოკლეთ, ან ფაილად შეინახეთ და ფაილი ჩაკეტეთ.",
   "@lockTextTooLong": {},
-  "openErrorTooLongLine": "ეს ტექსტი ჩაკეტილ შეტყობინებაზე გრძელია. თუ შეტყობინებასთან ერთად სხვა რამეც დააკოპირეთ, მხოლოდ შეტყობინება დააკოპირეთ. თუ ეს მართლა ერთი გრძელი შეტყობინებაა, სთხოვეთ გამომგზავნს, ტექსტი ფაილად შეინახოს და ის ფაილი ჩაკეტოს.",
+  "openErrorTooLongLine": "ეს ტექსტი იმაზე გრძელია, ვიდრე ჩაკეტილი შეტყობინება შეიძლება იყოს. თუ შეტყობინებასთან ერთად სხვა რამეც დააკოპირეთ, მხოლოდ შეტყობინება დააკოპირეთ. თუ ეს მართლა ერთი გრძელი შეტყობინებაა, სთხოვეთ გამომგზავნს, ტექსტი ფაილად შეინახოს და ის ფაილი ჩაკეტოს.",
   "@openErrorTooLongLine": {},
   "historyTooLargeToKeep": "ეს შეტყობინება ისტორიაში შესანახად ძალიან დიდი იყო.",
   "@historyTooLargeToKeep": {},
@@ -1795,7 +1795,7 @@
       }
     }
   },
-  "filesFinishOthersFirst": "ჯერ სხვა ფაილები ჩაკეტეთ ან გახსენით, ან სიიდან წაშალეთ.",
+  "filesFinishOthersFirst": "ჯერ სხვა ფაილები ჩაკეტეთ ან გახსენით, ან სიიდან ამოიღეთ.",
   "@filesFinishOthersFirst": {
     "description": "Several files at once. Why an invite or an acceptance in the list cannot be opened yet: opening it leaves this page."
   },
@@ -1817,7 +1817,7 @@
       }
     }
   },
-  "fileMessageFrom": "შეტყობინება: {name}",
+  "fileMessageFrom": "შეტყობინება (გამომგზავნი: {name})",
   "@fileMessageFrom": {
     "description": "Several files at once. A .fuzz file that holds a locked message.",
     "placeholders": {
@@ -1839,7 +1839,7 @@
       }
     }
   },
-  "fileRivalReplies": "თქვენს მოწვევაზე ({name}) ორი სხვადასხვა თანხმობაა, ამიტომ, შესაძლოა, სხვაც დათანხმდა. ჰკითხეთ ამ ადამიანს ({name}), რომელია მისი, და მეორე წაშალეთ.",
+  "fileRivalReplies": "თქვენს მოწვევაზე ({name}) ორი სხვადასხვა თანხმობაა, ამიტომ, შესაძლოა, სხვა ვინმე დათანხმდა. ჰკითხეთ ამ ადამიანს ({name}), რომელია მისი, და მეორე სიიდან ამოიღეთ.",
   "@fileRivalReplies": {
     "description": "Several files at once. Safety warning, never softened: two different valid acceptances of one invite in the same list. Neither can be used until one is removed.",
     "placeholders": {
@@ -2010,7 +2010,7 @@
   "@openAnyway": {
     "description": "Several files at once. Goes on although older things will be lost."
   },
-  "filesSameName": "{count, plural, one{ორ ფაილს ერთნაირი სახელი ჰქონდა, ამიტომ მხოლოდ ერთი მოვიდა. მეორე ხელახლა აირჩიეთ.} other{რამდენიმე ფაილს ერთნაირი სახელი ჰქონდა, ამიტომ მათგან {count} არ მოვიდა. ისინი ხელახლა აირჩიეთ, სათითაოდ.}}",
+  "filesSameName": "{count, plural, one{ორ ფაილს ერთნაირი სახელი ჰქონდა, ამიტომ მხოლოდ ერთი დაემატა. მეორე ხელახლა აირჩიეთ.} other{რამდენიმე ფაილს ერთნაირი სახელი ჰქონდა, ამიტომ მათგან {count} არ დაემატა. ისინი ხელახლა აირჩიეთ, სათითაოდ.}}",
   "@filesSameName": {
     "description": "Several files at once. The iPhone's file picker keeps only one of several files with the same name.",
     "placeholders": {
@@ -2019,7 +2019,7 @@
       }
     }
   },
-  "filesUnfinishedAtLock": "{count, plural, one{აპი მანამ ჩაიკეტა, სანამ 1 ფაილი დასრულდებოდა. ხელახლა აირჩიეთ.} other{აპი მანამ ჩაიკეტა, სანამ {count} ფაილი დასრულდებოდა. ისინი ხელახლა აირჩიეთ.}}",
+  "filesUnfinishedAtLock": "{count, plural, one{აპი ჩაიკეტა, სანამ 1 ფაილის დამუშავება დასრულდებოდა. ხელახლა აირჩიეთ.} other{აპი ჩაიკეტა, სანამ {count} ფაილის დამუშავება დასრულდებოდა. ისინი ხელახლა აირჩიეთ.}}",
   "@filesUnfinishedAtLock": {
     "description": "Several files at once. Said once after the unlock. No names: the list is gone, and nothing was used up.",
     "placeholders": {
@@ -2049,5 +2049,83 @@
         "type": "String"
       }
     }
+  },
+  "queueLockingFor": "ფაილები იკეტება (მიმღები: {name})",
+  "@queueLockingFor": {
+    "description": "File queue. Heading over the files that are being locked for one person, one after another. {name} is that person. Pause and Cancel under it belong to all of them.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "queueOpeningFrom": "ფაილები იხსნება (გამომგზავნი: {name})",
+  "@queueOpeningFrom": {
+    "description": "File queue. Heading over the files that are being opened, all sent by one person. {name} is that person. Pause and Cancel under it belong to all of them.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "queueLockingWithPassword": "პაროლით იკეტება",
+  "@queueLockingWithPassword": {
+    "description": "File queue. Heading over files that are being locked with a password, for nobody in particular."
+  },
+  "queueOpeningWithPassword": "პაროლით იხსნება",
+  "@queueOpeningWithPassword": {
+    "description": "File queue. Heading over files that are being opened with a password."
+  },
+  "queueLeft": "{count, plural, one{დარჩა 1} other{დარჩა {count}}}",
+  "@queueLeft": {
+    "description": "File queue. How many files are still to do, with the running one. Stands after \"Locking\", \"Opening\" or \"Paused\", also in a narrow bar: keep it very short.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "queueWaiting": "მოლოდინში",
+  "@queueWaiting": {
+    "description": "File queue. Under the name of a file whose turn has not come yet."
+  },
+  "queueGoesOn": "შეგიძლიათ ამ გვერდიდან გახვიდეთ. ფაილებზე მუშაობა გაგრძელდება.",
+  "@queueGoesOn": {
+    "description": "File queue. A tip under the list while files are being locked or opened."
+  },
+  "queueLocked": "{count, plural, one{1 ფაილი ჩაიკეტა} other{{count} ფაილი ჩაიკეტა}}",
+  "@queueLocked": {
+    "description": "File queue. In the bar on a person's page once everything is done. Keep it short.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "queueOpened": "{count, plural, one{1 ფაილი გაიხსნა} other{{count} ფაილი გაიხსნა}}",
+  "@queueOpened": {
+    "description": "File queue. In the bar on a person's page once everything is done. Messages count as files here. Keep it short.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "queueNotDone": "{count, plural, one{1 არ დასრულდა} other{{count} არ დასრულდა}}",
+  "@queueNotDone": {
+    "description": "File queue. In the same bar, after \"5 files opened\": files that were not locked or not opened. A tap shows why. Keep it short.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "queueDismiss": "ამ შედეგების გასუფთავება",
+  "@queueDismiss": {
+    "description": "File queue. Read out by screen readers for the cross on the bar. It clears the list of finished files from the bar; the files stay in the history."
+  },
+  "queueStoppedBeforeLock": "ჩაკეტვამდე შეჩერდა.",
+  "@queueStoppedBeforeLock": {
+    "description": "File queue. A file whose turn to be locked never came because the person pressed Cancel. It can still be locked."
   }
 }

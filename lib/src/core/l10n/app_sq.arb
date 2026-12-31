@@ -784,5 +784,17 @@
   "filesUnfinishedAtLock": "{count, plural, one{Aplikacioni u kyç para se 1 skedar të ishte gati. Zgjidhe sërish.} other{Aplikacioni u kyç para se {count} skedarë të ishin gati. Zgjidhi sërish.}}",
   "lockedNowSendThem": "Tani dërgoji.",
   "lockOnlyNameOnceEach": "Vetëm {name} mund t'i hapë, secilin nga një herë.",
-  "shareLineFilesForName": "Vetëm {name} mund t'i hapë."
+  "shareLineFilesForName": "Vetëm {name} mund t'i hapë.",
+  "queueLockingFor": "Duke kyçur për {name}",
+  "queueOpeningFrom": "Duke hapur nga {name}",
+  "queueLockingWithPassword": "Duke kyçur me fjalëkalim",
+  "queueOpeningWithPassword": "Duke hapur me fjalëkalim",
+  "queueLeft": "{count, plural, one{1 i mbetur} other{{count} të mbetur}}",
+  "queueWaiting": "Në pritje",
+  "queueGoesOn": "Mund të dalësh nga kjo faqe. Puna me skedarët vazhdon.",
+  "queueLocked": "{count, plural, one{1 skedar i kyçur} other{{count} skedarë të kyçur}}",
+  "queueOpened": "{count, plural, one{1 skedar i hapur} other{{count} skedarë të hapur}}",
+  "queueNotDone": "{count, plural, one{1 pa u kryer} other{{count} pa u kryer}}",
+  "queueDismiss": "Pastro këto rezultate",
+  "queueStoppedBeforeLock": "U ndal para se të kyçej."
 }

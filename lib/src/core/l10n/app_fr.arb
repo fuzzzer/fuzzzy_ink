@@ -784,5 +784,17 @@
   "filesUnfinishedAtLock": "{count, plural, one{L’appli s’est verrouillée avant de terminer 1 fichier. Choisis-le à nouveau.} other{L’appli s’est verrouillée avant de terminer {count} fichiers. Choisis-les à nouveau.}}",
   "lockedNowSendThem": "Maintenant, envoie-les.",
   "lockOnlyNameOnceEach": "Ils ne peuvent être ouverts que par {name}, chacun une seule fois.",
-  "shareLineFilesForName": "Ils ne peuvent être ouverts que par {name}."
+  "shareLineFilesForName": "Ils ne peuvent être ouverts que par {name}.",
+  "queueLockingFor": "Verrouillage pour {name}",
+  "queueOpeningFrom": "Ouverture des fichiers envoyés par {name}",
+  "queueLockingWithPassword": "Verrouillage avec un mot de passe",
+  "queueOpeningWithPassword": "Ouverture avec un mot de passe",
+  "queueLeft": "{count, plural, one{1 restant} other{{count} restants}}",
+  "queueWaiting": "En attente",
+  "queueGoesOn": "Tu peux quitter cette page. Ça continue tout seul.",
+  "queueLocked": "{count, plural, one{1 fichier verrouillé} other{{count} fichiers verrouillés}}",
+  "queueOpened": "{count, plural, one{1 fichier ouvert} other{{count} fichiers ouverts}}",
+  "queueNotDone": "{count, plural, one{1 non traité} other{{count} non traités}}",
+  "queueDismiss": "Effacer ces résultats",
+  "queueStoppedBeforeLock": "Arrêté avant d’être verrouillé."
 }

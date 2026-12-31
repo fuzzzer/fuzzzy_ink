@@ -519,7 +519,7 @@ void main() {
         pqStatusOf(PqChatState.partnerNotReady),
         locale: const Locale('ka'),
       );
-      expect(lineOf(tester), startsWith('ჯერ კვანტურად არ არის დაცული.'));
+      expect(lineOf(tester), startsWith('ჯერ კვანტურად დაცული არ არის.'));
       expect(tester.takeException(), isNull);
     });
 

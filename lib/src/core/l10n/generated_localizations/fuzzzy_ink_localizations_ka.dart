@@ -880,7 +880,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String openLinkTitle(String name) {
-    return '$name გიგზავნით შეტყობინებას. გავხსნათ?';
+    return '$name გიგზავნით შეტყობინებას. გახსნით?';
   }
 
   @override
@@ -1186,7 +1186,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String get fuzzzyCastLine =>
-      'პატარა მცველები იცავენ თქვენს სეიფს და იმას, რასაც კეტავთ. უბრალოდ გასართობად.';
+      'პატარა პერსონაჟები იცავენ თქვენს სეიფსა და საკეტებს. უბრალოდ გასართობად.';
 
   @override
   String get fuzzzyCastOn => 'Fuzzzy Cast ჩართულია. მცველები სადარაჯოზე არიან.';
@@ -1249,7 +1249,8 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
   String get safeRecoveryTitle => 'შეიყვანეთ აღდგენის გასაღები';
 
   @override
-  String get safeRecoveryLine => 'ჰარებსა და დიდ ასოებს მნიშვნელობა არ აქვს.';
+  String get safeRecoveryLine =>
+      'ინტერვალებსა და დიდ ასოებს მნიშვნელობა არ აქვს.';
 
   @override
   String get safeRecoveryNoKey =>
@@ -1507,7 +1508,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String get accessStrengthHintFairAdvice =>
-      'შეიძლება უფრო ძლიერი იყოს. დაამატეთ კიდევ რამდენიმე სიტყვა. ამის გამოყენებაც შეგიძლიათ.';
+      'უფრო ძლიერიც შეიძლება იყოს. დაამატეთ კიდევ რამდენიმე სიტყვა. ამის გამოყენებაც შეგიძლიათ.';
 
   @override
   String get accessStrengthHintGood => 'ძნელად გამოსაცნობია.';
@@ -1705,7 +1706,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String get accessSpacesDontMatter =>
-      'ჰარებსა და დიდ ასოებს მნიშვნელობა არ აქვს.';
+      'ინტერვალებსა და დიდ ასოებს მნიშვნელობა არ აქვს.';
 
   @override
   String get accessNoKeyNothing =>
@@ -2478,7 +2479,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String protectionSendingRest(String name) {
-    return 'მეორე მხარის შეტყობინებებიც დაცული იქნება, როცა თქვენს რომელიმე შეტყობინებას გახსნის ($name).';
+    return 'როცა $name თქვენს რომელიმე შეტყობინებას გახსნის, მისი შეტყობინებებიც დაცული იქნება.';
   }
 
   @override
@@ -2486,11 +2487,11 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String protectionUpgradingRest(String name) {
-    return 'ჩაირთვება, როცა შეტყობინებას გაგზავნით და პასუხს მიიღებთ ($name).';
+    return 'ჩაირთვება, როცა შეტყობინებას გაგზავნით და $name გიპასუხებთ.';
   }
 
   @override
-  String get protectionNotYetLead => 'ჯერ კვანტურად არ არის დაცული.';
+  String get protectionNotYetLead => 'ჯერ კვანტურად დაცული არ არის.';
 
   @override
   String protectionNotYetRest(String name) {
@@ -2539,7 +2540,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String openErrorUnprotectedLine(String name) {
-    return 'ამ ადამიანთან ($name) ახლა მხოლოდ კვანტურად დაცული შეტყობინებები იხსნება, ამიტომ ეს არ გაიხსნა. სთხოვეთ, ხელახლა ჩაკეტოს.';
+    return 'ამ ადამიანთან ($name) შეტყობინებები ახლა კვანტურად დაცულია, ამიტომ ეს არ გაიხსნა. სთხოვეთ, ხელახლა ჩაკეტოს.';
   }
 
   @override
@@ -2574,11 +2575,11 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String get safetyProtectionUnknown =>
-      'ამ ჩატის დაცვის მდგომარეობა ვერ წავიკითხეთ, ამიტომ ახლა შემოწმებულად ვერ მოინიშნება. დაბრუნდით და ეს ეკრანი თავიდან გახსენით.';
+      'ამ ჩატის დაცვის მდგომარეობის წაკითხვა ვერ მოხერხდა, ამიტომ ახლა შემოწმებულად ვერ მოინიშნება. დაბრუნდით და ეს ეკრანი თავიდან გახსენით.';
 
   @override
   String get replyDowngraded =>
-      'ეს თანხმობა ის დაცული სახე არ არის, რასაც თქვენი მოწვევა ითხოვდა. შეიძლება, შუაში ვინმე იყოს. ნუ გამოიყენებთ; შექმენით ახალი მოწვევა, სჯობს პირისპირ.';
+      'ეს ის დაცული თანხმობა არ არის, რასაც თქვენი მოწვევა ითხოვდა. შეიძლება, შუაში ვინმე იყოს. ნუ გამოიყენებთ; შექმენით ახალი მოწვევა, სჯობს პირისპირ.';
 
   @override
   String get openErrorDowngradedTitle =>
@@ -2586,7 +2587,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String openErrorDowngradedLine(String name) {
-    return 'შეიძლება, შუაში ვინმე იყოს. ნუ გამოიყენებთ. თუ ეჭვი გაქვთ ($name), შეადარეთ ციფრები, სჯობს პირისპირ.';
+    return 'შეიძლება, შუაში ვინმე იყოს. ნუ გამოიყენებთ. თუ ამ ადამიანში ($name) დარწმუნებული არ ხართ, შეადარეთ ციფრები, სჯობს პირისპირ.';
   }
 
   @override
@@ -2614,7 +2615,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String get openErrorTooLongLine =>
-      'ეს ტექსტი ჩაკეტილ შეტყობინებაზე გრძელია. თუ შეტყობინებასთან ერთად სხვა რამეც დააკოპირეთ, მხოლოდ შეტყობინება დააკოპირეთ. თუ ეს მართლა ერთი გრძელი შეტყობინებაა, სთხოვეთ გამომგზავნს, ტექსტი ფაილად შეინახოს და ის ფაილი ჩაკეტოს.';
+      'ეს ტექსტი იმაზე გრძელია, ვიდრე ჩაკეტილი შეტყობინება შეიძლება იყოს. თუ შეტყობინებასთან ერთად სხვა რამეც დააკოპირეთ, მხოლოდ შეტყობინება დააკოპირეთ. თუ ეს მართლა ერთი გრძელი შეტყობინებაა, სთხოვეთ გამომგზავნს, ტექსტი ფაილად შეინახოს და ის ფაილი ჩაკეტოს.';
 
   @override
   String get historyTooLargeToKeep =>
@@ -2684,7 +2685,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String get filesFinishOthersFirst =>
-      'ჯერ სხვა ფაილები ჩაკეტეთ ან გახსენით, ან სიიდან წაშალეთ.';
+      'ჯერ სხვა ფაილები ჩაკეტეთ ან გახსენით, ან სიიდან ამოიღეთ.';
 
   @override
   String filesLockWhenConnected(String name) {
@@ -2698,7 +2699,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String fileMessageFrom(String name) {
-    return 'შეტყობინება: $name';
+    return 'შეტყობინება (გამომგზავნი: $name)';
   }
 
   @override
@@ -2711,7 +2712,7 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String fileRivalReplies(String name) {
-    return 'თქვენს მოწვევაზე ($name) ორი სხვადასხვა თანხმობაა, ამიტომ, შესაძლოა, სხვაც დათანხმდა. ჰკითხეთ ამ ადამიანს ($name), რომელია მისი, და მეორე წაშალეთ.';
+    return 'თქვენს მოწვევაზე ($name) ორი სხვადასხვა თანხმობაა, ამიტომ, შესაძლოა, სხვა ვინმე დათანხმდა. ჰკითხეთ ამ ადამიანს ($name), რომელია მისი, და მეორე სიიდან ამოიღეთ.';
   }
 
   @override
@@ -2855,9 +2856,9 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
       count,
       locale: localeName,
       other:
-          'რამდენიმე ფაილს ერთნაირი სახელი ჰქონდა, ამიტომ მათგან $count არ მოვიდა. ისინი ხელახლა აირჩიეთ, სათითაოდ.',
+          'რამდენიმე ფაილს ერთნაირი სახელი ჰქონდა, ამიტომ მათგან $count არ დაემატა. ისინი ხელახლა აირჩიეთ, სათითაოდ.',
       one:
-          'ორ ფაილს ერთნაირი სახელი ჰქონდა, ამიტომ მხოლოდ ერთი მოვიდა. მეორე ხელახლა აირჩიეთ.',
+          'ორ ფაილს ერთნაირი სახელი ჰქონდა, ამიტომ მხოლოდ ერთი დაემატა. მეორე ხელახლა აირჩიეთ.',
     );
     return '$_temp0';
   }
@@ -2868,8 +2869,9 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
       count,
       locale: localeName,
       other:
-          'აპი მანამ ჩაიკეტა, სანამ $count ფაილი დასრულდებოდა. ისინი ხელახლა აირჩიეთ.',
-      one: 'აპი მანამ ჩაიკეტა, სანამ 1 ფაილი დასრულდებოდა. ხელახლა აირჩიეთ.',
+          'აპი ჩაიკეტა, სანამ $count ფაილის დამუშავება დასრულდებოდა. ისინი ხელახლა აირჩიეთ.',
+      one:
+          'აპი ჩაიკეტა, სანამ 1 ფაილის დამუშავება დასრულდებოდა. ხელახლა აირჩიეთ.',
     );
     return '$_temp0';
   }
@@ -2889,44 +2891,45 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String queueLockingFor(String name) {
-    return 'Locking for $name';
+    return 'ფაილები იკეტება (მიმღები: $name)';
   }
 
   @override
   String queueOpeningFrom(String name) {
-    return 'Opening from $name';
+    return 'ფაილები იხსნება (გამომგზავნი: $name)';
   }
 
   @override
-  String get queueLockingWithPassword => 'Locking with a password';
+  String get queueLockingWithPassword => 'პაროლით იკეტება';
 
   @override
-  String get queueOpeningWithPassword => 'Opening with a password';
+  String get queueOpeningWithPassword => 'პაროლით იხსნება';
 
   @override
   String queueLeft(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count left',
-      one: '1 left',
+      other: 'დარჩა $count',
+      one: 'დარჩა 1',
     );
     return '$_temp0';
   }
 
   @override
-  String get queueWaiting => 'Waiting';
+  String get queueWaiting => 'მოლოდინში';
 
   @override
-  String get queueGoesOn => 'You can leave this page. The files go on.';
+  String get queueGoesOn =>
+      'შეგიძლიათ ამ გვერდიდან გახვიდეთ. ფაილებზე მუშაობა გაგრძელდება.';
 
   @override
   String queueLocked(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count files locked',
-      one: '1 file locked',
+      other: '$count ფაილი ჩაიკეტა',
+      one: '1 ფაილი ჩაიკეტა',
     );
     return '$_temp0';
   }
@@ -2936,8 +2939,8 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count files opened',
-      one: '1 file opened',
+      other: '$count ფაილი გაიხსნა',
+      one: '1 ფაილი გაიხსნა',
     );
     return '$_temp0';
   }
@@ -2947,15 +2950,15 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count not done',
-      one: '1 not done',
+      other: '$count არ დასრულდა',
+      one: '1 არ დასრულდა',
     );
     return '$_temp0';
   }
 
   @override
-  String get queueDismiss => 'Clear these results';
+  String get queueDismiss => 'ამ შედეგების გასუფთავება';
 
   @override
-  String get queueStoppedBeforeLock => 'Stopped before it was locked.';
+  String get queueStoppedBeforeLock => 'ჩაკეტვამდე შეჩერდა.';
 }

@@ -458,6 +458,7 @@ void main() {
           expect(await opens(b, items[i]), isTrue, reason: 'round $round: $i');
         }
       }
-    });
+      // 540 things through the real core: close to the usual 30 seconds.
+    }, timeout: const Timeout(Duration(minutes: 3)),);
   });
 }

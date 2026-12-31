@@ -2905,44 +2905,45 @@ class FuzzzyInkLocalizationsSw extends FuzzzyInkLocalizations {
 
   @override
   String queueLockingFor(String name) {
-    return 'Locking for $name';
+    return 'Inafunga kwa ajili ya $name';
   }
 
   @override
   String queueOpeningFrom(String name) {
-    return 'Opening from $name';
+    return 'Inafungua kutoka kwa $name';
   }
 
   @override
-  String get queueLockingWithPassword => 'Locking with a password';
+  String get queueLockingWithPassword => 'Inafunga kwa nenosiri';
 
   @override
-  String get queueOpeningWithPassword => 'Opening with a password';
+  String get queueOpeningWithPassword => 'Inafungua kwa nenosiri';
 
   @override
   String queueLeft(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count left',
-      one: '1 left',
+      other: 'zimebaki $count',
+      one: 'imebaki 1',
     );
     return '$_temp0';
   }
 
   @override
-  String get queueWaiting => 'Waiting';
+  String get queueWaiting => 'Inasubiri';
 
   @override
-  String get queueGoesOn => 'You can leave this page. The files go on.';
+  String get queueGoesOn =>
+      'Unaweza kutoka kwenye ukurasa huu. Faili zitaendelea.';
 
   @override
   String queueLocked(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count files locked',
-      one: '1 file locked',
+      other: 'Faili $count zimefungwa',
+      one: 'Faili 1 imefungwa',
     );
     return '$_temp0';
   }
@@ -2952,8 +2953,8 @@ class FuzzzyInkLocalizationsSw extends FuzzzyInkLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count files opened',
-      one: '1 file opened',
+      other: 'Faili $count zimefunguliwa',
+      one: 'Faili 1 imefunguliwa',
     );
     return '$_temp0';
   }
@@ -2963,15 +2964,15 @@ class FuzzzyInkLocalizationsSw extends FuzzzyInkLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count not done',
-      one: '1 not done',
+      other: '$count hazijakamilika',
+      one: '1 haijakamilika',
     );
     return '$_temp0';
   }
 
   @override
-  String get queueDismiss => 'Clear these results';
+  String get queueDismiss => 'Ondoa matokeo haya';
 
   @override
-  String get queueStoppedBeforeLock => 'Stopped before it was locked.';
+  String get queueStoppedBeforeLock => 'Imesimamishwa kabla haijafungwa.';
 }
