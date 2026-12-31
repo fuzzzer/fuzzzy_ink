@@ -56,12 +56,9 @@ void main() {
   late File input;
   final markedForBackupExclusion = <String>[];
 
-  /// Time for the fire-and-forget `_processFile` and its stream to settle.
+  /// Long enough to see that something does NOT happen. Never the way to wait
+  /// for a file to end: on a busy machine it can take longer ([addAndFinish]).
   const settle = Duration(milliseconds: 150);
-
-  /// [settle] plus the receive side's size-stability probe.
-  final settleReceive =
-      FileProcessingCubit.inputStabilityProbeDuration + settle;
 
   setUp(() {
     markedForBackupExclusion.clear();
@@ -120,6 +117,24 @@ void main() {
           userFileStore: userFileStore,
         ),
       );
+
+  /// Adds [filePaths] for the one person and waits until all of them ended,
+  /// however long the file work takes. One that never ends still fails its
+  /// test, by the test's own time limit.
+  Future<void> addAndFinish<T extends FileProcessingOption>(
+    FileProcessingCubit<T> cubit,
+    List<String> filePaths,
+  ) async {
+    final finished = cubit.stream.firstWhere(
+      (state) => state.processedFiles.length == filePaths.length,
+    );
+    cubit.addFilesToProcess(
+      chatId: _chatId,
+      chatName: _chatName,
+      filePaths: filePaths,
+    );
+    await finished;
+  }
 
   FileProcessingHandler completingHandler() => _FakeHandler([
         FileProcessingProgress(progress: 0.5),
@@ -321,12 +336,7 @@ void main() {
           .instance.defaultBinaryMessenger
           .setMockMethodCallHandler(BackupExclusion.channel, null),
       build: buildEncrypt,
-      act: (cubit) => cubit.addFilesToProcess(
-        chatId: _chatId,
-        chatName: _chatName,
-        filePaths: [input.path],
-      ),
-      wait: settle,
+      act: (cubit) => addAndFinish(cubit, [input.path]),
       verify: (_) => expect(
         markedForBackupExclusion,
         Platform.isIOS || Platform.isMacOS ? [chatFolder()] : isEmpty,
@@ -345,12 +355,7 @@ void main() {
         ),
       ),
       build: buildEncrypt,
-      act: (cubit) => cubit.addFilesToProcess(
-        chatId: _chatId,
-        chatName: _chatName,
-        filePaths: [input.path],
-      ),
-      wait: settle,
+      act: (cubit) => addAndFinish(cubit, [input.path]),
       verify: (cubit) {
         final outputPath = path.join(chatFolder(), 'report.pdf.fuzz');
         verify(
@@ -384,12 +389,7 @@ void main() {
       'an iOS container move',
       setUp: () => stubEncrypt(CryptoCoreSuccess(completingHandler())),
       build: buildEncrypt,
-      act: (cubit) => cubit.addFilesToProcess(
-        chatId: _chatId,
-        chatName: _chatName,
-        filePaths: [input.path],
-      ),
-      wait: settle,
+      act: (cubit) => addAndFinish(cubit, [input.path]),
       verify: (cubit) {
         final row = cubit.state.processedFiles.single.outputFilePath!;
         expect(path.isAbsolute(row), isFalse);
@@ -410,12 +410,7 @@ void main() {
         stubEncrypt(CryptoCoreSuccess(completingHandler()));
       },
       build: buildEncrypt,
-      act: (cubit) => cubit.addFilesToProcess(
-        chatId: _chatId,
-        chatName: _chatName,
-        filePaths: [input.path],
-      ),
-      wait: settle,
+      act: (cubit) => addAndFinish(cubit, [input.path]),
       verify: (cubit) {
         final outputPath = path.join(chatFolder(), '20260920-WA0000.jpg.fuzz');
         verify(
@@ -441,12 +436,7 @@ void main() {
         const CryptoCoreFailure(CryptoCoreFailureType.storeLocked),
       ),
       build: buildEncrypt,
-      act: (cubit) => cubit.addFilesToProcess(
-        chatId: _chatId,
-        chatName: _chatName,
-        filePaths: [input.path],
-      ),
-      wait: settle,
+      act: (cubit) => addAndFinish(cubit, [input.path]),
       verify: (cubit) => expect(
         cubit.state,
         processedAs(
@@ -471,12 +461,7 @@ void main() {
         ),
       ),
       build: buildEncrypt,
-      act: (cubit) => cubit.addFilesToProcess(
-        chatId: _chatId,
-        chatName: _chatName,
-        filePaths: [input.path],
-      ),
-      wait: settle,
+      act: (cubit) => addAndFinish(cubit, [input.path]),
       verify: (cubit) {
         expect(
           cubit.state,
@@ -500,12 +485,7 @@ void main() {
         ),
       ),
       build: buildEncrypt,
-      act: (cubit) => cubit.addFilesToProcess(
-        chatId: _chatId,
-        chatName: _chatName,
-        filePaths: [input.path],
-      ),
-      wait: settle,
+      act: (cubit) => addAndFinish(cubit, [input.path]),
       verify: (cubit) => expect(
         cubit.state,
         processedAs(FileProcessingStatus.canceled),
@@ -516,12 +496,13 @@ void main() {
       final fake = _FakeHandler([FileProcessingProgress(progress: 0.1)]);
       stubEncrypt(CryptoCoreSuccess(fake.handler));
       final cubit = buildEncrypt();
+      final running = cubit.stream.firstWhere((state) => state.progress == 0.1);
       final ids = cubit.addFilesToProcess(
         chatId: _chatId,
         chatName: _chatName,
         filePaths: [input.path],
       );
-      await Future<void>.delayed(settle);
+      await running;
       cubit
         ..pauseFiles(ids)
         ..resumeFiles(ids)
@@ -578,8 +559,10 @@ void main() {
       );
       expect(cubit.state.currentProcessingFile?.inputFilePath, input.path);
 
+      final bothDone =
+          cubit.stream.firstWhere((state) => state.processedFiles.length == 2);
       firstDone.complete(FileProcessingProgress.completed());
-      await Future<void>.delayed(settle);
+      await bothDone;
       expect(
         cubit.state.processedFiles.map((f) => f.status),
         everyElement(FileProcessingStatus.completed),
@@ -771,12 +754,7 @@ void main() {
         'prepare failure ${core.name} → ${failure.name}',
         setUp: () => stubDecrypt(CryptoCoreFailure(core)),
         build: buildDecrypt,
-        act: (cubit) => cubit.addFilesToProcess(
-          chatId: _chatId,
-          chatName: _chatName,
-          filePaths: [container.path],
-        ),
-        wait: settleReceive,
+        act: (cubit) => addAndFinish(cubit, [container.path]),
         verify: (cubit) {
           expect(
             cubit.state,
@@ -809,12 +787,7 @@ void main() {
         ),
       ),
       build: buildDecrypt,
-      act: (cubit) => cubit.addFilesToProcess(
-        chatId: _chatId,
-        chatName: _chatName,
-        filePaths: [container.path],
-      ),
-      wait: settleReceive,
+      act: (cubit) => addAndFinish(cubit, [container.path]),
       verify: (cubit) => expect(
         cubit.state,
         processedAs(
@@ -872,12 +845,7 @@ void main() {
           ),
         ),
         build: buildDecrypt,
-        act: (cubit) => cubit.addFilesToProcess(
-          chatId: _chatId,
-          chatName: _chatName,
-          filePaths: [container.path],
-        ),
-        wait: settleReceive,
+        act: (cubit) => addAndFinish(cubit, [container.path]),
         verify: (cubit) {
           expect(
             cubit.state,
@@ -916,12 +884,7 @@ void main() {
         ),
       ),
       build: buildDecrypt,
-      act: (cubit) => cubit.addFilesToProcess(
-        chatId: _chatId,
-        chatName: _chatName,
-        filePaths: [container.path],
-      ),
-      wait: settleReceive,
+      act: (cubit) => addAndFinish(cubit, [container.path]),
       verify: (cubit) {
         expect(
           cubit.state,
@@ -956,12 +919,7 @@ void main() {
         );
       },
       build: buildDecrypt,
-      act: (cubit) => cubit.addFilesToProcess(
-        chatId: _chatId,
-        chatName: _chatName,
-        filePaths: [container.path],
-      ),
-      wait: settleReceive,
+      act: (cubit) => addAndFinish(cubit, [container.path]),
       verify: (cubit) {
         expect(
           cubit.state,
@@ -988,19 +946,16 @@ void main() {
       'a container whose size still changes is stillArriving and is never '
       'prepared',
       build: buildDecrypt,
-      act: (cubit) {
-        cubit.addFilesToProcess(
-          chatId: _chatId,
-          chatName: _chatName,
-          filePaths: [container.path],
+      act: (cubit) async {
+        // It grows the whole time, so also inside the probe window whenever
+        // that opens.
+        final growing = Timer.periodic(
+          FileProcessingCubit.inputStabilityProbeDuration ~/ 10,
+          (_) => container.writeAsStringSync('more', mode: FileMode.append),
         );
-        // Grow the file inside the probe window.
-        Timer(
-          FileProcessingCubit.inputStabilityProbeDuration ~/ 2,
-          () => container.writeAsStringSync('more', mode: FileMode.append),
-        );
+        await addAndFinish(cubit, [container.path]);
+        growing.cancel();
       },
-      wait: settleReceive,
       verify: (cubit) {
         verifyNever(
           () => mockService.decryptFileForChat(
@@ -1023,12 +978,8 @@ void main() {
     blocTest<FileProcessingCubit<FileDecryptionOption>, FileProcessingState>(
       'a missing input is failed/unknown before any core call',
       build: buildDecrypt,
-      act: (cubit) => cubit.addFilesToProcess(
-        chatId: _chatId,
-        chatName: _chatName,
-        filePaths: [path.join(documents.path, 'missing.fuzz')],
-      ),
-      wait: settleReceive,
+      act: (cubit) =>
+          addAndFinish(cubit, [path.join(documents.path, 'missing.fuzz')]),
       verify: (cubit) {
         verifyZeroInteractions(mockService);
         expect(
