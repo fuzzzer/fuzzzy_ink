@@ -173,7 +173,10 @@ class _BarLineView extends StatelessWidget {
                 children: [
                   Text(
                     line.title(l),
-                    style: type.label.copyWith(color: colors.ink),
+                    style: type.bodyS.copyWith(
+                      color: colors.ink,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   Text(
                     line.left(l),
@@ -215,7 +218,10 @@ class _Ended extends StatelessWidget {
         Expanded(
           child: Text(
             content.ended(context.fuzzzyInkLocalizations),
-            style: context.fuzzzyTextStyles.label.copyWith(color: colors.ink),
+            style: context.fuzzzyTextStyles.bodyS.copyWith(
+              color: colors.ink,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ],

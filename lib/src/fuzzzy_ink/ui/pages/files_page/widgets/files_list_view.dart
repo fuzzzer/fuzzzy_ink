@@ -129,6 +129,10 @@ class FilesListView extends StatelessWidget {
                   if (!canLock && !canOpen && onlyPairing == null)
                     FuzzzyButton(
                       label: l.flowDone,
+                      // Share stands on the list as the next thing to do.
+                      variant: state.locked.isEmpty
+                          ? FuzzzyButtonVariant.primary
+                          : FuzzzyButtonVariant.secondary,
                       size: FuzzzyButtonSize.l,
                       qaId: 'files.done',
                       onPressed: onClose,
