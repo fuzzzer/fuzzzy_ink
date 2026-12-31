@@ -4907,6 +4907,30 @@ abstract class FuzzzyInkLocalizations {
   /// In en, this message translates to:
   /// **'Stopped before it was locked.'**
   String get queueStoppedBeforeLock;
+
+  /// File queue. Title of the question when the person presses the cross on a file that waits to be opened, and going on without it would lose something for good. "It" is that one file or message.
+  ///
+  /// In en, this message translates to:
+  /// **'Take it off the list?'**
+  String get queueTakeOffTitle;
+
+  /// File queue. The text of that question. {name} is the person who sent the files. Whatever was locked earlier has to be opened earlier; what is left out for too long can never be opened. "This one" is the file whose cross was pressed; "an older one that isn't here" is one that was taken off before or never came.
+  ///
+  /// In en, this message translates to:
+  /// **'More from {name} is waiting to open. After that, this one, or an older one that isn\'t here, may not open any more.'**
+  String queueTakeOffLine(String name);
+
+  /// File queue. Button of that question, the safe answer: the file stays in its place and the others go on.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep it'**
+  String get queueKeepOnList;
+
+  /// File queue. Button of that question, the risky answer: the file leaves the list and the others go on without it.
+  ///
+  /// In en, this message translates to:
+  /// **'Take it off'**
+  String get queueTakeOff;
 }
 
 class _FuzzzyInkLocalizationsDelegate

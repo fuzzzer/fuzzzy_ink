@@ -1203,7 +1203,8 @@ THE QUESTION BEFORE A LOSS (OlderQuestion: whom it is about, and exactly which f
   before Open; before new files join; before a pasted message or one file joins from the Open screen. What the run is
     opening or will open counts as received (ordersGoingFrom), so it is never called missing
   before a waiting file is taken off an opening run: losesOlder for the rest of the run, with that file missing. While
-    the question stands the run opens nothing that comes after it; "Not now", or closing the page, leaves it in its place
+    the question stands the run opens nothing that comes after it; "Keep it", or closing the page, leaves it in its place
+    (it has words of its own, "Take it off the list?": what is lost is that file, or an older one that is off already)
   questions of one page come one after another; a yes acts on the files of its own question only
 WHO A FILE IS LOCKED FOR (ListedFile.lockFor): the person whose page it was given on, or who was chosen for it. A stopped or
   failed one keeps that person, on Home too, with a "Lock for {name}" of its own. Home's Lock ("Who's it for?", or a

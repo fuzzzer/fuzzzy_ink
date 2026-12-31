@@ -405,6 +405,56 @@ void main() {
     });
 
     testWidgets(
+        'taking a waiting file off is asked in its own words: Keep it keeps '
+        'it, Take it off takes it', (tester) async {
+      final going = FilesFlowState(files: [_from(nino, 'a.fuzz')]);
+      final states = StreamController<FilesFlowState>.broadcast();
+      addTearDown(states.close);
+      whenListen(cubit, states.stream, initialState: going);
+      when(() => cubit.openAll(evenIfOlderIsMissing: true))
+          .thenAnswer((_) async {});
+      await pump(tester, going, person: nino);
+
+      Future<void> ask() async {
+        when(() => cubit.state).thenReturn(going);
+        states.add(going);
+        await tester.pump();
+        states.add(
+          going.withQuestion(
+            OlderQuestion(
+              people: [nino],
+              ids: const {'queue:1'},
+              isAboutRemoving: true,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Take it off the list?'), findsOneWidget);
+        expect(
+          find.text(
+            'More from Nino is waiting to open. After that, this one, or an '
+            "older one that isn't here, may not open any more.",
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Something older is missing'), findsNothing);
+        expect(find.text('Open anyway'), findsNothing);
+        expect(find.text('Not now'), findsNothing);
+      }
+
+      await ask();
+      await tester.tap(find.text('Keep it'));
+      await tester.pumpAndSettle();
+      verify(cubit.keepForLater).called(1);
+      verifyNever(() => cubit.openAll(evenIfOlderIsMissing: true));
+
+      await ask();
+      await tester.tap(find.text('Take it off'));
+      await tester.pumpAndSettle();
+      verify(() => cubit.openAll(evenIfOlderIsMissing: true)).called(1);
+    });
+
+    testWidgets(
         'one that could not open yet says why, and the later ones '
         'why they wait', (tester) async {
       await pump(

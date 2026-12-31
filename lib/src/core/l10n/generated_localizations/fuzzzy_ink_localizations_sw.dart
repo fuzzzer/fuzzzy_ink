@@ -2975,4 +2975,18 @@ class FuzzzyInkLocalizationsSw extends FuzzzyInkLocalizations {
 
   @override
   String get queueStoppedBeforeLock => 'Imesimamishwa kabla haijafungwa.';
+
+  @override
+  String get queueTakeOffTitle => 'Take it off the list?';
+
+  @override
+  String queueTakeOffLine(String name) {
+    return 'More from $name is waiting to open. After that, this one, or an older one that isn\'t here, may not open any more.';
+  }
+
+  @override
+  String get queueKeepOnList => 'Keep it';
+
+  @override
+  String get queueTakeOff => 'Take it off';
 }

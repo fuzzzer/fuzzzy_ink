@@ -116,20 +116,28 @@ class _FilesFlowViewState extends State<FilesFlowView> {
 
   /// Opening would lose something older that is not here: once lost it cannot
   /// be opened any more, so the person decides, and nothing is opened yet.
+  ///
+  /// Taking a waiting file off has words of its own: there the person opens
+  /// nothing, and may lose the very file they take off.
   Future<void> _askAboutOlder(OlderQuestion question) async {
     final l = context.fuzzzyInkLocalizations;
+    final isAboutRemoving = question.isAboutRemoving;
     final goesOn = await FuzzzyDialog.show<bool>(
       context,
       qaId: 'files.older',
-      title: l.openOlderTitle,
+      title: isAboutRemoving ? l.queueTakeOffTitle : l.openOlderTitle,
       content: Text(
-        [for (final chat in question.people) l.openOlderMissing(chat.chatName)]
-            .join('\n\n'),
+        [
+          for (final chat in question.people)
+            isAboutRemoving
+                ? l.queueTakeOffLine(chat.chatName)
+                : l.openOlderMissing(chat.chatName),
+        ].join('\n\n'),
       ),
       actions: [
         Builder(
           builder: (dialogContext) => FuzzzyButton(
-            label: l.openLinkNotNow,
+            label: isAboutRemoving ? l.queueKeepOnList : l.openLinkNotNow,
             size: FuzzzyButtonSize.s,
             qaId: 'files.older.notNow',
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -137,7 +145,7 @@ class _FilesFlowViewState extends State<FilesFlowView> {
         ),
         Builder(
           builder: (dialogContext) => FuzzzyButton(
-            label: l.openAnyway,
+            label: isAboutRemoving ? l.queueTakeOff : l.openAnyway,
             variant: FuzzzyButtonVariant.destructive,
             size: FuzzzyButtonSize.s,
             qaId: 'files.older.open',

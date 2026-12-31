@@ -288,44 +288,59 @@ void main() {
         });
       }
 
-      testWidgets('the question before older things are lost', (tester) async {
-        final cubit = _MockFiles();
-        final ask = FilesFlowState(
-          files: [from('a.fuzz')],
-          missingOlderFrom: [tamar],
-          question: OlderQuestion(people: [tamar], ids: const {}),
-        );
-        whenListen(
-          cubit,
-          Stream.value(ask),
-          initialState: FilesFlowState(
+      for (final isAboutRemoving in [false, true]) {
+        final what =
+            isAboutRemoving ? 'one is taken off' : 'older ones are lost';
+        testWidgets('the question before $what', (tester) async {
+          final cubit = _MockFiles();
+          final ask = FilesFlowState(
             files: [from('a.fuzz')],
             missingOlderFrom: [tamar],
-          ),
-        );
-        final files = MockChatFileCubit();
-        when(() => files.state).thenReturn(const ChatFileState());
-        show(tester, phone);
-        await pumpPeople(
-          tester,
-          MultiBlocProvider(
-            providers: [
-              BlocProvider<FilesFlowCubit>.value(value: cubit),
-              BlocProvider<ChatFileCubit>.value(value: files),
-            ],
-            child: FilesFlowView(person: tamar, returnsToPerson: true),
-          ),
-          chatList: chatListOf([tamar]),
-          locale: locale,
-          textScale: textScale,
-        );
-        await tester.pumpAndSettle();
-        expect(
-          find.text(lookupFuzzzyInkLocalizations(locale).openAnyway),
-          findsWidgets,
-        );
-        await expectFits(tester, '$code/files-older-question');
-      });
+            question: OlderQuestion(
+              people: [tamar],
+              ids: const {},
+              isAboutRemoving: isAboutRemoving,
+            ),
+          );
+          whenListen(
+            cubit,
+            Stream.value(ask),
+            initialState: FilesFlowState(
+              files: [from('a.fuzz')],
+              missingOlderFrom: [tamar],
+            ),
+          );
+          final files = MockChatFileCubit();
+          when(() => files.state).thenReturn(const ChatFileState());
+          show(tester, phone);
+          await pumpPeople(
+            tester,
+            MultiBlocProvider(
+              providers: [
+                BlocProvider<FilesFlowCubit>.value(value: cubit),
+                BlocProvider<ChatFileCubit>.value(value: files),
+              ],
+              child: FilesFlowView(person: tamar, returnsToPerson: true),
+            ),
+            chatList: chatListOf([tamar]),
+            locale: locale,
+            textScale: textScale,
+          );
+          await tester.pumpAndSettle();
+          expect(
+            find.text(
+              isAboutRemoving
+                  ? lookupFuzzzyInkLocalizations(locale).queueTakeOff
+                  : lookupFuzzzyInkLocalizations(locale).openAnyway,
+            ),
+            findsWidgets,
+          );
+          await expectFits(
+            tester,
+            '$code/files-${isAboutRemoving ? 'take-off' : 'older'}-question',
+          );
+        });
+      }
     });
 
     testWidgets('$code: files dragged over a page', (tester) async {
