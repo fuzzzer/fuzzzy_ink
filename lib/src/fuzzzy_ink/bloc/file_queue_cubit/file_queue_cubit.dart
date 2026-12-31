@@ -693,6 +693,10 @@ class FileQueueCubit extends Cubit<FileQueueState> {
     );
     for (final runner in _runners.values) {
       if (gone.contains(runner.currentId)) _leaveCoreQueue(runner);
+      // Paused with nothing left, it would never end, and nobody could see it.
+      final hasLeft =
+          state.files.any((file) => file.run == runner.run && file.isGoing);
+      if (runner.isPaused && !hasLeft) _goOn(runner);
     }
     for (final file in dropped) {
       if (file.outcome case final outcome?) {

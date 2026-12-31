@@ -316,6 +316,20 @@ void main() {
       expect(h.started, ['n.fuzz', 'm 2.fuzz']);
     });
 
+    test('a paused run whose last waiting file is taken off is over', () async {
+      final a = h.jobs['a.jpg'] = HandJob();
+      queue.lock(nino, await read([h.own('a.jpg'), h.own('b.jpg')]));
+      await until(() => h.started.length == 1);
+      queue.pause(lockingNino);
+      a.complete();
+      await until(() => queue.state.runs[lockingNino]!.left == 1);
+      expect(queue.isGoing(FileRunKind.locking, ninoId), isTrue);
+      await queue.remove(h.entry('b.jpg').id);
+      await until(() => h.runs.isEmpty);
+      expect(queue.isGoing(FileRunKind.locking, ninoId), isFalse);
+      expect(h.started, ['a.jpg']);
+    });
+
     test(
         "one that cannot be opened yet holds back that person's later ones, "
         'also those that join; nobody else is held', () async {
