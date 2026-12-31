@@ -784,5 +784,17 @@
   "filesUnfinishedAtLock": "{count, plural, one{1 fayl hazır olmamış tətbiq kilidləndi. Onu yenidən seçin.} other{{count} fayl hazır olmamış tətbiq kilidləndi. Onları yenidən seçin.}}",
   "lockedNowSendThem": "İndi onları göndərin.",
   "lockOnlyNameOnceEach": "Onları yalnız {name} aça bilər, hər birini bir dəfə.",
-  "shareLineFilesForName": "Onları yalnız {name} aça bilər."
+  "shareLineFilesForName": "Onları yalnız {name} aça bilər.",
+  "queueLockingFor": "{name} üçün kilidlənir",
+  "queueOpeningFrom": "{name} tərəfindən gələn fayllar açılır",
+  "queueLockingWithPassword": "Parolla kilidlənir",
+  "queueOpeningWithPassword": "Parolla açılır",
+  "queueLeft": "{count, plural, one{1 qalıb} other{{count} qalıb}}",
+  "queueWaiting": "Gözləyir",
+  "queueGoesOn": "Bu səhifədən çıxa bilərsiniz. Fayllarla iş davam edəcək.",
+  "queueLocked": "{count, plural, one{1 fayl kilidləndi} other{{count} fayl kilidləndi}}",
+  "queueOpened": "{count, plural, one{1 fayl açıldı} other{{count} fayl açıldı}}",
+  "queueNotDone": "{count, plural, one{1 tamamlanmadı} other{{count} tamamlanmadı}}",
+  "queueDismiss": "Bu nəticələri təmizlə",
+  "queueStoppedBeforeLock": "Kilidlənməzdən əvvəl dayandırıldı."
 }

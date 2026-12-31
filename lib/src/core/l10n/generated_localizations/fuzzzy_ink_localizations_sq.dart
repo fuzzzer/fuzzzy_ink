@@ -2901,44 +2901,45 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
 
   @override
   String queueLockingFor(String name) {
-    return 'Locking for $name';
+    return 'Duke kyçur për $name';
   }
 
   @override
   String queueOpeningFrom(String name) {
-    return 'Opening from $name';
+    return 'Duke hapur nga $name';
   }
 
   @override
-  String get queueLockingWithPassword => 'Locking with a password';
+  String get queueLockingWithPassword => 'Duke kyçur me fjalëkalim';
 
   @override
-  String get queueOpeningWithPassword => 'Opening with a password';
+  String get queueOpeningWithPassword => 'Duke hapur me fjalëkalim';
 
   @override
   String queueLeft(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count left',
-      one: '1 left',
+      other: '$count të mbetur',
+      one: '1 i mbetur',
     );
     return '$_temp0';
   }
 
   @override
-  String get queueWaiting => 'Waiting';
+  String get queueWaiting => 'Në pritje';
 
   @override
-  String get queueGoesOn => 'You can leave this page. The files go on.';
+  String get queueGoesOn =>
+      'Mund të dalësh nga kjo faqe. Puna me skedarët vazhdon.';
 
   @override
   String queueLocked(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count files locked',
-      one: '1 file locked',
+      other: '$count skedarë të kyçur',
+      one: '1 skedar i kyçur',
     );
     return '$_temp0';
   }
@@ -2948,8 +2949,8 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count files opened',
-      one: '1 file opened',
+      other: '$count skedarë të hapur',
+      one: '1 skedar i hapur',
     );
     return '$_temp0';
   }
@@ -2959,15 +2960,15 @@ class FuzzzyInkLocalizationsSq extends FuzzzyInkLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count not done',
-      one: '1 not done',
+      other: '$count pa u kryer',
+      one: '1 pa u kryer',
     );
     return '$_temp0';
   }
 
   @override
-  String get queueDismiss => 'Clear these results';
+  String get queueDismiss => 'Pastro këto rezultate';
 
   @override
-  String get queueStoppedBeforeLock => 'Stopped before it was locked.';
+  String get queueStoppedBeforeLock => 'U ndal para se të kyçej.';
 }

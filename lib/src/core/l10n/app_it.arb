@@ -784,5 +784,17 @@
   "filesUnfinishedAtLock": "{count, plural, one{L'app si è bloccata prima di completare 1 file. Sceglilo di nuovo.} other{L'app si è bloccata prima di completare {count} file. Sceglili di nuovo.}}",
   "lockedNowSendThem": "Ora inviali.",
   "lockOnlyNameOnceEach": "Solo {name} può aprirli, ognuno una sola volta.",
-  "shareLineFilesForName": "Solo {name} può aprirli."
+  "shareLineFilesForName": "Solo {name} può aprirli.",
+  "queueLockingFor": "Sigillatura per {name}",
+  "queueOpeningFrom": "Apertura file da {name}",
+  "queueLockingWithPassword": "Sigillatura con password",
+  "queueOpeningWithPassword": "Apertura con password",
+  "queueLeft": "{count, plural, one{1 rimasto} other{{count} rimasti}}",
+  "queueWaiting": "In attesa",
+  "queueGoesOn": "Puoi uscire da questa pagina. L'operazione continua.",
+  "queueLocked": "{count, plural, one{1 file sigillato} other{{count} file sigillati}}",
+  "queueOpened": "{count, plural, one{1 file aperto} other{{count} file aperti}}",
+  "queueNotDone": "{count, plural, one{1 non completato} other{{count} non completati}}",
+  "queueDismiss": "Rimuovi questi risultati",
+  "queueStoppedBeforeLock": "Interrotto prima di essere sigillato."
 }

@@ -784,5 +784,17 @@
   "filesUnfinishedAtLock": "{count, plural, one{Nag-lock ang app bago matapos ang {count} file. Pumili ulit.} other{Nag-lock ang app bago matapos ang {count} file. Pumili ulit.}}",
   "lockedNowSendThem": "Ipadala na ang mga ito.",
   "lockOnlyNameOnceEach": "Si {name} lang ang makakabukas ng mga ito, nang isang beses bawat isa.",
-  "shareLineFilesForName": "Si {name} lang ang makakabukas ng mga ito."
+  "shareLineFilesForName": "Si {name} lang ang makakabukas ng mga ito.",
+  "queueLockingFor": "Nila-lock para kay {name}",
+  "queueOpeningFrom": "Binubuksan ang mula kay {name}",
+  "queueLockingWithPassword": "Nila-lock gamit ang password",
+  "queueOpeningWithPassword": "Binubuksan gamit ang password",
+  "queueLeft": "{count, plural, one{{count} ang natitira} other{{count} ang natitira}}",
+  "queueWaiting": "Naghihintay",
+  "queueGoesOn": "Puwede kang umalis sa page na ito. Magpapatuloy ang mga file.",
+  "queueLocked": "{count, plural, one{{count} file ang na-lock} other{{count} file ang na-lock}}",
+  "queueOpened": "{count, plural, one{{count} file ang nabuksan} other{{count} file ang nabuksan}}",
+  "queueNotDone": "{count, plural, one{{count} ang hindi natapos} other{{count} ang hindi natapos}}",
+  "queueDismiss": "I-clear ang mga resultang ito",
+  "queueStoppedBeforeLock": "Itinigil bago ito ma-lock."
 }

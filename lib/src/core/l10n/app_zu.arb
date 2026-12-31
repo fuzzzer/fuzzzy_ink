@@ -784,5 +784,17 @@
   "filesUnfinishedAtLock": "{count, plural, one{I-app ikhiyeke ngaphambi kokuba ifayela elingu-1 liqedwe. Phinda ulikhethe.} other{I-app ikhiyeke ngaphambi kokuba amafayela angu-{count} aqedwe. Phinda uwakhethe.}}",
   "lockedNowSendThem": "Manje wathumele.",
   "lockOnlyNameOnceEach": "{name} kuphela ongawavula, ngalinye kanye.",
-  "shareLineFilesForName": "{name} kuphela ongawavula."
+  "shareLineFilesForName": "{name} kuphela ongawavula.",
+  "queueLockingFor": "Kukhiyelwa {name}",
+  "queueOpeningFrom": "Kuvulwa okuvela ku-{name}",
+  "queueLockingWithPassword": "Kukhiywa ngephasiwedi",
+  "queueOpeningWithPassword": "Kuvulwa ngephasiwedi",
+  "queueLeft": "{count, plural, one{kusele eli-1} other{kusele angu-{count}}}",
+  "queueWaiting": "Kulindile",
+  "queueGoesOn": "Ungaphuma kuleli khasi. Amafayela ayaqhubeka.",
+  "queueLocked": "{count, plural, one{Kukhiywe ifayela eli-1} other{Kukhiywe amafayela angu-{count}}}",
+  "queueOpened": "{count, plural, one{Kuvulwe ifayela eli-1} other{Kuvulwe amafayela angu-{count}}}",
+  "queueNotDone": "{count, plural, one{eli-1 alenziwanga} other{angu-{count} awenziwanga}}",
+  "queueDismiss": "Sula le miphumela",
+  "queueStoppedBeforeLock": "Kumisiwe ngaphambi kokukhiywa."
 }

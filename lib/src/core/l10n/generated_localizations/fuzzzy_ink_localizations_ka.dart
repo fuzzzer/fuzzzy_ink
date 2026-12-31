@@ -2891,44 +2891,45 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
 
   @override
   String queueLockingFor(String name) {
-    return 'Locking for $name';
+    return 'ფაილები იკეტება (მიმღები: $name)';
   }
 
   @override
   String queueOpeningFrom(String name) {
-    return 'Opening from $name';
+    return 'ფაილები იხსნება (გამომგზავნი: $name)';
   }
 
   @override
-  String get queueLockingWithPassword => 'Locking with a password';
+  String get queueLockingWithPassword => 'პაროლით იკეტება';
 
   @override
-  String get queueOpeningWithPassword => 'Opening with a password';
+  String get queueOpeningWithPassword => 'პაროლით იხსნება';
 
   @override
   String queueLeft(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count left',
-      one: '1 left',
+      other: 'დარჩა $count',
+      one: 'დარჩა 1',
     );
     return '$_temp0';
   }
 
   @override
-  String get queueWaiting => 'Waiting';
+  String get queueWaiting => 'მოლოდინში';
 
   @override
-  String get queueGoesOn => 'You can leave this page. The files go on.';
+  String get queueGoesOn =>
+      'შეგიძლიათ ამ გვერდიდან გახვიდეთ. ფაილებზე მუშაობა გაგრძელდება.';
 
   @override
   String queueLocked(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count files locked',
-      one: '1 file locked',
+      other: '$count ფაილი ჩაიკეტა',
+      one: '1 ფაილი ჩაიკეტა',
     );
     return '$_temp0';
   }
@@ -2938,8 +2939,8 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count files opened',
-      one: '1 file opened',
+      other: '$count ფაილი გაიხსნა',
+      one: '1 ფაილი გაიხსნა',
     );
     return '$_temp0';
   }
@@ -2949,15 +2950,15 @@ class FuzzzyInkLocalizationsKa extends FuzzzyInkLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count not done',
-      one: '1 not done',
+      other: '$count არ დასრულდა',
+      one: '1 არ დასრულდა',
     );
     return '$_temp0';
   }
 
   @override
-  String get queueDismiss => 'Clear these results';
+  String get queueDismiss => 'ამ შედეგების გასუფთავება';
 
   @override
-  String get queueStoppedBeforeLock => 'Stopped before it was locked.';
+  String get queueStoppedBeforeLock => 'ჩაკეტვამდე შეჩერდა.';
 }

@@ -2928,44 +2928,45 @@ class FuzzzyInkLocalizationsFr extends FuzzzyInkLocalizations {
 
   @override
   String queueLockingFor(String name) {
-    return 'Locking for $name';
+    return 'Verrouillage pour $name';
   }
 
   @override
   String queueOpeningFrom(String name) {
-    return 'Opening from $name';
+    return 'Ouverture des fichiers envoyés par $name';
   }
 
   @override
-  String get queueLockingWithPassword => 'Locking with a password';
+  String get queueLockingWithPassword => 'Verrouillage avec un mot de passe';
 
   @override
-  String get queueOpeningWithPassword => 'Opening with a password';
+  String get queueOpeningWithPassword => 'Ouverture avec un mot de passe';
 
   @override
   String queueLeft(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count left',
-      one: '1 left',
+      other: '$count restants',
+      one: '1 restant',
     );
     return '$_temp0';
   }
 
   @override
-  String get queueWaiting => 'Waiting';
+  String get queueWaiting => 'En attente';
 
   @override
-  String get queueGoesOn => 'You can leave this page. The files go on.';
+  String get queueGoesOn =>
+      'Tu peux quitter cette page. Ça continue tout seul.';
 
   @override
   String queueLocked(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count files locked',
-      one: '1 file locked',
+      other: '$count fichiers verrouillés',
+      one: '1 fichier verrouillé',
     );
     return '$_temp0';
   }
@@ -2975,8 +2976,8 @@ class FuzzzyInkLocalizationsFr extends FuzzzyInkLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count files opened',
-      one: '1 file opened',
+      other: '$count fichiers ouverts',
+      one: '1 fichier ouvert',
     );
     return '$_temp0';
   }
@@ -2986,15 +2987,15 @@ class FuzzzyInkLocalizationsFr extends FuzzzyInkLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count not done',
-      one: '1 not done',
+      other: '$count non traités',
+      one: '1 non traité',
     );
     return '$_temp0';
   }
 
   @override
-  String get queueDismiss => 'Clear these results';
+  String get queueDismiss => 'Effacer ces résultats';
 
   @override
-  String get queueStoppedBeforeLock => 'Stopped before it was locked.';
+  String get queueStoppedBeforeLock => 'Arrêté avant d’être verrouillé.';
 }

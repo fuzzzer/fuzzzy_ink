@@ -784,5 +784,17 @@
   "filesUnfinishedAtLock": "{count, plural, one{Die toepassing het gesluit voordat 1 lêer klaar was. Kies dit weer.} other{Die toepassing het gesluit voordat {count} lêers klaar was. Kies hulle weer.}}",
   "lockedNowSendThem": "Stuur hulle nou.",
   "lockOnlyNameOnceEach": "Net {name} kan hulle oopmaak, elkeen een keer.",
-  "shareLineFilesForName": "Net {name} kan hulle oopmaak."
+  "shareLineFilesForName": "Net {name} kan hulle oopmaak.",
+  "queueLockingFor": "Besig om vir {name} te sluit",
+  "queueOpeningFrom": "Besig om lêers van {name} oop te maak",
+  "queueLockingWithPassword": "Besig om met 'n wagwoord te sluit",
+  "queueOpeningWithPassword": "Besig om met 'n wagwoord oop te maak",
+  "queueLeft": "{count, plural, one{1 oor} other{{count} oor}}",
+  "queueWaiting": "Wag",
+  "queueGoesOn": "Jy kan hierdie bladsy verlaat. Die lêers gaan voort.",
+  "queueLocked": "{count, plural, one{1 lêer gesluit} other{{count} lêers gesluit}}",
+  "queueOpened": "{count, plural, one{1 lêer oopgemaak} other{{count} lêers oopgemaak}}",
+  "queueNotDone": "{count, plural, one{1 nie klaar nie} other{{count} nie klaar nie}}",
+  "queueDismiss": "Maak hierdie resultate skoon",
+  "queueStoppedBeforeLock": "Gestop voordat dit gesluit is."
 }

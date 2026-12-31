@@ -2912,44 +2912,47 @@ class FuzzzyInkLocalizationsHr extends FuzzzyInkLocalizations {
 
   @override
   String queueLockingFor(String name) {
-    return 'Locking for $name';
+    return 'Zaključavanje za osobu $name';
   }
 
   @override
   String queueOpeningFrom(String name) {
-    return 'Opening from $name';
+    return 'Otvaranje datoteka koje šalje $name';
   }
 
   @override
-  String get queueLockingWithPassword => 'Locking with a password';
+  String get queueLockingWithPassword => 'Zaključavanje lozinkom';
 
   @override
-  String get queueOpeningWithPassword => 'Opening with a password';
+  String get queueOpeningWithPassword => 'Otvaranje lozinkom';
 
   @override
   String queueLeft(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count left',
-      one: '1 left',
+      other: 'još $count',
+      few: 'još $count',
+      one: 'još $count',
     );
     return '$_temp0';
   }
 
   @override
-  String get queueWaiting => 'Waiting';
+  String get queueWaiting => 'Na čekanju';
 
   @override
-  String get queueGoesOn => 'You can leave this page. The files go on.';
+  String get queueGoesOn =>
+      'Možeš napustiti ovu stranicu. Datoteke se i dalje obrađuju.';
 
   @override
   String queueLocked(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count files locked',
-      one: '1 file locked',
+      other: '$count datoteka zaključano',
+      few: '$count datoteke zaključane',
+      one: '$count datoteka zaključana',
     );
     return '$_temp0';
   }
@@ -2959,8 +2962,9 @@ class FuzzzyInkLocalizationsHr extends FuzzzyInkLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count files opened',
-      one: '1 file opened',
+      other: '$count datoteka otvoreno',
+      few: '$count datoteke otvorene',
+      one: '$count datoteka otvorena',
     );
     return '$_temp0';
   }
@@ -2970,15 +2974,16 @@ class FuzzzyInkLocalizationsHr extends FuzzzyInkLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count not done',
-      one: '1 not done',
+      other: '$count nije dovršeno',
+      few: '$count nisu dovršene',
+      one: '$count nije dovršena',
     );
     return '$_temp0';
   }
 
   @override
-  String get queueDismiss => 'Clear these results';
+  String get queueDismiss => 'Očisti ove rezultate';
 
   @override
-  String get queueStoppedBeforeLock => 'Stopped before it was locked.';
+  String get queueStoppedBeforeLock => 'Zaustavljeno prije zaključavanja.';
 }

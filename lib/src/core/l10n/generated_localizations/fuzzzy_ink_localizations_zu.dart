@@ -2910,44 +2910,44 @@ class FuzzzyInkLocalizationsZu extends FuzzzyInkLocalizations {
 
   @override
   String queueLockingFor(String name) {
-    return 'Locking for $name';
+    return 'Kukhiyelwa $name';
   }
 
   @override
   String queueOpeningFrom(String name) {
-    return 'Opening from $name';
+    return 'Kuvulwa okuvela ku-$name';
   }
 
   @override
-  String get queueLockingWithPassword => 'Locking with a password';
+  String get queueLockingWithPassword => 'Kukhiywa ngephasiwedi';
 
   @override
-  String get queueOpeningWithPassword => 'Opening with a password';
+  String get queueOpeningWithPassword => 'Kuvulwa ngephasiwedi';
 
   @override
   String queueLeft(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count left',
-      one: '1 left',
+      other: 'kusele angu-$count',
+      one: 'kusele eli-1',
     );
     return '$_temp0';
   }
 
   @override
-  String get queueWaiting => 'Waiting';
+  String get queueWaiting => 'Kulindile';
 
   @override
-  String get queueGoesOn => 'You can leave this page. The files go on.';
+  String get queueGoesOn => 'Ungaphuma kuleli khasi. Amafayela ayaqhubeka.';
 
   @override
   String queueLocked(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count files locked',
-      one: '1 file locked',
+      other: 'Kukhiywe amafayela angu-$count',
+      one: 'Kukhiywe ifayela eli-1',
     );
     return '$_temp0';
   }
@@ -2957,8 +2957,8 @@ class FuzzzyInkLocalizationsZu extends FuzzzyInkLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count files opened',
-      one: '1 file opened',
+      other: 'Kuvulwe amafayela angu-$count',
+      one: 'Kuvulwe ifayela eli-1',
     );
     return '$_temp0';
   }
@@ -2968,15 +2968,15 @@ class FuzzzyInkLocalizationsZu extends FuzzzyInkLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count not done',
-      one: '1 not done',
+      other: 'angu-$count awenziwanga',
+      one: 'eli-1 alenziwanga',
     );
     return '$_temp0';
   }
 
   @override
-  String get queueDismiss => 'Clear these results';
+  String get queueDismiss => 'Sula le miphumela';
 
   @override
-  String get queueStoppedBeforeLock => 'Stopped before it was locked.';
+  String get queueStoppedBeforeLock => 'Kumisiwe ngaphambi kokukhiywa.';
 }
